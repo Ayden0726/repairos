@@ -8,7 +8,7 @@ import { Jobs } from "@/screens/Jobs";
 import { Pos } from "@/screens/Pos";
 import { Settings } from "@/screens/Settings";
 import { Ticket } from "@/screens/Ticket";
-import { useSession } from "@/session";
+import { saveApiBase, useSession } from "@/session";
 
 function useHash() {
   const [hash, setHash] = useState(window.location.hash || "#/jobs");
@@ -33,10 +33,23 @@ function Gate() {
   const [mode, setMode] = useState<"sign-in" | "setup">(session.setupNeeded ? "setup" : "sign-in");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [apiBase, setApiBase] = useState("");
+  const [savingBase, setSavingBase] = useState(false);
 
   useEffect(() => {
     setMode(session.setupNeeded ? "setup" : "sign-in");
   }, [session.setupNeeded]);
+
+  useEffect(() => {
+    void (async () => {
+      if (window.workshop) {
+        const settings = await window.workshop.settingsGet();
+        setApiBase(settings.apiBase);
+        return;
+      }
+      setApiBase(localStorage.getItem("workshop.apiBase") || (window.location.port === "4782" ? "http://127.0.0.1:4781" : window.location.origin));
+    })();
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,6 +69,19 @@ function Gate() {
     }
   }
 
+  async function onSaveServer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingBase(true);
+    setError("");
+    try {
+      await saveApiBase(apiBase.trim());
+      window.location.reload();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The server address was not saved.");
+      setSavingBase(false);
+    }
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
       <p className="text-sm text-[#526070]">TechBench NQ · Townsville</p>
@@ -65,7 +91,13 @@ function Gate() {
           ? "There is no default password. This account publishes repair terms, changes pricing, and opens reports."
           : "Use the account created for you. Counter, bench, and owner each sign in as themselves."}
       </p>
-      {!session.online ? <p className="mb-4 rounded-md bg-[#fff4e5] p-3">The workshop server is not connected. Sign-in cannot finish until it answers.</p> : null}
+      {!session.online ? (
+        <form className="mb-4 grid gap-2 rounded-md bg-[#fff4e5] p-3" onSubmit={onSaveServer}>
+          <p>The workshop server is not connected. Enter its address, then try again.</p>
+          <label>Server address<Input value={apiBase} onChange={(event) => setApiBase(event.target.value)} placeholder="http://192.168.1.10:4781" required /></label>
+          <Button type="submit" variant="secondary" disabled={savingBase}>{savingBase ? "Saving…" : "Save server address"}</Button>
+        </form>
+      ) : null}
       <form className="grid gap-3" onSubmit={onSubmit}>
         {mode === "setup" ? <label>Your name<Input name="name" required autoComplete="name" /></label> : null}
         <label>Email<Input name="email" type="email" required autoComplete="username" /></label>

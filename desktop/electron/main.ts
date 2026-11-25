@@ -1,13 +1,22 @@
-import { app, BrowserWindow, ipcMain, safeStorage } from "electron";
+import { app, BrowserWindow, Menu, ipcMain, safeStorage } from "electron";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+function windowIcon() {
+  if (process.platform !== "win32") return undefined;
+  if (app.isPackaged) return path.join(process.resourcesPath, "icon.ico");
+  return path.join(here, "../build/icon.ico");
+}
 
 type PcSettings = { apiBase: string; a4Printer: string; labelPrinter: string };
 
 const defaultSettings: PcSettings = { apiBase: "http://127.0.0.1:4781", a4Printer: "", labelPrinter: "" };
+
+if (process.platform === "win32") {
+  app.setAppUserModelId("au.com.techbenchnq.workshopos");
+}
 
 function settingsPath() {
   return path.join(app.getPath("userData"), "pc-settings.json");
@@ -38,6 +47,9 @@ function createWindow() {
     minHeight: 640,
     title: "Workshop OS",
     backgroundColor: "#F4F6F8",
+    show: false,
+    icon: windowIcon(),
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
@@ -46,6 +58,7 @@ function createWindow() {
       webSecurity: true,
     },
   });
+  win.once("ready-to-show", () => win.show());
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(path.join(here, "../dist/index.html"));
@@ -85,6 +98,9 @@ async function printPdf(bytes: ArrayBuffer, deviceName: string) {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "win32") {
+    Menu.setApplicationMenu(null);
+  }
   ipcMain.handle("storage:kind", () => (safeStorage.isEncryptionAvailable() ? "windows" : "memory"));
   ipcMain.handle("settings:get", () => readSettings());
   ipcMain.handle("settings:set", async (_event, value: PcSettings) => {

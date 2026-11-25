@@ -20,26 +20,49 @@ Labour on a repair quote is added once per repair task and is always the last li
 
 There is no default password. The first person to open the app creates the owner account. That account publishes repair terms, changes pricing, and opens reports. After that, setup is closed.
 
-## Run it locally
+## Install on Windows (counter and bench PCs)
 
-The API listens on port 4781. Without `DATABASE_URL` it stores data in a local Postgres-compatible file under `data/`.
+Workshop OS is a real Windows 11 x64 desktop app. Staff open it from the Start menu. It is not a browser bookmark.
+
+1. Run a workshop server once (see below). Every PC points at that same address.
+2. On a Windows 11 PC with Node.js 22 installed, build the installer from this repo:
+
+```powershell
+npm install
+npm run pack:win
+```
+
+3. Copy `desktop\release\WorkshopOS-Setup.exe` to each counter and bench PC.
+4. Run the installer. Choose the install folder if you want. Finish. A **Workshop OS** Start menu shortcut and desktop shortcut are created.
+5. Open Workshop OS. If the server is not on this PC, enter its address on the sign-in screen (for example `http://192.168.1.10:4781`), then create the owner account or sign in.
+6. Sign-in is stored with Windows protected storage (`safeStorage`). Upgrade by running a newer `WorkshopOS-Setup.exe`. Uninstall from Windows Settings → Apps.
+
+The build is not code-signed yet, so SmartScreen will warn the first time. Choose More info → Run anyway until a signing certificate is added.
+
+You can also take an installer that was already built in `desktop/release/WorkshopOS-Setup.exe` from this project and skip the Node.js build step on the shop PCs.
+
+## Run the workshop server
+
+The Windows app is the staff window only. Jobs, stock, and payments live on the server. Without a server address that answers, sign-in cannot finish.
+
+### Local API for one PC
 
 ```bash
 npm install
 npm run dev
 ```
 
-In another terminal, start the desktop window (or the same interface in a browser at http://127.0.0.1:4782):
+The API listens on port 4781. Without `DATABASE_URL` it stores data in a local Postgres-compatible file under `data/`.
+
+For development of the UI itself (not the installed app), in another terminal:
 
 ```bash
 npm run dev:desktop
 ```
 
-Set the server address in Settings → Shop on each PC. The default is `http://127.0.0.1:4781`.
+That opens the same interface in an Electron window, or you can use http://127.0.0.1:4782 in a browser. Browser preview does not use Windows protected storage.
 
-Sign out from the sidebar. On Windows the session token is stored with Electron `safeStorage`. A browser preview says so, and it does not use Windows protected storage.
-
-## Shared server on Linux
+### Shared server on Linux
 
 Copy `.env.example` to `.env`, replace the database password, and do not commit `.env`.
 
@@ -50,19 +73,6 @@ docker compose up -d --build
 The API is then on port 4781. Point every Workshop OS window at that address. Database, Square, webhook, and SMS values stay in the server environment. They are not written into the Windows installer.
 
 `CUSTOMER_HOST` is optional. When it is set, that hostname serves only `/c/:token`, `/api/webhooks/square`, and `/health`. Staff screens and the database are not on that host. Use a hosted HTTPS endpoint, or an outbound tunnel from the workshop, so Square webhooks and customer links work behind Starlink CGNAT without opening an inbound port.
-
-## Windows installer
-
-On a machine with Node.js 22, from this repository:
-
-```bash
-npm install
-npm run pack:win
-```
-
-The installer is written to `desktop/release/WorkshopOS-Setup.exe`. It is an NSIS installer for Windows 11 x64. It adds a Start menu shortcut named Workshop OS. The installed app does not need Node.js. Upgrade by running a newer installer. Uninstall from Windows Settings. The build produced here is not code-signed, so Windows SmartScreen will warn until a certificate is added.
-
-The installer file was built on Linux. Installation, Start menu launch, upgrade, and uninstall were not run, because there is no Windows machine here.
 
 ## Square and SMS
 

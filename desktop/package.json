@@ -41,15 +41,25 @@
     "appId": "au.com.techbenchnq.workshopos",
     "productName": "Workshop OS",
     "executableName": "WorkshopOS",
+    "copyright": "Copyright © TechBench NQ",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
     "files": [
       "dist/**",
       "dist-electron/**",
+      "build/icon.ico",
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "target": [
         {
@@ -67,8 +77,13 @@
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "Workshop OS",
       "uninstallDisplayName": "Workshop OS",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     }
   }
 }
