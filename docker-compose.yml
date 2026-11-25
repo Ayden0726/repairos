@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-workshop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-workshop}
+    volumes:
+      - workshop-db:/var/lib/postgresql/data
+  api:
+    build: .
+    ports:
+      - "4781:4781"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-workshop}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-workshop}
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: 4781
+    volumes:
+      - workshop-data:/data
+    depends_on:
+      - db
+volumes:
+  workshop-db:
+  workshop-data:

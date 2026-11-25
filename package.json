@@ -1,0 +1,21 @@
+{
+  "name": "workshop-os",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "packages/domain",
+    "server",
+    "desktop"
+  ],
+  "scripts": {
+    "test": "npm run test -w @workshop/domain && npm run test -w @workshop/server",
+    "dev": "npm run dev -w @workshop/server",
+    "dev:desktop": "npm run dev -w @workshop/desktop",
+    "start": "npm run start -w @workshop/server",
+    "pack:win": "npm run pack:win -w @workshop/desktop",
+    "typecheck": "npm run typecheck -w @workshop/domain && npm run typecheck -w @workshop/server && npm run typecheck -w @workshop/desktop"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

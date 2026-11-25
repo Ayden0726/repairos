@@ -1,0 +1,115 @@
+import { SCHEMA } from "./schema.js";
+
+export type Row = Record<string, unknown>;
+
+export interface Db {
+  query<T = Row>(text: string, params?: unknown[]): Promise<T[]>;
+  exec(text: string): Promise<void>;
+  tx<T>(fn: (db: Db) => Promise<T>): Promise<T>;
+}
+
+export async function migrate(db: Db): Promise<void> {
+  await db.exec(SCHEMA);
+  await db.exec(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS sandbox INTEGER NOT NULL DEFAULT 0`);
+  await db.exec(`UPDATE payments SET sandbox = 1 WHERE sandbox = 0 AND square_payment_id LIKE 'pay_chk_%'`);
+  await db.exec(`UPDATE parts AS p SET reserved = p.reserved - r.qty FROM (SELECT part_id, SUM(qty)::int AS qty FROM reservations WHERE status = 'reserved' AND job_id IN (SELECT id FROM jobs WHERE status IN ('collected','cancelled')) GROUP BY part_id) AS r WHERE p.id = r.part_id`);
+  await db.exec(`UPDATE reservations SET status = 'released' WHERE status = 'reserved' AND job_id IN (SELECT id FROM jobs WHERE status IN ('collected','cancelled'))`);
+  await db.exec(`INSERT INTO sequences(name, value) VALUES ('job', 0) ON CONFLICT (name) DO NOTHING`);
+}
+
+type PgQueryable = {
+  query: (text: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
+  exec?: (text: string) => Promise<unknown>;
+};
+
+export function wrapQuery(pg: PgQueryable, exec?: (text: string) => Promise<void>, begin?: <T>(fn: (db: Db) => Promise<T>) => Promise<T>): Db {
+  const db: Db = {
+    async query(text, params = []) {
+      const result = await pg.query(text, params);
+      return result.rows as never[];
+    },
+    async exec(text) {
+      if (exec) await exec(text);
+      else await pg.query(text);
+    },
+    async tx(fn) {
+      if (!begin) throw new Error("transactions are not available");
+      return begin(fn);
+    },
+  };
+  return db;
+}
+
+export async function openPostgres(databaseUrl: string): Promise<Db> {
+  const postgres = (await import("postgres")).default;
+  const sql = postgres(databaseUrl, { max: 10, onnotice: () => undefined });
+  const db = wrapQuery(
+    {
+      query: async (text, params = []) => {
+        const rows = await sql.unsafe(text, params as never[]);
+        return { rows: rows as unknown as Row[] };
+      },
+    },
+    async (text) => {
+      await sql.unsafe(text);
+    },
+    async <T>(fn: (db: Db) => Promise<T>): Promise<T> => {
+      const result = await sql.begin(async (tx) => {
+        const inner = wrapQuery(
+          {
+            query: async (text, params = []) => {
+              const rows = await tx.unsafe(text, params as never[]);
+              return { rows: rows as unknown as Row[] };
+            },
+          },
+          async (text) => {
+            await tx.unsafe(text);
+          },
+          async (nested) => nested(inner),
+        );
+        return fn(inner);
+      });
+      return result as T;
+    },
+  );
+  await migrate(db);
+  return db;
+}
+
+export async function openMemory(): Promise<Db> {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = new PGlite();
+  return fromPglite(pg);
+}
+
+export async function openPgliteFile(dir: string): Promise<Db> {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = new PGlite(dir);
+  return fromPglite(pg);
+}
+
+async function fromPglite(pg: {
+  query: (text: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
+  exec: (text: string) => Promise<unknown>;
+  transaction: <T>(fn: (tx: { query: (text: string, params?: unknown[]) => Promise<{ rows: Row[] }> }) => Promise<T>) => Promise<T>;
+}): Promise<Db> {
+  const db = wrapQuery(
+    pg,
+    async (text) => {
+      await pg.exec(text);
+    },
+    (fn) =>
+      pg.transaction(async (tx) => {
+        const inner = wrapQuery(
+          tx,
+          async (text) => {
+            await tx.query(text);
+          },
+          async (nested) => nested(inner),
+        );
+        return fn(inner);
+      }),
+  );
+  await migrate(db);
+  return db;
+}

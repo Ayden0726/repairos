@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+.env
+data/
+desktop/release/
+desktop/dist/
+desktop/dist-electron/
+desktop/electron/dist/
+.DS_Store
+*.tsbuildinfo
+coverage/

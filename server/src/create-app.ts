@@ -1,0 +1,1232 @@
+import cors from "@fastify/cors";
+import multipart from "@fastify/multipart";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
+import path from "node:path";
+import {
+  DATA_LOSS_NOTICE,
+  JOB_STATUS_LABEL,
+  REFURBISHED_GOODS_NOTICE,
+  can,
+  formatAud,
+  isJobBarcode,
+  jobBarcodePayload,
+  type JobStatus,
+} from "@workshop/domain";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import QRCode from "qrcode";
+import { z } from "zod";
+import {
+  actorFromToken,
+  addDiscount,
+  addNote,
+  adjustStock,
+  applyWebhook,
+  approveQuote,
+  benchReport,
+  cancelCheckout,
+  changeStatus,
+  completeSandboxSignature,
+  confirmSandboxCheckout,
+  consumeSigningLink,
+  convertAppointment,
+  createAppointment,
+  createBackup,
+  createCustomer,
+  createJob,
+  createSupplierOrder,
+  createTerminalCheckout,
+  createUser,
+  declineQuote,
+  deliverTerms,
+  fitPart,
+  handover,
+  issueQuote,
+  issueStoreCredit,
+  liveTerminalEnabled,
+  login,
+  logout,
+  manualPayment,
+  markReady,
+  moveTray,
+  openSigningLink,
+  pauseTimer,
+  posPay,
+  posScan,
+  profitReport,
+  publishTerms,
+  receiveSupplier,
+  recheckPayment,
+  recordCheck,
+  recordQld,
+  redeemStoreCredit,
+  refreshQldTasks,
+  refundPayment,
+  resetPassword,
+  restoreTest,
+  resumeTimer,
+  saveDraftTerms,
+  scanQuotePart,
+  scheduleFor,
+  searchCustomers,
+  sendJobSms,
+  setRefurbishedPractice,
+  setUserActive,
+  setupOwner,
+  squareLiveConfigured,
+  startTerminalSignature,
+  startTimer,
+  stopTimer,
+  correctTimer,
+  takeDiagnostic,
+  updateDiagnostic,
+  updatePricing,
+  type DocKind,
+} from "./commands.js";
+import type { Db } from "./db.js";
+import { customerPage } from "./public-page.js";
+import { LABEL_JOB, LABEL_REFURB, LABEL_TEST, documentPdf, labelPdf } from "./pdf.js";
+import { jobBundle, linesFor, pricePart, type PartRow } from "./readmodel.js";
+import {
+  DEFAULT_DIAGNOSTIC,
+  DEFAULT_NOTICES,
+  DEFAULT_PRICING,
+  DEFAULT_RETENTION,
+  DEFAULT_SHOP,
+  DEFAULT_SQUARE,
+  HttpError,
+  audit,
+  brisbaneToday,
+  id,
+  many,
+  nowIso,
+  num,
+  one,
+  putSetting,
+  setting,
+  str,
+  type Actor,
+} from "./util.js";
+
+const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+
+export async function createApp(db: Db, options: { dataDir: string } = { dataDir: "./data" }) {
+  const app = Fastify({ logger: false });
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
+    done(null, typeof body === "string" ? body : body.toString("utf8"));
+  });
+  app.removeContentTypeParser("application/json");
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (request, body, done) => {
+    try {
+      const text = typeof body === "string" ? body : body.toString("utf8");
+      (request as FastifyRequest & { rawBody?: string }).rawBody = text;
+      done(null, text ? JSON.parse(text) : {});
+    } catch {
+      done(new HttpError(400, "The request was not valid JSON."), undefined);
+    }
+  });
+  await app.register(cors, {
+    origin: (origin, callback) => {
+      if (!origin || /^http:\/\/(127\.0\.0\.1|localhost):4782$/.test(origin)) callback(null, true);
+      else callback(null, false);
+    },
+    allowedHeaders: ["authorization", "content-type", "idempotency-key"],
+  });
+  await app.register(multipart, { limits: { fileSize: 8 * 1024 * 1024 } });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof HttpError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof z.ZodError) return reply.code(400).send({ error: error.issues[0]?.message ?? "Check the form." });
+    console.error(error);
+    return reply.code(500).send({ error: "Something went wrong." });
+  });
+
+  app.addHook("onRequest", async (request, reply) => {
+    const host = (request.headers.host ?? "").split(":")[0];
+    const publicHost = process.env.PUBLIC_HOST;
+    if (!publicHost || host !== publicHost) return;
+    const url = request.url.split("?")[0] ?? "";
+    const allowed = url.startsWith("/c/") || url === "/api/webhooks/square" || url === "/health";
+    if (!allowed) return reply.code(404).send({ error: "Not found." });
+  });
+
+  async function actor(request: FastifyRequest): Promise<Actor> {
+    const header = request.headers.authorization;
+    const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+    const user = await actorFromToken(db, token);
+    if (!user) throw new HttpError(401, "Sign in again.");
+    return user;
+  }
+
+  function keyOf(request: FastifyRequest) {
+    const value = request.headers["idempotency-key"];
+    return Array.isArray(value) ? value[0] : value;
+  }
+
+  app.get("/health", async () => ({ ok: true, time: nowIso(), zone: "Australia/Brisbane" }));
+
+  app.get("/api/setup", async () => {
+    const count = await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM users`);
+    return { needed: num(count?.n) === 0 };
+  });
+
+  app.post("/api/setup", async (request) => {
+    const body = z.object({ name: z.string().min(1), email: z.string().email(), password: z.string().min(10) }).parse(request.body);
+    return setupOwner(db, body);
+  });
+
+  app.post("/api/auth/login", async (request) => {
+    const body = z.object({ email: z.string(), password: z.string() }).parse(request.body);
+    return login(db, body.email, body.password);
+  });
+
+  app.post("/api/auth/logout", async (request, reply) => {
+    const header = request.headers.authorization;
+    if (header?.startsWith("Bearer ")) await logout(db, header.slice(7));
+    return reply.send({ ok: true });
+  });
+
+  app.get("/api/auth/me", async (request) => ({ user: await actor(request) }));
+
+  app.get("/api/settings", async (request) => {
+    const user = await actor(request);
+    const [shop, pricing, diagnostic, notices, retention, square, draft, published, presets] = await Promise.all([
+      setting(db, "shop", DEFAULT_SHOP),
+      setting(db, "pricing", DEFAULT_PRICING),
+      setting(db, "diagnostic", DEFAULT_DIAGNOSTIC),
+      setting(db, "notices", DEFAULT_NOTICES),
+      setting(db, "retention", DEFAULT_RETENTION),
+      setting(db, "square", DEFAULT_SQUARE),
+      one(db, `SELECT id, body, status FROM terms_versions WHERE status = 'draft' ORDER BY created_at DESC LIMIT 1`),
+      many(db, `SELECT id, version, body, published_at, legal_review_confirmed_at FROM terms_versions WHERE status = 'published' ORDER BY version DESC`),
+      many(db, `SELECT * FROM presets ORDER BY device_model, repair_type`),
+    ]);
+    return {
+      shop,
+      pricing: can(user.role, "pricing.manage") ? pricing : { defaultLabourCents: pricing.defaultLabourCents },
+      diagnostic: can(user.role, "pricing.manage") ? diagnostic : { feeCents: diagnostic.feeCents, policy: diagnostic.policy },
+      notices: {
+        refurbishedPractice: notices.refurbishedPractice,
+        dataLoss: DATA_LOSS_NOTICE,
+        refurbished: REFURBISHED_GOODS_NOTICE,
+      },
+      retention,
+      square: {
+        mode: squareLiveConfigured() ? "live" : "sandbox",
+        liveTerminalEnabled: await liveTerminalEnabled(db),
+        accountVerifiedAt: square.accountVerifiedAt,
+        terminalTestedAt: square.terminalTestedAt,
+      },
+      terms: { draft, published },
+      presets,
+      user,
+    };
+  });
+
+  app.put("/api/settings/pricing", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        shopMarkupBps: z.number().int(),
+        gstRegistered: z.boolean(),
+        gstRateBps: z.number().int().nonnegative(),
+        defaultLabourCents: z.number().int().nonnegative(),
+      })
+      .parse(request.body);
+    await updatePricing(db, user, body);
+    return { ok: true };
+  });
+
+  app.put("/api/settings/diagnostic", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ feeCents: z.number().int().nonnegative(), policy: z.enum(["apply_to_repair", "keep_separate"]) }).parse(request.body);
+    await updateDiagnostic(db, user, body);
+    return { ok: true };
+  });
+
+  app.put("/api/settings/shop", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    const body = z.object({ name: z.string().min(1), phone: z.string(), email: z.string(), address: z.string(), abn: z.string() }).parse(request.body);
+    await putSetting(db, "shop", body);
+    return { ok: true };
+  });
+
+  app.put("/api/settings/retention", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    const body = z.object({ photoDays: z.number().int().positive(), jobDays: z.number().int().positive(), financialDays: z.number().int().positive() }).parse(request.body);
+    await putSetting(db, "retention", body);
+    await audit(db, user.id, "retention.update", "settings", "retention", body);
+    return { ok: true };
+  });
+
+  app.put("/api/settings/notices", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ refurbishedPractice: z.boolean() }).parse(request.body);
+    await setRefurbishedPractice(db, user, body.refurbishedPractice);
+    return { ok: true };
+  });
+
+  app.put("/api/terms/draft", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ body: z.string().min(1) }).parse(request.body);
+    await saveDraftTerms(db, user, body.body);
+    return { ok: true };
+  });
+
+  app.post("/api/terms/publish", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ legalReviewConfirmed: z.boolean() }).parse(request.body);
+    return publishTerms(db, user, body.legalReviewConfirmed);
+  });
+
+  app.get("/api/users", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "users.manage") && user.role !== "owner") throw new HttpError(403, "You do not have permission to do that.");
+    return { users: await many(db, `SELECT id, name, email, role, active, created_at FROM users ORDER BY name`) };
+  });
+
+  app.post("/api/users", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({ name: z.string().min(1), email: z.string().email(), password: z.string().min(10), role: z.enum(["admin", "counter", "technician"]) })
+      .parse(request.body);
+    return createUser(db, user, body);
+  });
+
+  app.post("/api/users/:id/deactivate", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    await setUserActive(db, user, params.id, false);
+    return { ok: true };
+  });
+
+  app.post("/api/users/:id/password", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ password: z.string().min(10) }).parse(request.body);
+    await resetPassword(db, user, params.id, body.password);
+    return { ok: true };
+  });
+
+  app.get("/api/customers", async (request) => {
+    await actor(request);
+    const q = str((request.query as { q?: string }).q ?? "");
+    return { customers: q ? await searchCustomers(db, q) : await many(db, `SELECT * FROM customers ORDER BY name LIMIT 100`) };
+  });
+
+  app.post("/api/customers", async (request) => {
+    await actor(request);
+    const body = z.object({ name: z.string().min(1), phone: z.string().optional(), email: z.string().optional(), notes: z.string().optional() }).parse(request.body);
+    return { id: await createCustomer(db, body) };
+  });
+
+  app.get("/api/customers/:id", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const customer = await one(db, `SELECT * FROM customers WHERE id = $1`, [params.id]);
+    if (!customer) throw new HttpError(404, "Customer not found.");
+    const jobs = await many(db, `SELECT id, number, brand, model, fault, status, created_at FROM jobs WHERE customer_id = $1 ORDER BY created_at DESC`, [params.id]);
+    const payments = await many(db, `SELECT * FROM payments WHERE customer_id = $1 ORDER BY created_at DESC`, [params.id]);
+    const credit = await one<{ amount: number }>(db, `SELECT COALESCE(SUM(amount_cents),0)::int AS amount FROM store_credit WHERE customer_id = $1`, [params.id]);
+    const creditRows = await many(db, `SELECT * FROM store_credit WHERE customer_id = $1 ORDER BY created_at`, [params.id]);
+    const signatures = await many(db, `SELECT s.id, s.document, s.signed_at, s.method, j.number FROM signatures s JOIN jobs j ON j.id = s.job_id WHERE j.customer_id = $1`, [params.id]);
+    return { customer, jobs, payments, storeCreditCents: num(credit?.amount), storeCredit: creditRows, signatures };
+  });
+
+  app.get("/api/jobs", async (request) => {
+    await actor(request);
+    const query = request.query as { q?: string; filter?: string };
+    const q = query.q?.trim() ?? "";
+    const filter = query.filter ?? "";
+    const today = brisbaneToday();
+    const params: unknown[] = [];
+    let where = "WHERE 1=1";
+    if (q) {
+      params.push(`%${q}%`);
+      where += ` AND (j.number ILIKE $${params.length} OR j.model ILIKE $${params.length} OR j.fault ILIKE $${params.length} OR c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length} OR j.imei ILIKE $${params.length})`;
+    }
+    if (filter === "needs_approval") where += ` AND j.status = 'awaiting_approval'`;
+    if (filter === "waiting_for_parts") where += ` AND j.status = 'awaiting_parts'`;
+    if (filter === "ready_for_pickup") where += ` AND j.status = 'ready_for_pickup'`;
+    if (filter === "overdue") {
+      params.push(today);
+      where += ` AND j.promised_on IS NOT NULL AND j.promised_on < $${params.length} AND j.status NOT IN ('collected','cancelled')`;
+    }
+    if (!filter && !q) where += ` AND j.status NOT IN ('collected','cancelled')`;
+    const rows = await many(
+      db,
+      `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone FROM jobs j JOIN customers c ON c.id = j.customer_id ${where} ORDER BY j.updated_at DESC LIMIT 200`,
+      params,
+    );
+    const jobs = [];
+    for (const row of rows) {
+      let balanceCents: number | null = null;
+      if (filter === "ready_for_pickup" || row.status === "ready_for_pickup") {
+        const bundle = await jobBundle(db, str(row.id));
+        balanceCents = bundle ? bundle.money.repairDueCents + bundle.money.diagnosticDueCents : null;
+      }
+      jobs.push({ ...row, balanceCents });
+    }
+    return { jobs };
+  });
+
+  app.post("/api/jobs", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        customerId: z.string().optional(),
+        customer: z.object({ name: z.string(), phone: z.string().optional(), email: z.string().optional() }).optional(),
+        deviceType: z.enum(["phone", "tablet", "laptop", "desktop"]),
+        brand: z.string(),
+        model: z.string(),
+        imei: z.string().optional(),
+        serialNumber: z.string().optional(),
+        fault: z.string(),
+        damage: z.string().optional(),
+        accessories: z.string().optional(),
+        intakeMode: z.enum(["assessment", "repair"]),
+        promisedOn: z.string().optional(),
+        estimateMinutes: z.number().int().optional(),
+      })
+      .parse(request.body);
+    return createJob(db, user, body);
+  });
+
+  app.get("/api/jobs/:id", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bundle = await jobBundle(db, params.id);
+    if (!bundle) throw new HttpError(404, "Job not found.");
+    const seconds = await benchReport(db, str(bundle.job.id));
+    return { ...bundle, benchSeconds: seconds };
+  });
+
+  app.post("/api/jobs/:id/status", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ status: z.string(), note: z.string().optional() }).parse(request.body);
+    return changeStatus(db, user, params.id, body.status as JobStatus, body.note);
+  });
+
+  app.post("/api/jobs/:id/notes", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ body: z.string().min(1) }).parse(request.body);
+    await addNote(db, user, params.id, body.body);
+    return { ok: true };
+  });
+
+  app.post("/api/jobs/:id/tray", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ location: z.string().min(1) }).parse(request.body);
+    return moveTray(db, user, params.id, body.location);
+  });
+
+  app.post("/api/jobs/:id/promise", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(request.body);
+    await db.query(`UPDATE jobs SET promised_on = $2, updated_at = $3 WHERE id = $1 OR number = $1`, [params.id, body.date, nowIso()]);
+    return { ok: true };
+  });
+
+  app.post("/api/jobs/:id/assign", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ userId: z.string().nullable() }).parse(request.body);
+    await db.query(`UPDATE jobs SET assignee_id = $2, updated_at = $3 WHERE id = $1 OR number = $1`, [params.id, body.userId, nowIso()]);
+    return { ok: true };
+  });
+
+  app.post("/api/jobs/:id/terms", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ method: z.enum(["print", "email", "in_person"]) }).parse(request.body);
+    return deliverTerms(db, user, params.id, body.method);
+  });
+
+  app.post("/api/jobs/:id/quote/scan", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ barcode: z.string().min(1), presetId: z.string().optional(), authorisedLabourCents: z.number().int().nonnegative().optional(), qty: z.number().int().positive().optional() })
+      .parse(request.body);
+    return scanQuotePart(db, user, params.id, body);
+  });
+
+  app.post("/api/jobs/:id/quote/discount", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ description: z.string(), amountCents: z.number().int().positive() }).parse(request.body);
+    return addDiscount(db, user, params.id, body.description, body.amountCents);
+  });
+
+  app.post("/api/jobs/:id/quote/issue", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return issueQuote(db, user, params.id);
+  });
+
+  app.post("/api/jobs/:id/quote/approve", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return approveQuote(db, user, params.id, keyOf(request));
+  });
+
+  app.post("/api/jobs/:id/quote/decline", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return declineQuote(db, user, params.id);
+  });
+
+  app.post("/api/jobs/:id/fit", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ partId: z.string(), qty: z.number().int().positive() }).parse(request.body);
+    return fitPart(db, user, params.id, body.partId, body.qty);
+  });
+
+  app.post("/api/jobs/:id/payments/diagnostic", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ amountCents: z.number().int().positive(), method: z.enum(["cash", "manual_terminal", "bank"]) }).parse(request.body);
+    return takeDiagnostic(db, user, params.id, body.amountCents, body.method, keyOf(request));
+  });
+
+  app.post("/api/invoices/:id/terminal", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ deviceId: z.string().optional() }).parse(request.body ?? {});
+    return createTerminalCheckout(db, user, { invoiceId: params.id, kind: "repair", deviceId: body.deviceId }, keyOf(request));
+  });
+
+  app.post("/api/payments/manual", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({ invoiceId: z.string().optional(), jobId: z.string().optional(), amountCents: z.number().int().positive(), method: z.enum(["cash", "manual_terminal", "bank"]) })
+      .parse(request.body);
+    return manualPayment(db, user, body, keyOf(request));
+  });
+
+  app.post("/api/payments/:id/recheck", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return recheckPayment(db, params.id);
+  });
+
+  app.post("/api/payments/:id/cancel", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return cancelCheckout(db, user, params.id);
+  });
+
+  app.post("/api/payments/:id/refund", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ amountCents: z.number().int().positive() }).parse(request.body);
+    return refundPayment(db, user, params.id, body.amountCents, keyOf(request));
+  });
+
+  app.post("/api/square/sandbox/confirm", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ checkoutId: z.string() }).parse(request.body);
+    return confirmSandboxCheckout(db, user, body.checkoutId);
+  });
+
+  app.post("/api/webhooks/square", async (request, reply) => {
+    const secret = process.env.SQUARE_WEBHOOK_SECRET;
+    const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? "";
+    const signature = str(request.headers["x-workshop-signature"]);
+    if (!secret || !signature) throw new HttpError(401, "Webhook signature missing.");
+    const expected = createHmac("sha256", secret).update(raw).digest("hex");
+    const left = Buffer.from(signature);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !timingSafeEqual(left, right)) throw new HttpError(401, "Webhook signature does not match.");
+    const body = z
+      .object({ checkoutId: z.string(), paymentId: z.string(), amountCents: z.number().int(), currency: z.string(), status: z.string() })
+      .parse(request.body);
+    const result = await applyWebhook(db, body);
+    return reply.send(result);
+  });
+
+  app.get("/api/square/status", async (request) => {
+    await actor(request);
+    const square = await setting(db, "square", DEFAULT_SQUARE);
+    const devices = await many(db, `SELECT id, name, sandbox, paired_at FROM square_devices ORDER BY paired_at`);
+    return { mode: squareLiveConfigured() ? "live" : "sandbox", liveTerminalEnabled: await liveTerminalEnabled(db), square, devices };
+  });
+
+  app.post("/api/square/pair", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "square.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    const body = z.object({ name: z.string().min(1) }).parse(request.body);
+    const live = squareLiveConfigured();
+    const deviceId = live ? `sq_${id()}` : "sandbox-terminal";
+    await db.query(`INSERT INTO square_devices(id, name, sandbox, paired_at) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`, [
+      deviceId,
+      body.name,
+      live ? 0 : 1,
+      nowIso(),
+    ]);
+    await audit(db, user.id, "square.pair", "square_device", deviceId, { sandbox: !live });
+    return { deviceId, code: live ? "ENTER-ON-TERMINAL" : "SANDBOX", sandbox: !live };
+  });
+
+  app.post("/api/square/verify", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "square.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!process.env.SQUARE_ACCESS_TOKEN) return { verified: false, reason: "No Square access token is configured on the server." };
+    const host = process.env.SQUARE_ENV === "production" ? "https://connect.squareup.com" : "https://connect.squareupsandbox.com";
+    const response = await fetch(`${host}/v2/locations`, { headers: { authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`, "Square-Version": "2024-12-18" } });
+    if (!response.ok) return { verified: false, reason: "Square did not accept the access token." };
+    const square = await setting(db, "square", DEFAULT_SQUARE);
+    const next = { ...square, accountVerifiedAt: nowIso() };
+    await putSetting(db, "square", next);
+    await audit(db, user.id, "square.verify", "settings", "square", {});
+    return { verified: true, liveTerminalEnabled: await liveTerminalEnabled(db) };
+  });
+
+  app.post("/api/square/terminal-tested", async (request) => {
+    const user = await actor(request);
+    if (user.role !== "owner") throw new HttpError(403, "Only the owner can record a physical Terminal test.");
+    const square = await setting(db, "square", DEFAULT_SQUARE);
+    if (!square.accountVerifiedAt) throw new HttpError(409, "Verify the Square account before recording a Terminal test.");
+    await putSetting(db, "square", { ...square, terminalTestedAt: nowIso() });
+    await audit(db, user.id, "square.terminal-tested", "settings", "square", {});
+    return { liveTerminalEnabled: await liveTerminalEnabled(db) };
+  });
+
+  app.post("/api/jobs/:id/signing-links", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ document: z.enum(["intake", "quote", "pickup"]) }).parse(request.body);
+    const created = await (await import("./commands.js")).createSigningLink(db, user, params.id, body.document);
+    const base = process.env.PUBLIC_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? "4781"}`;
+    const url = `${base.replace(/\/$/, "")}/c/${created.token}`;
+    const httpsOk = url.startsWith("https://") || process.env.ALLOW_INSECURE_CUSTOMER_LINKS === "1";
+    const qrDataUrl = await QRCode.toDataURL(url, { margin: 1, width: 240 });
+    return { url, qrDataUrl, brief: created.brief, smsAllowed: url.startsWith("https://"), localOnly: !httpsOk };
+  });
+
+  app.post("/api/jobs/:id/signatures/terminal", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ document: z.enum(["intake", "quote", "pickup"]), signerName: z.string().min(1) }).parse(request.body);
+    return startTerminalSignature(db, user, params.id, body.document as DocKind, body.signerName);
+  });
+
+  app.post("/api/square/sandbox/signature", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ actionId: z.string(), signerName: z.string().min(1), imageBase64: z.string().regex(PNG) }).parse(request.body);
+    return completeSandboxSignature(db, user, body.actionId, body.signerName, body.imageBase64);
+  });
+
+  app.get("/c/:token", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const opened = await openSigningLink(db, params.token);
+    if (opened.state !== "open") return reply.type("text/html").send(customerPage({ state: opened.state }));
+    const snapshot = opened.snapshot as {
+      terms?: string;
+      dataLossNotice?: string;
+      refurbishedNotice?: string | null;
+      diagnosticFeeCents?: number;
+      diagnosticPolicyText?: string;
+      fault?: string;
+      damage?: string;
+      accessories?: string;
+    } | null;
+    const lines = opened.lines.map((line) => ({ description: line.description, qty: line.qty, amountCents: line.unitCents * line.qty, kind: line.kind }));
+    return reply.type("text/html").send(
+      customerPage({
+        state: "open",
+        token: params.token,
+        shopName: (await setting(db, "shop", DEFAULT_SHOP)).name,
+        jobNumber: str(opened.job.number),
+        device: `${str(opened.job.brand)} ${str(opened.job.model)}`,
+        statusLabel: JOB_STATUS_LABEL[str(opened.job.status) as JobStatus] ?? str(opened.job.status),
+        fault: snapshot?.fault ?? str(opened.job.fault),
+        damage: snapshot?.damage,
+        accessories: snapshot?.accessories,
+        document: str(opened.link.document),
+        shownOn: brisbaneToday(),
+        brief: opened.brief,
+        terms: snapshot?.terms,
+        dataLoss: snapshot?.dataLossNotice,
+        refurbished: snapshot?.refurbishedNotice,
+        policy: snapshot?.diagnosticPolicyText,
+        diagnostic: snapshot ? `Diagnostic fee shown: ${formatAud(num(snapshot.diagnosticFeeCents))}` : undefined,
+        lines,
+        total: opened.quote ? formatAud(num(opened.quote.total_cents)) : undefined,
+      }),
+    );
+  });
+
+  app.post("/c/:token", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const contentType = str(request.headers["content-type"]);
+    let signerName = "";
+    let image = "";
+    let decision: "approve" | "decline" | undefined;
+    if (contentType.includes("application/json")) {
+      const body = z.object({ signerName: z.string(), imageBase64: z.string(), decision: z.enum(["approve", "decline"]).optional() }).parse(request.body);
+      signerName = body.signerName;
+      image = body.imageBase64;
+      decision = body.decision;
+    } else {
+      const text = typeof request.body === "string" ? request.body : "";
+      const form = new URLSearchParams(text);
+      signerName = form.get("signerName") ?? "";
+      image = form.get("image") ?? "";
+      const picked = form.get("decision");
+      decision = picked === "approve" || picked === "decline" ? picked : undefined;
+    }
+    if (decision !== "decline" && !PNG.test(image)) throw new HttpError(400, "Sign in the box before submitting.");
+    await consumeSigningLink(db, params.token, { signerName, imageBase64: image || "data:image/png;base64,iVBORw0KGgo=", decision });
+    return reply.type("text/html").send(customerPage({ state: "done" }));
+  });
+
+  app.post("/api/jobs/:id/messages", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ template: z.enum(["quote", "parts_delay", "ready"]) }).parse(request.body);
+    return sendJobSms(db, user, params.id, body.template);
+  });
+
+  app.get("/api/schedule", async (request) => {
+    await actor(request);
+    const day = str((request.query as { date?: string }).date ?? brisbaneToday());
+    return scheduleFor(db, day);
+  });
+
+  app.post("/api/appointments", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        customerId: z.string().optional(),
+        customerName: z.string().min(1),
+        customerPhone: z.string().optional(),
+        deviceType: z.enum(["phone", "tablet", "laptop", "desktop"]),
+        brand: z.string(),
+        model: z.string(),
+        fault: z.string(),
+        startsAt: z.string(),
+        durationMinutes: z.number().int().positive(),
+      })
+      .parse(request.body);
+    return createAppointment(db, user, body);
+  });
+
+  app.post("/api/appointments/:id/reschedule", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ startsAt: z.string(), durationMinutes: z.number().int().positive() }).parse(request.body);
+    await db.query(`UPDATE appointments SET starts_at = $2, duration_minutes = $3 WHERE id = $1 AND status = 'booked'`, [params.id, body.startsAt, body.durationMinutes]);
+    return { ok: true };
+  });
+
+  app.post("/api/appointments/:id/cancel", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    await db.query(`UPDATE appointments SET status = 'cancelled' WHERE id = $1`, [params.id]);
+    return { ok: true };
+  });
+
+  app.post("/api/appointments/:id/convert", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ intakeMode: z.enum(["assessment", "repair"]) }).parse(request.body);
+    return convertAppointment(db, user, params.id, body.intakeMode);
+  });
+
+  app.get("/api/parts", async (request) => {
+    await actor(request);
+    const q = str((request.query as { q?: string }).q ?? "");
+    const rows = q
+      ? await many(db, `SELECT * FROM parts WHERE sku ILIKE $1 OR name ILIKE $1 OR barcode ILIKE $1 ORDER BY name`, [`%${q}%`])
+      : await many(db, `SELECT * FROM parts WHERE active = 1 ORDER BY name`);
+    const parts = [];
+    for (const row of rows) {
+      const priced = await pricePart(db, row as PartRow);
+      parts.push({ ...row, available: num(row.on_hand) - num(row.reserved), sellCents: priced.sellCents, priceSource: priced.source });
+    }
+    return { parts };
+  });
+
+  app.post("/api/parts/preview", async (request) => {
+    await actor(request);
+    const body = z
+      .object({
+        costCents: z.number().int().nonnegative(),
+        manualSellCents: z.number().int().nonnegative().nullable().optional(),
+        partMarkupBps: z.number().int().nullable().optional(),
+        categoryId: z.string().nullable().optional(),
+      })
+      .parse(request.body);
+    const fake = {
+      id: "preview",
+      sku: "",
+      barcode: "",
+      name: "",
+      models: "",
+      grade: "",
+      supplier: "",
+      category_id: body.categoryId ?? null,
+      cost_cents: body.costCents,
+      manual_sell_cents: body.manualSellCents ?? null,
+      part_markup_bps: body.partMarkupBps ?? null,
+      bin: "",
+      reorder_point: 0,
+      on_hand: 0,
+      reserved: 0,
+      gst_treatment: "inclusive" as const,
+      active: 1,
+    };
+    const priced = await pricePart(db, fake);
+    return { sellCents: priced.sellCents, source: priced.source, costCents: body.costCents, gstTreatment: "inclusive" };
+  });
+
+  app.post("/api/parts", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    const body = z
+      .object({
+        sku: z.string().min(1),
+        barcode: z.string().min(1),
+        name: z.string().min(1),
+        models: z.string().optional(),
+        grade: z.string().optional(),
+        supplier: z.string().optional(),
+        categoryId: z.string().nullable().optional(),
+        costCents: z.number().int().nonnegative(),
+        manualSellCents: z.number().int().nonnegative().nullable().optional(),
+        partMarkupBps: z.number().int().nullable().optional(),
+        bin: z.string().optional(),
+        reorderPoint: z.number().int().nonnegative().optional(),
+        gstTreatment: z.enum(["inclusive", "free", "out_of_scope"]).optional(),
+      })
+      .parse(request.body);
+    if (body.manualSellCents != null && !can(user.role, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
+    const partId = id();
+    await db.query(
+      `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, manual_sell_cents, part_markup_bps, bin, reorder_point, gst_treatment)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [partId, body.sku, body.barcode, body.name, body.models ?? "", body.grade ?? "", body.supplier ?? "", body.categoryId ?? null, body.costCents, body.manualSellCents ?? null, body.partMarkupBps ?? null, body.bin ?? "", body.reorderPoint ?? 0, body.gstTreatment ?? "inclusive"],
+    );
+    return { id: partId };
+  });
+
+  app.patch("/api/parts/:id", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        costCents: z.number().int().nonnegative().optional(),
+        manualSellCents: z.number().int().nonnegative().nullable().optional(),
+        partMarkupBps: z.number().int().nullable().optional(),
+        reorderPoint: z.number().int().nonnegative().optional(),
+        bin: z.string().optional(),
+        supplier: z.string().optional(),
+        gstTreatment: z.enum(["inclusive", "free", "out_of_scope"]).optional(),
+      })
+      .parse(request.body);
+    if (body.manualSellCents != null && !can(user.role, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
+    const part = await one<PartRow>(db, `SELECT * FROM parts WHERE id = $1`, [params.id]);
+    if (!part) throw new HttpError(404, "Part not found.");
+    await db.query(
+      `UPDATE parts SET cost_cents = $2, manual_sell_cents = $3, part_markup_bps = $4, reorder_point = $5, bin = $6, supplier = $7, gst_treatment = $8 WHERE id = $1`,
+      [
+        params.id,
+        body.costCents ?? num(part.cost_cents),
+        body.manualSellCents === undefined ? part.manual_sell_cents : body.manualSellCents,
+        body.partMarkupBps === undefined ? part.part_markup_bps : body.partMarkupBps,
+        body.reorderPoint ?? num(part.reorder_point),
+        body.bin ?? str(part.bin),
+        body.supplier ?? str(part.supplier),
+        body.gstTreatment ?? str(part.gst_treatment),
+      ],
+    );
+    const updated = await one<PartRow>(db, `SELECT * FROM parts WHERE id = $1`, [params.id]);
+    const priced = await pricePart(db, updated!);
+    return { sellCents: priced.sellCents, source: priced.source, costCents: num(updated?.cost_cents), gstTreatment: updated?.gst_treatment };
+  });
+
+  app.post("/api/parts/:id/stock", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ kind: z.enum(["receive", "count", "adjust", "return"]), qty: z.number().int(), note: z.string().optional() }).parse(request.body);
+    return adjustStock(db, user, params.id, body.kind, body.qty, body.note ?? "");
+  });
+
+  app.get("/api/stock/low", async (request) => {
+    await actor(request);
+    return { parts: await many(db, `SELECT * FROM parts WHERE active = 1 AND (on_hand - reserved) <= reorder_point`) };
+  });
+
+  app.get("/api/stock/movements", async (request) => {
+    await actor(request);
+    const partId = str((request.query as { partId?: string }).partId ?? "");
+    return { movements: await many(db, partId ? `SELECT * FROM stock_movements WHERE part_id = $1 ORDER BY at DESC LIMIT 200` : `SELECT * FROM stock_movements ORDER BY at DESC LIMIT 200`, partId ? [partId] : []) };
+  });
+
+  app.get("/api/supplier-orders", async (request) => {
+    await actor(request);
+    return {
+      orders: await many(db, `SELECT o.*, p.name AS part_name, j.number AS job_number FROM supplier_orders o JOIN parts p ON p.id = o.part_id LEFT JOIN jobs j ON j.id = o.job_id ORDER BY o.created_at DESC`),
+    };
+  });
+
+  app.post("/api/supplier-orders", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ jobId: z.string().optional(), partId: z.string(), supplier: z.string().min(1), qty: z.number().int().positive(), eta: z.string().optional() }).parse(request.body);
+    return createSupplierOrder(db, user, body);
+  });
+
+  app.post("/api/supplier-orders/:id/receive", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ qty: z.number().int().positive() }).parse(request.body);
+    return receiveSupplier(db, user, params.id, body.qty, keyOf(request));
+  });
+
+  app.get("/api/pos/:id", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const sale = await one(db, `SELECT * FROM pos_sales WHERE id = $1`, [params.id]);
+    if (!sale) throw new HttpError(404, "Sale not found.");
+    const lines = await linesFor(db, "pos_lines", "sale_id", params.id);
+    return { sale, lines, totalCents: num(sale.total_cents), gstCents: num(sale.gst_cents), status: str(sale.status) };
+  });
+
+  app.post("/api/pos/scan", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ saleId: z.string().optional(), barcode: z.string(), presetId: z.string().optional() }).parse(request.body);
+    return posScan(db, user, body);
+  });
+
+  app.post("/api/pos/:id/pay", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ method: z.enum(["cash", "manual_terminal", "bank", "square"]) }).parse(request.body);
+    return posPay(db, user, params.id, body.method, keyOf(request));
+  });
+
+  app.post("/api/store-credit", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ customerId: z.string(), amountCents: z.number().int().positive(), note: z.string().optional() }).parse(request.body);
+    return issueStoreCredit(db, user, body.customerId, body.amountCents, body.note ?? "", keyOf(request));
+  });
+
+  app.post("/api/store-credit/redeem", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ customerId: z.string(), amountCents: z.number().int().positive(), invoiceId: z.string().nullable().optional() }).parse(request.body);
+    return redeemStoreCredit(db, user, body.customerId, body.amountCents, body.invoiceId ?? null, keyOf(request));
+  });
+
+  app.post("/api/jobs/:id/checks", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ itemId: z.string(), result: z.enum(["pass", "fail", "na"]), notes: z.string().optional() }).parse(request.body);
+    await recordCheck(db, user, params.id, body.itemId, body.result, body.notes ?? "");
+    return { ok: true };
+  });
+
+  app.post("/api/jobs/:id/ready", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ exceptionReason: z.string().optional() }).parse(request.body ?? {});
+    return markReady(db, user, params.id, body.exceptionReason);
+  });
+
+  app.post("/api/jobs/:id/timers", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return startTimer(db, user, params.id);
+  });
+
+  app.post("/api/timers/:id/:action", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string(), action: z.enum(["pause", "resume", "stop", "correct"]) }).parse(request.params);
+    if (params.action === "pause") await pauseTimer(db, user, params.id);
+    if (params.action === "resume") await resumeTimer(db, user, params.id);
+    if (params.action === "stop") await stopTimer(db, user, params.id);
+    if (params.action === "correct") {
+      const body = z.object({ startedAt: z.string(), endedAt: z.string(), reason: z.string().min(1) }).parse(request.body);
+      await correctTimer(db, user, params.id, body.startedAt, body.endedAt, body.reason);
+    }
+    return { ok: true };
+  });
+
+  app.post("/api/jobs/:id/handover", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ collectorName: z.string().min(1), accessories: z.string().optional(), discrepancies: z.string().optional(), balanceAcknowledged: z.boolean() })
+      .parse(request.body);
+    return handover(db, user, params.id, { collectorName: body.collectorName, accessories: body.accessories ?? "", discrepancies: body.discrepancies ?? "", balanceAcknowledged: body.balanceAcknowledged });
+  });
+
+  app.post("/api/warranty", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ jobId: z.string(), invoiceId: z.string().optional(), partId: z.string().optional(), issue: z.string().min(1), assessment: z.string().optional(), resolution: z.string().optional() }).parse(request.body);
+    const claimId = id();
+    await db.query(`INSERT INTO warranty_claims(id, job_id, invoice_id, part_id, issue, assessment, resolution, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [
+      claimId,
+      body.jobId,
+      body.invoiceId ?? null,
+      body.partId ?? null,
+      body.issue,
+      body.assessment ?? "",
+      body.resolution ?? "",
+      nowIso(),
+    ]);
+    await audit(db, user.id, "warranty.create", "warranty", claimId, {});
+    return { id: claimId };
+  });
+
+  app.post("/api/jobs/:id/uncollected", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ kind: z.string(), onDate: z.string().optional(), note: z.string().optional() }).parse(request.body);
+    return recordQld(db, user, params.id, body);
+  });
+
+  app.get("/api/uncollected/reviews", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+    await refreshQldTasks(db);
+    return { tasks: await many(db, `SELECT t.*, j.number, j.tray, j.status FROM qld_tasks t JOIN jobs j ON j.id = t.job_id ORDER BY t.review_on`) };
+  });
+
+  app.get("/api/reports/profit", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+    const query = request.query as { from?: string; to?: string };
+    return profitReport(db, query.from ?? "2000-01-01T00:00:00.000Z", query.to ?? "2100-01-01T00:00:00.000Z");
+  });
+
+  app.post("/api/expenses", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "expenses.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    const body = z.object({ category: z.string().min(1), spentOn: z.string(), amountCents: z.number().int(), note: z.string().optional() }).parse(request.body);
+    const expenseId = id();
+    await db.query(`INSERT INTO expenses(id, category, spent_on, amount_cents, note, created_at) VALUES ($1,$2,$3,$4,$5,$6)`, [expenseId, body.category, body.spentOn, body.amountCents, body.note ?? "", nowIso()]);
+    return { id: expenseId };
+  });
+
+  app.get("/api/expenses", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "expenses.manage") && !can(user.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+    return { expenses: await many(db, `SELECT * FROM expenses ORDER BY spent_on DESC`) };
+  });
+
+  app.post("/api/refurbished", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    const body = z.object({ model: z.string(), storage: z.string().optional(), condition: z.string().optional(), purchaseCents: z.number().int().nonnegative() }).parse(request.body);
+    const unitId = id();
+    await db.query(`INSERT INTO refurbished_units(id, model, storage, condition, purchase_cents, status, created_at) VALUES ($1,$2,$3,$4,$5,'purchased',$6)`, [
+      unitId,
+      body.model,
+      body.storage ?? "",
+      body.condition ?? "",
+      body.purchaseCents,
+      nowIso(),
+    ]);
+    await audit(db, user.id, "refurb.create", "refurbished", unitId, {});
+    return { id: unitId };
+  });
+
+  app.get("/api/refurbished", async (request) => {
+    await actor(request);
+    const units = await many(db, `SELECT * FROM refurbished_units ORDER BY created_at DESC`);
+    const result = [];
+    for (const unit of units) {
+      const parts = await many(db, `SELECT * FROM refurb_parts WHERE unit_id = $1`, [str(unit.id)]);
+      const tests = await many(db, `SELECT * FROM refurb_tests WHERE unit_id = $1`, [str(unit.id)]);
+      const partCost = parts.reduce((sum, row) => sum + num(row.cost_cents), 0);
+      const profit = unit.sale_cents == null ? null : num(unit.sale_cents) - num(unit.purchase_cents) - partCost;
+      result.push({ ...unit, parts, tests, partCostCents: partCost, realisedProfitCents: profit });
+    }
+    return { units: result };
+  });
+
+  app.post("/api/refurbished/:id", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        status: z.enum(["purchased", "repairing", "testing", "listed", "sold"]).optional(),
+        listCents: z.number().int().nonnegative().optional(),
+        saleCents: z.number().int().nonnegative().optional(),
+        warrantyDays: z.number().int().nonnegative().optional(),
+        part: z.object({ description: z.string(), costCents: z.number().int().nonnegative(), partId: z.string().optional() }).optional(),
+        test: z.object({ label: z.string(), result: z.string(), notes: z.string().optional() }).optional(),
+      })
+      .parse(request.body);
+    if (body.status) await db.query(`UPDATE refurbished_units SET status = $2, sold_at = CASE WHEN $2 = 'sold' THEN $3 ELSE sold_at END WHERE id = $1`, [params.id, body.status, nowIso()]);
+    if (body.listCents != null) await db.query(`UPDATE refurbished_units SET list_cents = $2 WHERE id = $1`, [params.id, body.listCents]);
+    if (body.saleCents != null) await db.query(`UPDATE refurbished_units SET sale_cents = $2 WHERE id = $1`, [params.id, body.saleCents]);
+    if (body.warrantyDays != null) await db.query(`UPDATE refurbished_units SET warranty_days = $2 WHERE id = $1`, [params.id, body.warrantyDays]);
+    if (body.part) await db.query(`INSERT INTO refurb_parts(id, unit_id, part_id, description, cost_cents) VALUES ($1,$2,$3,$4,$5)`, [id(), params.id, body.part.partId ?? null, body.part.description, body.part.costCents]);
+    if (body.test) await db.query(`INSERT INTO refurb_tests(id, unit_id, label, result, notes, at) VALUES ($1,$2,$3,$4,$5,$6)`, [id(), params.id, body.test.label, body.test.result, body.test.notes ?? "", nowIso()]);
+    return { ok: true };
+  });
+
+  app.post("/api/admin/backup", async (request) => {
+    const user = await actor(request);
+    return createBackup(db, user, path.join(options.dataDir, "backups"));
+  });
+
+  app.post("/api/admin/restore-test", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ backupId: z.string() }).parse(request.body);
+    return restoreTest(db, user, body.backupId);
+  });
+
+  app.post("/api/jobs/:id/attachments", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const file = await request.file();
+    if (!file) throw new HttpError(400, "Choose a file.");
+    const allowed = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+    if (!allowed.has(file.mimetype)) throw new HttpError(400, "Use a JPEG, PNG, WebP, or PDF.");
+    const bytes = await file.toBuffer();
+    const storageName = `${id()}${path.extname(file.filename || "").slice(0, 8) || ".bin"}`;
+    const dir = path.join(options.dataDir, "files");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, storageName), bytes);
+    const attachmentId = id();
+    const kind = str((request.query as { kind?: string }).kind ?? "photo");
+    await db.query(`INSERT INTO attachments(id, job_id, kind, filename, mime, bytes, storage_name, created_at, actor_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [
+      attachmentId,
+      params.id,
+      kind,
+      file.filename || "upload",
+      file.mimetype,
+      bytes.length,
+      storageName,
+      nowIso(),
+      user.id,
+    ]);
+    return { id: attachmentId };
+  });
+
+  app.get("/api/attachments/:id", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const row = await one(db, `SELECT * FROM attachments WHERE id = $1`, [params.id]);
+    if (!row) throw new HttpError(404, "File not found.");
+    const bytes = await readFile(path.join(options.dataDir, "files", str(row.storage_name)));
+    return reply.header("content-type", str(row.mime)).header("cache-control", "private, no-store").send(bytes);
+  });
+
+  async function sendPdf(reply: FastifyReply, bytes: Buffer, filename: string) {
+    return reply.header("content-type", "application/pdf").header("content-disposition", `inline; filename="${filename}"`).send(bytes);
+  }
+
+  app.get("/api/jobs/:id/quote.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bundle = await jobBundle(db, params.id);
+    if (!bundle?.quote) throw new HttpError(404, "Quote not found.");
+    const snapshot = bundle.job.terms_snapshot ? JSON.parse(str(bundle.job.terms_snapshot)) : null;
+    const bytes = await documentPdf({
+      shopName: str(bundle.shop.name),
+      title: `Quote ${str(bundle.job.number)}`,
+      subtitle: `${str(bundle.job.brand)} ${str(bundle.job.model)}`,
+      meta: [`Promised ${bundle.job.promised_on ? str(bundle.job.promised_on) : "not set"}`],
+      lines: (bundle.quote.lines as { description: string; qty: number; unitCents: number }[]).map((line) => ({
+        description: line.description,
+        qty: line.qty,
+        amountCents: line.unitCents * line.qty,
+      })),
+      totals: [
+        { label: "Total", cents: bundle.quote.summary.totalCents },
+        { label: "GST included", cents: bundle.quote.summary.gstCents },
+        { label: "Diagnostic applied", cents: bundle.money.creditCents },
+        { label: "Balance due", cents: bundle.money.squareRepairCents },
+      ],
+      notice: [snapshot?.dataLossNotice, snapshot?.refurbishedNotice].filter(Boolean).join("\n\n"),
+      terms: snapshot?.terms,
+    });
+    return sendPdf(reply, bytes, `${str(bundle.job.number)}-quote.pdf`);
+  });
+
+  app.get("/api/jobs/:id/invoice.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bundle = await jobBundle(db, params.id);
+    if (!bundle?.invoice) throw new HttpError(404, "Invoice not found.");
+    const bytes = await documentPdf({
+      shopName: str(bundle.shop.name),
+      title: `Invoice ${str(bundle.job.number)}`,
+      subtitle: `${str(bundle.job.brand)} ${str(bundle.job.model)}`,
+      meta: [],
+      lines: (bundle.invoice.lines as { description: string; qty: number; unitCents: number }[]).map((line) => ({
+        description: line.description,
+        qty: line.qty,
+        amountCents: line.unitCents * line.qty,
+      })),
+      totals: [
+        { label: "Total", cents: num(bundle.invoice.total_cents) },
+        { label: "GST included", cents: num(bundle.invoice.gst_cents) },
+        { label: "Balance due", cents: bundle.money.squareRepairCents },
+      ],
+    });
+    return sendPdf(reply, bytes, `${str(bundle.job.number)}-invoice.pdf`);
+  });
+
+  app.get("/api/jobs/:id/label.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bundle = await jobBundle(db, params.id);
+    if (!bundle) throw new HttpError(404, "Job not found.");
+    const code = jobBarcodePayload(str(bundle.job.number));
+    if (!isJobBarcode(code)) throw new HttpError(500, "Job number is not a barcode.");
+    const bytes = await labelPdf({ ...LABEL_JOB, title: "TechBench NQ", code, lines: [`${str(bundle.job.brand)} ${str(bundle.job.model)}`, bundle.job.tray ? `Tray ${str(bundle.job.tray)}` : "No tray"] });
+    return sendPdf(reply, bytes, `${code}.pdf`);
+  });
+
+  app.get("/api/jobs/:id/test-label.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bundle = await jobBundle(db, params.id);
+    if (!bundle) throw new HttpError(404, "Job not found.");
+    const checks = (bundle.checks as { label: string; result: string | null }[]).filter((item) => item.result).map((item) => `${item.label}: ${item.result}`);
+    const bytes = await labelPdf({ ...LABEL_TEST, title: "Device test", code: str(bundle.job.number), lines: checks.slice(0, 3) });
+    return sendPdf(reply, bytes, `${str(bundle.job.number)}-test.pdf`);
+  });
+
+  app.get("/api/parts/:id/label.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const part = await one(db, `SELECT * FROM parts WHERE id = $1`, [params.id]);
+    if (!part) throw new HttpError(404, "Part not found.");
+    const bytes = await labelPdf({ ...LABEL_JOB, title: str(part.name), code: str(part.sku), lines: [str(part.bin)] });
+    return sendPdf(reply, bytes, `${str(part.sku)}.pdf`);
+  });
+
+  app.get("/api/labels/bin/:code.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ code: z.string() }).parse(request.params);
+    const bytes = await labelPdf({ ...LABEL_JOB, title: "Bin", code: params.code, lines: [] });
+    return sendPdf(reply, bytes, `bin-${params.code}.pdf`);
+  });
+
+  app.get("/api/refurbished/:id/label.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const unit = await one(db, `SELECT * FROM refurbished_units WHERE id = $1`, [params.id]);
+    if (!unit) throw new HttpError(404, "Handset not found.");
+    const bytes = await labelPdf({ ...LABEL_REFURB, title: str(unit.model), code: str(unit.id).slice(0, 12), lines: [str(unit.storage), str(unit.condition)] });
+    return sendPdf(reply, bytes, `refurb.pdf`);
+  });
+
+  return app;
+}
