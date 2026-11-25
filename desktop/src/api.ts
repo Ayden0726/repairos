@@ -1,3 +1,16 @@
+import {
+  canQueueOffline,
+  cacheKey,
+  offlineCacheGet,
+  offlineCacheSet,
+  offlineMetaGet,
+  offlineMetaSet,
+  offlineOutboxAdd,
+  offlineOutboxList,
+  offlineOutboxRemove,
+  type SyncStatus,
+} from "@/offline";
+
 export function defaultApiBase() {
   if (typeof window === "undefined") return "http://127.0.0.1:4781";
   if (window.workshop) return "http://127.0.0.1:4781";
@@ -17,6 +30,9 @@ export class ApiError extends Error {
 
 let token: string | null = null;
 let base = defaultApiBase();
+let syncing = false;
+let lastSyncError: string | null = null;
+const syncListeners = new Set<(status: SyncStatus) => void>();
 
 export function apiBase() {
   return base;
@@ -55,22 +71,136 @@ export async function storeToken(next: string | null) {
   else sessionStorage.removeItem("workshop.token");
 }
 
+function notifySync() {
+  void getSyncStatus().then((status) => {
+    for (const listener of syncListeners) listener(status);
+  });
+}
+
+export function onSyncStatus(listener: (status: SyncStatus) => void) {
+  syncListeners.add(listener);
+  void getSyncStatus().then(listener);
+  return () => {
+    syncListeners.delete(listener);
+  };
+}
+
+export async function getSyncStatus(): Promise<SyncStatus> {
+  const outbox = await offlineOutboxList();
+  const meta = await offlineMetaGet();
+  return {
+    pending: outbox.length,
+    syncing,
+    lastError: lastSyncError,
+    lastSyncedAt: meta.lastSyncedAt,
+  };
+}
+
+async function readCachedJson<T>(method: string, path: string): Promise<T | null> {
+  const entry = await offlineCacheGet(cacheKey(method, path));
+  if (!entry) return null;
+  try {
+    return JSON.parse(entry.body) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit & { idempotency?: boolean } = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
   if (token) headers.set("authorization", `Bearer ${token}`);
-  if (init.idempotency) headers.set("idempotency-key", crypto.randomUUID());
+  let idempotencyKey: string | null = null;
+  if (init.idempotency) {
+    idempotencyKey = crypto.randomUUID();
+    headers.set("idempotency-key", idempotencyKey);
+  }
+
   let response: Response;
   try {
-    response = await fetch(`${base}${path}`, { ...init, headers });
+    response = await fetch(`${base}${path}`, { ...init, method, headers });
   } catch {
+    if (method === "GET") {
+      const cached = await readCachedJson<T>(method, path);
+      if (cached !== null) return cached;
+    }
+    if (canQueueOffline(method, path)) {
+      const item = {
+        id: crypto.randomUUID(),
+        method,
+        path,
+        body: typeof init.body === "string" ? init.body : init.body == null ? null : String(init.body),
+        idempotencyKey,
+        createdAt: new Date().toISOString(),
+      };
+      await offlineOutboxAdd(item);
+      notifySync();
+      return { queued: true, offline: true, id: item.id } as T;
+    }
     throw new ApiError(0, "The workshop server did not respond. This action was not saved.");
   }
-  if (response.status === 204) return undefined as T;
+
+  if (response.status === 204) {
+    if (method === "GET") await offlineCacheSet(cacheKey(method, path), "null");
+    return undefined as T;
+  }
   const text = await response.text();
   const json = text ? (JSON.parse(text) as { error?: string }) : {};
   if (!response.ok) throw new ApiError(response.status, json.error || "The server rejected that.");
+  if (method === "GET" && text) await offlineCacheSet(cacheKey(method, path), text);
   return json as T;
+}
+
+export async function flushOutbox(): Promise<{ sent: number; remaining: number }> {
+  if (syncing) {
+    const pending = (await offlineOutboxList()).length;
+    return { sent: 0, remaining: pending };
+  }
+  syncing = true;
+  lastSyncError = null;
+  notifySync();
+  let sent = 0;
+  try {
+    const items = await offlineOutboxList();
+    for (const item of items) {
+      const headers = new Headers({ "content-type": "application/json" });
+      if (token) headers.set("authorization", `Bearer ${token}`);
+      if (item.idempotencyKey) headers.set("idempotency-key", item.idempotencyKey);
+      let response: Response;
+      try {
+        response = await fetch(`${base}${item.path}`, {
+          method: item.method,
+          headers,
+          body: item.body ?? undefined,
+        });
+      } catch (caught) {
+        lastSyncError = caught instanceof Error ? caught.message : "Sync stopped while the server was unreachable.";
+        break;
+      }
+      if (!response.ok) {
+        const text = await response.text();
+        let message = "The server rejected a queued change.";
+        try {
+          message = (JSON.parse(text) as { error?: string }).error || message;
+        } catch {
+          /* keep default */
+        }
+        lastSyncError = message;
+        break;
+      }
+      await offlineOutboxRemove(item.id);
+      sent += 1;
+    }
+    if (!lastSyncError) {
+      await offlineMetaSet(new Date().toISOString());
+    }
+  } finally {
+    syncing = false;
+    notifySync();
+  }
+  const remaining = (await offlineOutboxList()).length;
+  return { sent, remaining };
 }
 
 export async function fetchPdf(path: string) {

@@ -152,7 +152,24 @@ function roleLabel(role?: string) {
 function Connection() {
   const session = useSession();
   if (!session.online) {
-    return <p className="mb-3 rounded-md bg-[#fff4e5] p-3">The workshop server is not connected. Stock, payments, and signatures stay unfinished until the server confirms them.</p>;
+    return (
+      <p className="mb-3 rounded-md bg-[#fff4e5] p-3">
+        Offline. Showing cached jobs and customers.
+        {session.sync.pending > 0
+          ? ` ${session.sync.pending} change${session.sync.pending === 1 ? "" : "s"} will sync when the server answers again.`
+          : " Notes, tray moves, checks, and timer actions can be queued."}
+        {" "}Payments, Square, SMS, quotes, and POS need a live server.
+      </p>
+    );
+  }
+  if (session.sync.syncing) {
+    return <p className="mb-3 rounded-md bg-[#e8f1ff] p-3">Syncing queued changes with the workshop server…</p>;
+  }
+  if (session.sync.lastError) {
+    return <p className="mb-3 rounded-md bg-[#fff4e5] p-3">Sync paused: {session.sync.lastError} Remaining queued changes stay on this PC until that is fixed.</p>;
+  }
+  if (session.sync.pending > 0) {
+    return <p className="mb-3 rounded-md bg-[#e8f1ff] p-3">{session.sync.pending} queued change{session.sync.pending === 1 ? "" : "s"} waiting to sync.</p>;
   }
   if (session.browserPreview) {
     return <p className="mb-3 rounded-md bg-[#e8f1ff] p-3">Browser preview. This session is not stored with Windows protected storage. Open the installed Workshop OS window on the counter PC for that.</p>;

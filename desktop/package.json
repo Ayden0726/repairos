@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.electron.json && node scripts/copy-preload.mjs && vite build",
     "build:web": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "test": "vitest run",
     "pack:win": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {
@@ -34,7 +35,8 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2",
-    "vite": "^6.0.6"
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
   },
   "build": {
     "electronVersion": "33.4.11",

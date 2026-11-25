@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, loadDesktopConfig, ping, setApiBase, storeToken } from "@/api";
+import { api, flushOutbox, loadDesktopConfig, onSyncStatus, ping, setApiBase, storeToken } from "@/api";
+import type { SyncStatus } from "@/offline";
 
 export type User = { id: string; name: string; email: string; role: "owner" | "admin" | "counter" | "technician" };
 
@@ -10,6 +11,7 @@ type SessionValue = {
   setupNeeded: boolean;
   browserPreview: boolean;
   protectedStorage: boolean;
+  sync: SyncStatus;
   refreshSetup: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   setupOwner: (name: string, email: string, password: string) => Promise<void>;
@@ -25,26 +27,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [browserPreview, setBrowserPreview] = useState(false);
   const [protectedStorage, setProtectedStorage] = useState(false);
+  const [sync, setSync] = useState<SyncStatus>({ pending: 0, syncing: false, lastError: null, lastSyncedAt: null });
 
   async function refreshSetup() {
     const status = await api<{ needed: boolean }>("/api/setup");
     setSetupNeeded(status.needed);
   }
 
+  useEffect(() => onSyncStatus(setSync), []);
+
   useEffect(() => {
     let stop = false;
+    let wasOnline = false;
     void (async () => {
       const storage = await loadDesktopConfig();
       if (stop) return;
       setBrowserPreview(storage.browserPreview);
       setProtectedStorage(storage.protectedStorage);
       const up = await ping();
+      wasOnline = up;
       setOnline(up);
       if (up) {
         try {
           await refreshSetup();
           const me = await api<{ user: User }>("/api/auth/me");
           setUser(me.user);
+          await flushOutbox();
+        } catch {
+          setUser(null);
+        }
+      } else {
+        try {
+          const me = await api<{ user: User }>("/api/auth/me");
+          setUser(me.user);
+          setSetupNeeded(false);
         } catch {
           setUser(null);
         }
@@ -52,7 +68,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setReady(true);
     })();
     const timer = window.setInterval(() => {
-      void ping().then(setOnline);
+      void (async () => {
+        const up = await ping();
+        setOnline(up);
+        if (up && !wasOnline) {
+          try {
+            await flushOutbox();
+            const me = await api<{ user: User }>("/api/auth/me");
+            setUser(me.user);
+            await refreshSetup();
+          } catch {
+            /* stay with whatever we already have */
+          }
+        }
+        wasOnline = up;
+        if (up) await flushOutbox();
+      })();
     }, 4000);
     return () => {
       stop = true;
@@ -68,6 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await storeToken(result.token);
     setUser(result.user);
     setSetupNeeded(false);
+    await flushOutbox();
   }
 
   async function setupOwner(name: string, email: string, password: string) {
@@ -85,7 +117,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }
 
-  const value: SessionValue = { ready, user, online, setupNeeded, browserPreview, protectedStorage, refreshSetup, signIn, setupOwner, signOut, };
+  const value: SessionValue = {
+    ready,
+    user,
+    online,
+    setupNeeded,
+    browserPreview,
+    protectedStorage,
+    sync,
+    refreshSetup,
+    signIn,
+    setupOwner,
+    signOut,
+  };
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

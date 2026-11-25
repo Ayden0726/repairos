@@ -24,22 +24,43 @@ There is no default password. The first person to open the app creates the owner
 
 Workshop OS is a real Windows 11 x64 desktop app. Staff open it from the Start menu. It is not a browser bookmark.
 
-1. Run a workshop server once (see below). Every PC points at that same address.
-2. On a Windows 11 PC with Node.js 22 installed, build the installer from this repo:
+### Build the client
+
+On a Windows 11 PC with Node.js 22, from the repo root in PowerShell:
 
 ```powershell
-npm install
-npm run pack:win
+.\scripts\build-windows-client.ps1
 ```
 
-3. Copy `desktop\release\WorkshopOS-Setup.exe` to each counter and bench PC.
-4. Run the installer. Choose the install folder if you want. Finish. A **Workshop OS** Start menu shortcut and desktop shortcut are created.
-5. Open Workshop OS. If the server is not on this PC, enter its address on the sign-in screen (for example `http://192.168.1.10:4781`), then create the owner account or sign in.
-6. Sign-in is stored with Windows protected storage (`safeStorage`). Upgrade by running a newer `WorkshopOS-Setup.exe`. Uninstall from Windows Settings → Apps.
+That installs dependencies and writes `desktop\release\WorkshopOS-Setup.exe`.
+
+Same thing as a one-liner:
+
+```powershell
+npm install; npm run pack:win
+```
+
+### Install and first sign-in
+
+1. Run a workshop server once (see below). Every PC points at that same address.
+2. Copy `desktop\release\WorkshopOS-Setup.exe` to each counter and bench PC.
+3. Run the installer. A **Workshop OS** Start menu shortcut and desktop shortcut are created.
+4. Open Workshop OS. If the server is not on this PC, enter its address on the sign-in screen (for example `http://192.168.1.10:4781`), then create the owner account or sign in.
+5. Sign-in is stored with Windows protected storage (`safeStorage`). Upgrade by running a newer installer. Uninstall from Windows Settings → Apps.
 
 The build is not code-signed yet, so SmartScreen will warn the first time. Choose More info → Run anyway until a signing certificate is added.
 
-You can also take an installer that was already built in `desktop/release/WorkshopOS-Setup.exe` from this project and skip the Node.js build step on the shop PCs.
+### Offline cache and auto-sync
+
+The installed client does not need the public internet. It talks to your workshop server on the LAN.
+
+If that server (or the network) drops:
+
+- Jobs, customers, and other screens you already opened are shown from a local cache on that PC.
+- Notes, tray moves, checks, and timer actions are saved into a local outbox.
+- When the server answers again, the outbox is sent automatically. The banner shows Offline, Syncing, or any sync error.
+
+Payments, Square, SMS, quotes, POS, fitting parts, and handover still need a live server so stock and money stay correct.
 
 ## Run the workshop server
 

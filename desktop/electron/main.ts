@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, ipcMain, safeStorage } from "electron";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as offlineStore from "./offline-store.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 function windowIcon() {
@@ -139,6 +140,19 @@ app.whenReady().then(() => {
   ipcMain.handle("print:pdf", async (_event, payload: { bytes?: ArrayBuffer; deviceName?: string }) => {
     return printPdf(payload?.bytes ?? new ArrayBuffer(0), typeof payload?.deviceName === "string" ? payload.deviceName : "");
   });
+  ipcMain.handle("offline:cacheGet", (_event, key: string) => offlineStore.cacheGet(typeof key === "string" ? key : ""));
+  ipcMain.handle("offline:cacheSet", (_event, key: string, body: string) => {
+    if (typeof key !== "string" || typeof body !== "string" || body.length > 2_000_000) throw new Error("Cache was not stored.");
+    return offlineStore.cacheSet(key, body);
+  });
+  ipcMain.handle("offline:outboxList", () => offlineStore.outboxList());
+  ipcMain.handle("offline:outboxAdd", (_event, item: offlineStore.OutboxItem) => {
+    if (!item || typeof item.id !== "string" || typeof item.path !== "string") throw new Error("Outbox item was not stored.");
+    return offlineStore.outboxAdd(item);
+  });
+  ipcMain.handle("offline:outboxRemove", (_event, id: string) => offlineStore.outboxRemove(typeof id === "string" ? id : ""));
+  ipcMain.handle("offline:metaGet", () => offlineStore.metaGet());
+  ipcMain.handle("offline:metaSet", (_event, lastSyncedAt: string | null) => offlineStore.metaSet(typeof lastSyncedAt === "string" || lastSyncedAt === null ? lastSyncedAt : null));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
