@@ -63,7 +63,11 @@ function Shop() {
   const session = useSession();
   const { data, error, load, setError } = useSettings();
   const [base, setBase] = useState("");
-  useEffect(() => { void (window.workshop ? window.workshop.settingsGet().then((settings) => setBase(settings.apiBase)) : setBase(localStorage.getItem("workshop.apiBase") || "http://127.0.0.1:4781")); }, []);
+  useEffect(() => {
+    void (window.workshop
+      ? window.workshop.settingsGet().then((settings) => setBase(settings.apiBase))
+      : setBase(localStorage.getItem("workshop.apiBase") || (window.location.port === "4782" ? "http://127.0.0.1:4781" : window.location.origin)));
+  }, []);
   if (!data) return <p>{error || "Loading…"}</p>;
   return (
     <form className="card grid max-w-xl gap-3" onSubmit={(event) => {

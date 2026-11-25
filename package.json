@@ -11,6 +11,7 @@
     "test": "npm run test -w @workshop/domain && npm run test -w @workshop/server",
     "dev": "npm run dev -w @workshop/server",
     "dev:desktop": "npm run dev -w @workshop/desktop",
+    "build": "npm run build:web -w @workshop/desktop",
     "start": "npm run start -w @workshop/server",
     "pack:win": "npm run pack:win -w @workshop/desktop",
     "typecheck": "npm run typecheck -w @workshop/domain && npm run typecheck -w @workshop/server && npm run typecheck -w @workshop/desktop"

@@ -1,8 +1,10 @@
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import fastifyStatic from "@fastify/static";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { access, mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DATA_LOSS_NOTICE,
   JOB_STATUS_LABEL,
@@ -133,6 +135,20 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     allowedHeaders: ["authorization", "content-type", "idempotency-key"],
   });
   await app.register(multipart, { limits: { fileSize: 8 * 1024 * 1024 } });
+
+  const webRoot = process.env.WEB_ROOT
+    ? path.resolve(process.env.WEB_ROOT)
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../desktop/dist");
+  let staffUi = false;
+  try {
+    await access(path.join(webRoot, "index.html"));
+    staffUi = true;
+  } catch {
+    staffUi = false;
+  }
+  if (staffUi) {
+    await app.register(fastifyStatic, { root: webRoot, wildcard: false });
+  }
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof HttpError) return reply.code(error.status).send({ error: error.message });
@@ -1227,6 +1243,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const bytes = await labelPdf({ ...LABEL_REFURB, title: str(unit.model), code: str(unit.id).slice(0, 12), lines: [str(unit.storage), str(unit.condition)] });
     return sendPdf(reply, bytes, `refurb.pdf`);
   });
+
+  if (staffUi) {
+    app.setNotFoundHandler(async (request, reply) => {
+      const url = request.url.split("?")[0] ?? "";
+      if (url.startsWith("/api") || url.startsWith("/c/") || url === "/health") {
+        return reply.code(404).send({ error: "Not found." });
+      }
+      return reply.sendFile("index.html");
+    });
+  }
 
   return app;
 }

@@ -1,4 +1,11 @@
-const DEFAULT_BASE = "http://127.0.0.1:4781";
+export function defaultApiBase() {
+  if (typeof window === "undefined") return "http://127.0.0.1:4781";
+  if (window.workshop) return "http://127.0.0.1:4781";
+  // Local Vite preview talks to the API on 4781. The published app and the
+  // same-origin staff UI use the host that served this page.
+  if (window.location.port === "4782") return "http://127.0.0.1:4781";
+  return "";
+}
 
 export class ApiError extends Error {
   status: number;
@@ -9,7 +16,7 @@ export class ApiError extends Error {
 }
 
 let token: string | null = null;
-let base = DEFAULT_BASE;
+let base = defaultApiBase();
 
 export function apiBase() {
   return base;
@@ -27,12 +34,12 @@ export function currentToken() {
 export async function loadDesktopConfig() {
   if (window.workshop) {
     const settings = await window.workshop.settingsGet();
-    base = settings.apiBase || DEFAULT_BASE;
+    base = settings.apiBase || defaultApiBase();
     const session = await window.workshop.sessionGet();
     token = session.token;
     return { protectedStorage: session.protected, browserPreview: false };
   }
-  base = localStorage.getItem("workshop.apiBase") || DEFAULT_BASE;
+  base = localStorage.getItem("workshop.apiBase") || defaultApiBase();
   token = sessionStorage.getItem("workshop.token");
   return { protectedStorage: false, browserPreview: true };
 }
