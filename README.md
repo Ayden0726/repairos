@@ -49,7 +49,7 @@ docker compose up -d --build
 
 The API is then on port 4781. Point every Workshop OS window at that address. Database, Square, webhook, and SMS values stay in the server environment. They are not written into the Windows installer.
 
-`PUBLIC_HOST` is optional. When it is set, that hostname serves only `/c/:token`, `/api/webhooks/square`, and `/health`. Staff screens and the database are not on that host. Use a hosted HTTPS endpoint, or an outbound tunnel from the workshop, so Square webhooks and customer links work behind Starlink CGNAT without opening an inbound port.
+`CUSTOMER_HOST` is optional. When it is set, that hostname serves only `/c/:token`, `/api/webhooks/square`, and `/health`. Staff screens and the database are not on that host. Use a hosted HTTPS endpoint, or an outbound tunnel from the workshop, so Square webhooks and customer links work behind Starlink CGNAT without opening an inbound port.
 
 ## Windows installer
 

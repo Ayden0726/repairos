@@ -19,7 +19,7 @@ Sandbox and simulated results are not live-verified.
 | No default owner password | Implemented and tested. A second setup returns 409. |
 | Offline state blocks stock, payment, and signature completion | Implemented in the desktop UI. The banner stays up while `/health` fails, and those actions are not marked done without a server response. |
 | AUD cents, Brisbane dates, server-side totals | Implemented and tested. |
-| Public HTTPS only for customer links and the Square webhook | Implemented. `PUBLIC_HOST` refuses every other path. |
+| Public HTTPS only for customer links and the Square webhook | Implemented. `CUSTOMER_HOST` refuses every other path. |
 
 ## Jobs, stock, money, and bench
 

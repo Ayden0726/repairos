@@ -159,7 +159,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.addHook("onRequest", async (request, reply) => {
     const host = (request.headers.host ?? "").split(":")[0];
-    const publicHost = process.env.PUBLIC_HOST;
+    const publicHost = process.env.CUSTOMER_HOST;
     if (!publicHost || host !== publicHost) return;
     const url = request.url.split("?")[0] ?? "";
     const allowed = url.startsWith("/c/") || url === "/api/webhooks/square" || url === "/health";
@@ -622,7 +622,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ document: z.enum(["intake", "quote", "pickup"]) }).parse(request.body);
     const created = await (await import("./commands.js")).createSigningLink(db, user, params.id, body.document);
-    const base = process.env.PUBLIC_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? "4781"}`;
+    const base = process.env.CUSTOMER_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? "4781"}`;
     const url = `${base.replace(/\/$/, "")}/c/${created.token}`;
     const httpsOk = url.startsWith("https://") || process.env.ALLOW_INSECURE_CUSTOMER_LINKS === "1";
     const qrDataUrl = await QRCode.toDataURL(url, { margin: 1, width: 240 });
