@@ -10,3 +10,5 @@ desktop/electron/dist/
 .DS_Store
 *.tsbuildinfo
 coverage/
+
+desktop/build/icon-*.png
