@@ -1,0 +1,14 @@
+WorkshopOS 1.2.46 Windows client
+
+From the repo root in Developer PowerShell for VS 2022:
+
+    powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.46.ps1
+
+That commits, pushes main, tags v1.2.46, and builds:
+
+    packaging\dist\WorkshopOS-Setup-1.2.46.exe
+    packaging\dist\WorkshopOS-Client-win-x64-v1.2.46.zip
+
+Build only, no GitHub:
+
+    powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.46.ps1 -SkipGitHub

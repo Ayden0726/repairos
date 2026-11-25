@@ -454,6 +454,11 @@ public sealed class BookingsController : ControllerBase
     public Task<BookingDto> Cancel(Guid id, CancellationToken ct) =>
         _bookings.CancelAsync(id, UserId(), ct);
 
+    [HttpPost("{id:guid}/convert")]
+    [Authorize(Policy = "perm:bookings.manage")]
+    public Task<WorkshopOS.Contracts.Workshop.RepairDetailDto> Convert(Guid id, CancellationToken ct) =>
+        _bookings.ConvertToJobAsync(id, UserId(), ct);
+
     private Guid UserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
 }
 

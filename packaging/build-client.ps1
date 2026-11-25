@@ -14,7 +14,7 @@ param(
     [string]$Channel = "Release",
     [switch]$SkipInstaller,
     [string]$ApiDefaultUrl = "http://127.0.0.1:5088",
-    [string]$Version = "1.2.45"
+    [string]$Version = "1.2.46"
 )
 
 $ErrorActionPreference = "Stop"

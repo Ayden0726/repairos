@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Contracts.Common;
+using WorkshopOS.Contracts.Operations;
 
 namespace WorkshopOS.Client.ViewModels;
 
@@ -820,6 +821,21 @@ public partial class ShellViewModel : ObservableObject
         try
         {
             var q = SearchQuery?.Trim() ?? "";
+            if (q.Length >= 2)
+            {
+                try
+                {
+                    var label = await _api.GetAsync<RepairLookupDto>($"api/counter/lookup?code={Uri.EscapeDataString(q)}");
+                    IsCommandCentreOpen = false;
+                    SearchStatus = $"Opened {label.TicketNumber}";
+                    OpenSearchRoute?.Invoke($"/repairs/{label.Id}");
+                    return;
+                }
+                catch
+                {
+                    /* Not a job label. Fall through to the normal search. */
+                }
+            }
             var result = await _api.GetAsync<SearchResponse>($"api/search?q={Uri.EscapeDataString(q)}");
             SearchHits.Clear();
             foreach (var g in result.Groups)

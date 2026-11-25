@@ -126,12 +126,7 @@ public sealed class DashboardService : IDashboardService
 
         var unassigned = openTickets.Count(t => t.AssignedToId == null);
 
-        var lowStock = await _db.InventoryItems.AsNoTracking()
-            .Include(i => i.Supplier)
-            .Where(i => i.ArchivedAt == null && (i.QuantityOnHand - i.QuantityReserved) <= i.MinimumStock)
-            .OrderBy(i => i.Sku).Take(20)
-            .Select(i => new LowStockDto(i.Id, i.Sku, i.Name, Math.Max(0, i.QuantityOnHand - i.QuantityReserved), i.QuantityReserved, i.MinimumStock, i.Supplier != null ? i.Supplier.Name : null))
-            .ToListAsync(ct);
+        var lowStock = await LoadLowStockAsync(openTickets, ct);
 
         var activity = await _db.AuditEvents.AsNoTracking()
             .OrderByDescending(a => a.CreatedAt).Take(20)
@@ -144,14 +139,117 @@ public sealed class DashboardService : IDashboardService
             .Select(t => new TodayItemDto("Repair", t.TicketNumber + " — " + t.Customer.DisplayName, t.DueAt ?? t.UpdatedAt, $"/repairs/{t.Id}"))
             .ToList();
         var todaysBookings = await _db.Bookings.AsNoTracking()
-            .Where(b => b.StartsAt >= todayStart && b.StartsAt < todayEnd)
+            .Where(b => b.StartsAt >= todayStart && b.StartsAt < todayEnd
+                && b.Status != "Cancelled" && b.Status != "Converted")
             .OrderBy(b => b.StartsAt).Take(10)
             .Select(b => new TodayItemDto("Booking", b.Type, b.StartsAt, "/calendar"))
             .ToListAsync(ct);
         var todaysWork = todaysRepairs.Concat(todaysBookings).OrderBy(x => x.When).ToList();
 
         var quoteAnalytics = await BuildQuoteAnalyticsAsync(since30, ct);
-        return new DashboardDto(cards, pipeline, urgent, workload, unassigned, lowStock, activity, todaysWork, quoteAnalytics);
+        var endOfDay = await BuildEndOfDayAsync(ct);
+        return new DashboardDto(cards, pipeline, urgent, workload, unassigned, lowStock, activity, todaysWork, quoteAnalytics, endOfDay);
+    }
+
+    private async Task<IReadOnlyList<LowStockDto>> LoadLowStockAsync(List<RepairTicket> openTickets, CancellationToken ct)
+    {
+        var items = await _db.InventoryItems.AsNoTracking()
+            .Include(i => i.Supplier)
+            .Where(i => i.ArchivedAt == null && (i.QuantityOnHand - i.QuantityReserved) <= i.MinimumStock)
+            .OrderBy(i => i.Sku)
+            .Take(40)
+            .ToListAsync(ct);
+
+        var offered = await DbSeed.GetSettingAsync(
+            _db, SettingKeys.OfferedRepairs, new OfferedRepairsDto(Array.Empty<OfferedDeviceDto>()), ct);
+        var offeredText = "";
+        var offeredDevices = offered.Devices ?? Array.Empty<OfferedDeviceDto>();
+        if (offeredDevices.Count > 0)
+        {
+            var ids = offeredDevices.SelectMany(d => d.ServiceIds ?? Array.Empty<Guid>()).Distinct().ToList();
+            if (ids.Count > 0)
+            {
+                var rows = await _db.ServicePricings.AsNoTracking()
+                    .Where(s => ids.Contains(s.Id))
+                    .Select(s => new { s.Name, s.Description, s.CustomerDescription, s.PartsRequired })
+                    .ToListAsync(ct);
+                offeredText = string.Join(" ", rows.Select(r => $"{r.Name} {r.Description} {r.CustomerDescription}"));
+            }
+        }
+
+        bool Mentioned(string? value) =>
+            string.IsNullOrWhiteSpace(offeredText) ||
+            Tokens(value).Any(tok => offeredText.Contains(tok, StringComparison.OrdinalIgnoreCase));
+
+        var filtered = offeredDevices.Count > 0
+            ? items.Where(i => Mentioned(i.Name) || Mentioned(i.Sku)).ToList()
+            : items;
+        if (filtered.Count == 0)
+            filtered = items;
+
+        return filtered.Take(20).Select(i =>
+        {
+            var tokens = Tokens(i.Name).Concat(Tokens(i.Sku)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var jobs = openTickets
+                .Where(t => tokens.Any(tok =>
+                    (t.ReportedIssue?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false)))
+                .Select(t => t.TicketNumber)
+                .Distinct()
+                .Take(4)
+                .ToList();
+            return new LowStockDto(
+                i.Id, i.Sku, i.Name,
+                Math.Max(0, i.QuantityOnHand - i.QuantityReserved),
+                i.QuantityReserved,
+                i.MinimumStock,
+                i.Supplier != null ? i.Supplier.Name : null,
+                jobs.Count == 0 ? null : "Needed on " + string.Join(", ", jobs));
+        }).ToList();
+    }
+
+    private static IEnumerable<string> Tokens(string? text) =>
+        (text ?? "").Split(new[] { ' ', ',', '/', '-', '_' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim())
+            .Where(t => t.Length >= 4);
+
+    private async Task<EndOfDayDto> BuildEndOfDayAsync(CancellationToken ct)
+    {
+        TimeZoneInfo tz;
+        try
+        {
+            tz = TimeZoneInfo.FindSystemTimeZoneById("Australia/Brisbane");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            tz = TimeZoneInfo.CreateCustomTimeZone("Australia/Brisbane", TimeSpan.FromHours(10), "Brisbane", "Brisbane");
+        }
+        catch (InvalidTimeZoneException)
+        {
+            tz = TimeZoneInfo.CreateCustomTimeZone("Australia/Brisbane", TimeSpan.FromHours(10), "Brisbane", "Brisbane");
+        }
+
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+        var start = new DateTimeOffset(local.Date, tz.GetUtcOffset(local.DateTime));
+        var end = start.AddDays(1);
+        var payments = await _db.Payments.AsNoTracking()
+            .Where(p => p.PaidAt >= start && p.PaidAt < end)
+            .Select(p => new { p.Method, p.Amount })
+            .ToListAsync(ct);
+        decimal cash = 0m, card = 0m, other = 0m;
+        foreach (var pay in payments)
+        {
+            if (string.Equals(pay.Method, "Cash", StringComparison.OrdinalIgnoreCase)) cash += pay.Amount;
+            else if (pay.Method is "Eftpos" or "Card" or "eftpos" or "card") card += pay.Amount;
+            else if (string.Equals(pay.Method, "Eftpos", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(pay.Method, "Card", StringComparison.OrdinalIgnoreCase)) card += pay.Amount;
+            else other += pay.Amount;
+        }
+        var owed = await _db.Invoices.AsNoTracking()
+            .Where(i => i.ArchivedAt == null && i.Status != "Cancelled" && i.Status != "Refunded" && i.Status != "Draft" && i.Total > i.AmountPaid)
+            .SumAsync(i => (decimal?)(i.Total - i.AmountPaid), ct) ?? 0m;
+        var label = local.ToString("dddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("en-AU"));
+        return new EndOfDayDto(
+            decimal.Round(cash, 2), decimal.Round(card, 2), decimal.Round(other, 2), decimal.Round(owed, 2), label);
     }
 
     private async Task<QuoteAnalyticsDto> BuildQuoteAnalyticsAsync(DateTimeOffset since30, CancellationToken ct)
@@ -913,16 +1011,18 @@ public sealed class BookingService : IBookingService
 
     private static readonly HashSet<string> AllowedStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Confirmed", "Cancelled", "Completed", "NoShow"
+        "Requested", "Confirmed", "Converted", "Cancelled", "Completed", "NoShow"
     };
 
     private readonly WorkshopDbContext _db;
     private readonly IAuditService _audit;
+    private readonly IRepairService _repairs;
 
-    public BookingService(WorkshopDbContext db, IAuditService audit)
+    public BookingService(WorkshopDbContext db, IAuditService audit, IRepairService repairs)
     {
         _db = db;
         _audit = audit;
+        _repairs = repairs;
     }
 
     public async Task<IReadOnlyList<BookingDto>> ListAsync(DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct = default)
@@ -951,7 +1051,11 @@ public sealed class BookingService : IBookingService
                 b.Status,
                 b.StartsAt,
                 b.EndsAt,
-                b.Notes))
+                b.Notes,
+                b.DeviceBrand,
+                b.DeviceModel,
+                b.Fault,
+                b.RepairTicketId))
             .ToListAsync(ct);
     }
 
@@ -982,15 +1086,18 @@ public sealed class BookingService : IBookingService
             CustomerId = customer.Id,
             StaffId = request.StaffId,
             Type = NormalizeType(request.Type),
-            Status = "Confirmed",
+            Status = NormalizeStatus(request.Status, "Confirmed"),
             StartsAt = request.StartsAt,
             EndsAt = request.EndsAt,
-            Notes = request.Notes?.Trim()
+            Notes = request.Notes?.Trim(),
+            DeviceBrand = Clean(request.DeviceBrand),
+            DeviceModel = Clean(request.DeviceModel),
+            Fault = Clean(request.Fault)
         };
         _db.Bookings.Add(booking);
         await _db.SaveChangesAsync(ct);
         await _audit.WriteAsync(actorId, "booking.create", "Booking", booking.Id.ToString(), ct: ct);
-        return new BookingDto(booking.Id, booking.CustomerId, customer.DisplayName, booking.StaffId, staffName, booking.Type, booking.Status, booking.StartsAt, booking.EndsAt, booking.Notes);
+        return new BookingDto(booking.Id, booking.CustomerId, customer.DisplayName, booking.StaffId, staffName, booking.Type, booking.Status, booking.StartsAt, booking.EndsAt, booking.Notes, booking.DeviceBrand, booking.DeviceModel, booking.Fault, booking.RepairTicketId);
     }
 
     public async Task<BookingDto> UpdateAsync(Guid id, UpdateBookingRequest request, Guid actorId, CancellationToken ct = default)
@@ -1018,14 +1125,18 @@ public sealed class BookingService : IBookingService
 
         booking.CustomerId = customer.Id;
         booking.Type = NormalizeType(request.Type);
-        booking.Status = NormalizeStatus(request.Status);
+        if (!string.Equals(booking.Status, "Converted", StringComparison.OrdinalIgnoreCase))
+            booking.Status = NormalizeStatus(request.Status, booking.Status);
         booking.StartsAt = request.StartsAt;
         booking.EndsAt = request.EndsAt;
         booking.Notes = request.Notes?.Trim();
+        booking.DeviceBrand = Clean(request.DeviceBrand);
+        booking.DeviceModel = Clean(request.DeviceModel);
+        booking.Fault = Clean(request.Fault);
 
         await _db.SaveChangesAsync(ct);
         await _audit.WriteAsync(actorId, "booking.update", "Booking", booking.Id.ToString(), ct: ct);
-        return new BookingDto(booking.Id, booking.CustomerId, customer.DisplayName, booking.StaffId, staffName, booking.Type, booking.Status, booking.StartsAt, booking.EndsAt, booking.Notes);
+        return Map(booking);
     }
 
     public async Task<BookingDto> CancelAsync(Guid id, Guid actorId, CancellationToken ct = default)
@@ -1042,22 +1153,57 @@ public sealed class BookingService : IBookingService
         return Map(booking);
     }
 
+    public async Task<WorkshopOS.Contracts.Workshop.RepairDetailDto> ConvertToJobAsync(Guid id, Guid actorId, CancellationToken ct = default)
+    {
+        var booking = await _db.Bookings.Include(b => b.Customer).Include(b => b.Staff)
+            .FirstOrDefaultAsync(b => b.Id == id, ct)
+            ?? throw new AppException("not_found", "Booking was not found.", 404);
+        if (string.Equals(booking.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            throw new ValidationAppException("Cancelled bookings cannot become a job.");
+        if (booking.RepairTicketId is Guid existing)
+            return await _repairs.GetAsync(existing, false, ct);
+
+        var issue = booking.Fault ?? booking.Notes;
+        if (string.IsNullOrWhiteSpace(issue))
+            issue = booking.Type + " booking";
+        var created = await _repairs.CreateAsync(new WorkshopOS.Contracts.Workshop.CreateRepairRequest(
+            booking.CustomerId,
+            null, null, null, booking.StaffId,
+            issue.Trim(),
+            null, null, null, null, null,
+            false, false, false, false,
+            null, null, null,
+            booking.EndsAt,
+            string.IsNullOrWhiteSpace(booking.DeviceBrand) ? null : WorkshopOS.Contracts.Workshop.DeviceCategory.Phone,
+            booking.DeviceBrand,
+            booking.DeviceModel,
+            null, null), actorId, ct);
+
+        booking.Status = "Converted";
+        booking.RepairTicketId = created.Id;
+        await _db.SaveChangesAsync(ct);
+        await _audit.WriteAsync(actorId, "booking.convert", "Booking", booking.Id.ToString(), newValue: created.TicketNumber, ct: ct);
+        return created;
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static string NormalizeType(string? type)
     {
         var t = string.IsNullOrWhiteSpace(type) ? "Intake" : type.Trim();
         return AllowedTypes.Contains(t) ? AllowedTypes.First(a => a.Equals(t, StringComparison.OrdinalIgnoreCase)) : t;
     }
 
-    private static string NormalizeStatus(string? status)
+    private static string NormalizeStatus(string? status, string fallback)
     {
-        var s = string.IsNullOrWhiteSpace(status) ? "Confirmed" : status.Trim();
+        var s = string.IsNullOrWhiteSpace(status) ? fallback : status.Trim();
         if (!AllowedStatuses.Contains(s))
-            throw new ValidationAppException("Status must be Confirmed, Cancelled, Completed, or NoShow.");
+            throw new ValidationAppException("Status must be Requested, Confirmed, Converted, Cancelled, Completed, or NoShow.");
         return AllowedStatuses.First(a => a.Equals(s, StringComparison.OrdinalIgnoreCase));
     }
 
     private static BookingDto Map(Booking b) =>
-        new(b.Id, b.CustomerId, b.Customer.DisplayName, b.StaffId, b.Staff != null ? b.Staff.DisplayName : null, b.Type, b.Status, b.StartsAt, b.EndsAt, b.Notes);
+        new(b.Id, b.CustomerId, b.Customer.DisplayName, b.StaffId, b.Staff != null ? b.Staff.DisplayName : null, b.Type, b.Status, b.StartsAt, b.EndsAt, b.Notes, b.DeviceBrand, b.DeviceModel, b.Fault, b.RepairTicketId);
 }
 
 public sealed class KnowledgeService : IKnowledgeService

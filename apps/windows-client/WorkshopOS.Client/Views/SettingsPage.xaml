@@ -176,6 +176,31 @@
           </StackPanel>
         </ScrollViewer>
       </PivotItem>
+      <PivotItem x:Name="OfferedPivot" Header="Repairs I offer" Tag="offered">
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel Spacing="10" MaxWidth="720">
+            <TextBlock Text="Repairs you offer on each phone" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock Text="Pick a brand and model, tick the repairs you actually do, and save. A new job for that phone then shows only those repairs, with the price and the time. A phone with nothing saved still shows the full catalogue."
+                       Opacity="0.7" TextWrapping="Wrap" />
+            <TextBlock x:Name="OfferStatusText" Opacity="0.7" TextWrapping="Wrap" />
+            <TextBlock x:Name="OfferErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
+            <Grid ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="OfferBrandBox" Header="Brand" PlaceholderText="Apple" />
+              <TextBox x:Name="OfferModelBox" Grid.Column="1" Header="Model" PlaceholderText="iPhone 13" />
+            </Grid>
+            <Button Content="Show what is saved for this phone" Click="OfferLoadPhone_Click" />
+            <ListView x:Name="OfferServiceList" SelectionMode="Multiple" MinHeight="160" MaxHeight="280" DisplayMemberPath="Label" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Save repairs for this phone" Click="OfferSave_Click" Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
+            <TextBlock Text="Phones already set" FontWeight="SemiBold" />
+            <ListView x:Name="OfferSavedList" MinHeight="60" MaxHeight="140" SelectionChanged="OfferSaved_SelectionChanged" />
+          </StackPanel>
+        </ScrollViewer>
+      </PivotItem>
       <PivotItem x:Name="ServicesPivot" Header="Services" Tag="services">
         <ScrollViewer Padding="0,8,0,0">
           <StackPanel Spacing="12" MaxWidth="720">

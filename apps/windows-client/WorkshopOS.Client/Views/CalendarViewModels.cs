@@ -19,7 +19,9 @@ public sealed class CalendarBookingChipVm
         var localEnd = booking.EndsAt.ToLocalTime();
         TimeLabel = $"{localStart:HH:mm}–{localEnd:HH:mm}";
         Title = $"{TimeLabel} · {booking.Type}";
-        Subtitle = booking.CustomerName;
+        Subtitle = string.IsNullOrWhiteSpace(booking.DeviceModel)
+            ? $"{booking.Status} · {booking.CustomerName}"
+            : $"{booking.Status} · {booking.CustomerName} · {booking.DeviceBrand} {booking.DeviceModel}".Trim();
         Status = booking.Status;
         IsCancelled = string.Equals(booking.Status, "Cancelled", StringComparison.OrdinalIgnoreCase);
         DetailLine = string.IsNullOrWhiteSpace(booking.Notes)
@@ -107,6 +109,10 @@ public partial class CalendarViewModel : ObservableObject
     [ObservableProperty] private bool _showCancelled;
     [ObservableProperty] private ListPickItem? _selectedCustomer;
     [ObservableProperty] private string _bookingType = "Intake";
+    [ObservableProperty] private string _bookingStatus = "Requested";
+    [ObservableProperty] private string _bookingBrand = string.Empty;
+    [ObservableProperty] private string _bookingModel = string.Empty;
+    [ObservableProperty] private string _bookingFault = string.Empty;
     [ObservableProperty] private string _bookingNotes = string.Empty;
     [ObservableProperty] private string _bookingStartLocal = string.Empty;
     [ObservableProperty] private string _bookingEndLocal = string.Empty;
@@ -275,6 +281,10 @@ public partial class CalendarViewModel : ObservableObject
         PanelTitle = "Edit booking";
         var b = chip.Booking;
         BookingType = b.Type;
+        BookingStatus = string.IsNullOrWhiteSpace(b.Status) ? "Requested" : b.Status;
+        BookingBrand = b.DeviceBrand ?? string.Empty;
+        BookingModel = b.DeviceModel ?? string.Empty;
+        BookingFault = b.Fault ?? string.Empty;
         BookingNotes = b.Notes ?? string.Empty;
         BookingStartLocal = b.StartsAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         BookingEndLocal = b.EndsAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
@@ -345,10 +355,13 @@ public partial class CalendarViewModel : ObservableObject
                         SelectedCustomer.Id,
                         SelectedBooking.Booking.StaffId,
                         string.IsNullOrWhiteSpace(BookingType) ? "Intake" : BookingType.Trim(),
-                        SelectedBooking.Booking.Status,
+                        string.IsNullOrWhiteSpace(BookingStatus) ? "Requested" : BookingStatus.Trim(),
                         start,
                         end,
-                        string.IsNullOrWhiteSpace(BookingNotes) ? null : BookingNotes.Trim()));
+                        string.IsNullOrWhiteSpace(BookingNotes) ? null : BookingNotes.Trim(),
+                        string.IsNullOrWhiteSpace(BookingBrand) ? null : BookingBrand.Trim(),
+                        string.IsNullOrWhiteSpace(BookingModel) ? null : BookingModel.Trim(),
+                        string.IsNullOrWhiteSpace(BookingFault) ? null : BookingFault.Trim()));
                 StatusMessage = "Booking updated.";
             }
             else
@@ -361,8 +374,12 @@ public partial class CalendarViewModel : ObservableObject
                         string.IsNullOrWhiteSpace(BookingType) ? "Intake" : BookingType.Trim(),
                         start,
                         end,
-                        string.IsNullOrWhiteSpace(BookingNotes) ? null : BookingNotes.Trim()));
-                StatusMessage = "Booking scheduled.";
+                        string.IsNullOrWhiteSpace(BookingNotes) ? null : BookingNotes.Trim(),
+                        string.IsNullOrWhiteSpace(BookingStatus) ? "Requested" : BookingStatus.Trim(),
+                        string.IsNullOrWhiteSpace(BookingBrand) ? null : BookingBrand.Trim(),
+                        string.IsNullOrWhiteSpace(BookingModel) ? null : BookingModel.Trim(),
+                        string.IsNullOrWhiteSpace(BookingFault) ? null : BookingFault.Trim()));
+                StatusMessage = "Booking saved as " + (string.IsNullOrWhiteSpace(BookingStatus) ? "Requested" : BookingStatus.Trim()) + ".";
             }
 
             await LoadBookingsForVisibleRangeAsync();
@@ -584,6 +601,40 @@ public partial class CalendarViewModel : ObservableObject
         BookingStartLocal = start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         BookingEndLocal = start.AddHours(1).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         if (string.IsNullOrWhiteSpace(BookingType)) BookingType = "Intake";
+        BookingStatus = "Requested";
+        BookingBrand = string.Empty;
+        BookingModel = string.Empty;
+        BookingFault = string.Empty;
+    }
+
+    public async Task<Guid?> ConvertSelectedAsync()
+    {
+        if (SelectedBooking is null)
+        {
+            Error = "Select a booking first.";
+            return null;
+        }
+        if (SelectedBooking.Booking.RepairTicketId is Guid existing)
+            return existing;
+        IsBusy = true;
+        Error = null;
+        try
+        {
+            var repair = await _api.PostAsync<RepairDetailDto>($"api/bookings/{SelectedBooking.Id}/convert");
+            StatusMessage = $"Job {repair.TicketNumber} opened from this booking. It will not be counted twice on Today.";
+            await LoadBookingsForVisibleRangeAsync();
+            RebuildGrid();
+            return repair.Id;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            return null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private static bool TryParseLocal(string? text, out DateTime value)

@@ -41,4 +41,11 @@ public sealed partial class CalendarPage : Page
         if (e.ClickedItem is CalendarBookingChipVm chip)
             ViewModel.SelectBooking(chip);
     }
+
+    private async void Convert_Click(object sender, RoutedEventArgs e)
+    {
+        var id = await ViewModel.ConvertSelectedAsync();
+        if (id is Guid repairId)
+            Frame.Navigate(typeof(RepairDetailPage), repairId);
+    }
 }

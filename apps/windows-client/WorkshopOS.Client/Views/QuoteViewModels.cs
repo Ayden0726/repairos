@@ -92,6 +92,9 @@ public partial class QuoteLineDraft : ObservableObject
     [ObservableProperty] private double _lineCost;
     [ObservableProperty] private double _partSell;
     [ObservableProperty] private double _lineTotal;
+    [ObservableProperty] private bool _needsOrdering;
+    [ObservableProperty] private string _orderUrl = string.Empty;
+    public Guid? LineId { get; set; }
 
     /// <summary>Shared with QuoteBuilderViewModel — business currency symbol, default $.</summary>
     public static string CurrencySymbol { get; set; } = "$";
@@ -549,6 +552,9 @@ public partial class QuoteBuilderViewModel : ObservableObject
         {
             var draft = new QuoteLineDraft
             {
+                LineId = l.Id,
+                NeedsOrdering = l.NeedsOrdering,
+                OrderUrl = l.OrderUrl ?? string.Empty,
                 Type = l.Type,
                 Description = l.Description,
                 ServiceName = l.ServiceName,
@@ -840,7 +846,9 @@ public partial class QuoteBuilderViewModel : ObservableObject
             (decimal)(l.Quantity <= 0 ? 1 : l.Quantity),
             (decimal)l.PartCost, (decimal)l.ShippingCost, (decimal)l.OtherCost,
             null, null, null, null,
-            (decimal)l.AdditionalAmount, (decimal)l.DiscountAmount, null)).ToList();
+            (decimal)l.AdditionalAmount, (decimal)l.DiscountAmount, null,
+            l.NeedsOrdering,
+            string.IsNullOrWhiteSpace(l.OrderUrl) ? null : l.OrderUrl.Trim())).ToList();
 
     [RelayCommand]
     private async Task SaveAsync()

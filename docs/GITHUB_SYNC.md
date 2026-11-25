@@ -2,7 +2,7 @@
 
 This tree is ready for **https://github.com/Ayden0726/repairos** (`main`).
 
-**Current product: 1.2.45** — section tabs, bookings, promo codes; see `BUILD_NATIVE.md` and `WINDOWS_CLIENT_1.2.45_REBUILD.txt`.
+**Current product: 1.2.46** — offered repairs, pickup balance, booking to job; see `BUILD_NATIVE.md` and `WINDOWS_CLIENT_1.2.46_REBUILD.txt`.
 
 ---
 
@@ -12,7 +12,7 @@ This tree is ready for **https://github.com/Ayden0726/repairos** (`main`).
 | --- | --- |
 | Normal Linux / NAS / WSL server | `docker compose` (API + Postgres + worker) |
 | Raspberry Pi 3B+ | Same install — auto Pi overlay + swap |
-| Windows shop PCs | `WorkshopOS-Setup-1.2.45.exe` from Releases |
+| Windows shop PCs | `WorkshopOS-Setup-1.2.46.exe` from Releases |
 
 ---
 
@@ -22,21 +22,21 @@ This tree is ready for **https://github.com/Ayden0726/repairos** (`main`).
 
 ```powershell
 cd C:\Users\ayden\src\repairos
-powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.45.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.46.ps1
 ```
 
 That script will:
 
 1. Commit pending changes (if any)
 2. Push `main` to **https://github.com/Ayden0726/repairos**
-3. Force-push tag **`v1.2.45`** (triggers Actions release workflow)
-4. Build `WorkshopOS-Client-win-x64-v1.2.45.zip` + `WorkshopOS-Setup-1.2.45.exe`
+3. Force-push tag **`v1.2.46`** (triggers Actions release workflow)
+4. Build `WorkshopOS-Client-win-x64-v1.2.46.zip` + `WorkshopOS-Setup-1.2.46.exe`
 5. If `gh` is installed/authenticated, create/update the GitHub Release with notes + upload the zip/Setup.exe
 
 Skip GitHub (local build only):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.45.ps1 -SkipGitHub
+powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.46.ps1 -SkipGitHub
 ```
 
 ---

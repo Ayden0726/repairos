@@ -19,7 +19,7 @@ public sealed class CatalogueServiceRow
     public string Name => Service.Name ?? string.Empty;
     public string Code => Service.Code ?? string.Empty;
     public string Subcategory => Service.Subcategory ?? string.Empty;
-    public string FeeText => Service.DefaultLabourFee.ToString("0.##", CultureInfo.InvariantCulture);
+    public string FeeText => (Service.ServiceFee > 0 ? Service.ServiceFee : Service.DefaultLabourFee).ToString("0.##", CultureInfo.InvariantCulture);
     public string MinutesText => Service.EstimatedMinutes is int m ? m.ToString(CultureInfo.InvariantCulture) : "-";
     public string TitleLine => $"{Name} · ${FeeText} · ~{MinutesText} min";
 }
@@ -36,6 +36,8 @@ public sealed class ServiceCataloguePickerSession
     private CancellationTokenSource? _searchCts;
     private IReadOnlyList<CatalogueCategoryDto> _allCategories = Array.Empty<CatalogueCategoryDto>();
     private string? _selectedBrandName;
+    private HashSet<Guid>? _offeredIds;
+    private bool _offeredConfigured;
 
     public ObservableCollection<CatalogueCategoryDto> Categories { get; } = new();
     public ObservableCollection<CatalogueServiceRow> Services { get; } = new();
@@ -141,6 +143,33 @@ public sealed class ServiceCataloguePickerSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// When Settings has a repair list for this exact phone, the picker shows only those services.
+    /// No list for the phone keeps the full catalogue.
+    /// </summary>
+    public async Task ApplyDeviceOfferAsync(string? brand, string? model)
+    {
+        _offeredIds = null;
+        _offeredConfigured = false;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(brand) && !string.IsNullOrWhiteSpace(model))
+            {
+                var result = await _api.GetAsync<OfferedDeviceServicesDto>(
+                    "api/offered-repairs/for-device?brand=" + Uri.EscapeDataString(brand.Trim())
+                    + "&model=" + Uri.EscapeDataString(model.Trim()));
+                _offeredConfigured = result.Configured;
+                if (result.Configured)
+                    _offeredIds = result.Services.Select(s => s.Id).ToHashSet();
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        await SearchAsync(null, SelectedCategoryKey);
+    }
+
     public void SetCategory(CatalogueCategoryDto? cat)
     {
         SelectedCategoryKey = cat?.Key;
@@ -171,11 +200,19 @@ public sealed class ServiceCataloguePickerSession
             if (!string.IsNullOrWhiteSpace(DeviceTypeFilter))
                 parts.Add("deviceType=" + Uri.EscapeDataString(DeviceTypeFilter));
             var list = await _api.GetAsync<CatalogueServiceDto[]>("api/catalogue/services?" + string.Join('&', parts));
+            IEnumerable<CatalogueServiceDto> rows = list;
+            if (_offeredConfigured && _offeredIds is not null)
+                rows = list.Where(s => _offeredIds.Contains(s.Id));
+            var shown = rows.ToList();
             Services.Clear();
-            foreach (var s in list) Services.Add(new CatalogueServiceRow(s));
-            Status = DeviceTypeFilter is null
-                ? $"{list.Length} service(s)"
-                : $"{DeviceTypeFilter}: {list.Length} service(s)";
+            foreach (var s in shown) Services.Add(new CatalogueServiceRow(s));
+            Status = _offeredConfigured
+                ? (shown.Count == 0
+                    ? "No repairs are ticked for this phone in Settings."
+                    : $"{shown.Count} offered repair(s), with price and time")
+                : DeviceTypeFilter is null
+                    ? $"{shown.Count} service(s)"
+                    : $"{DeviceTypeFilter}: {shown.Count} service(s)";
             Error = null;
             Changed?.Invoke(this, EventArgs.Empty);
         }

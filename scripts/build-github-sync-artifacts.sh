@@ -14,7 +14,7 @@ mkdir -p "$OUT" "$SERVE"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 
-VERSION="1.2.41"
+VERSION="1.2.46"
 TIP="$(git -C "$ROOT" rev-parse --short HEAD)"
 
 echo "==> Staging clean tree (no .git / bin / obj / node_modules / large zips)"

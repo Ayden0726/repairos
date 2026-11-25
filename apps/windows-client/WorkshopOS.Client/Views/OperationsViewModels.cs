@@ -45,6 +45,7 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private string _homeSubtitle = "Your dashboard — show, hide, and reorder widgets for this account.";
     [ObservableProperty] private string? _beginnerTip;
     [ObservableProperty] private bool _showBeginnerTip;
+    [ObservableProperty] private string _endOfDayText = "End of day loads with Today.";
 
     private List<DashboardWidgetPreferenceDto> _layout =
         DashboardWidgetIds.All.Select((id, i) =>
@@ -106,6 +107,11 @@ public partial class DashboardViewModel : ObservableObject
             Urgent.Clear(); foreach (var u in d.UrgentJobs) Urgent.Add(u);
             Workload.Clear(); foreach (var w in d.Workload) Workload.Add(w);
             LowStock.Clear(); foreach (var l in d.LowStock) LowStock.Add(l);
+            if (d.EndOfDay is { } day)
+            {
+                EndOfDayText =
+                    $"{day.DayLabel}. Cash ${day.Cash:0.00}. Card ${day.Card:0.00}. Other ${day.Other:0.00}. Still owed ${day.StillOwed:0.00}.";
+            }
             Activity.Clear(); foreach (var a in d.RecentActivity) Activity.Add(a);
             Unassigned = d.UnassignedJobs;
         }

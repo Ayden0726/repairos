@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.46 — 2026-11-25
+
+- Settings, Repairs I offer: tick the repairs for each phone. A new job for that phone shows only those, with price and time.
+- Quote lines can be marked needs ordering, with a supplier link and price on the customer quote. Part arrived is recorded on the job.
+- A booking stays a request until it is confirmed. Turning it into a job copies the customer, phone, and fault, and the booking is not counted again on Today.
+- Pickup shows the repair total, diagnosis already paid, and the amount still to take. The tray stays until handover, then clears.
+- Scanning a job number or tray code in the search box opens that job.
+- Send ready message writes the job number and amount due, and shows whether it was queued or only saved.
+- Today lists low stock for offered repairs and names the open jobs that need the part, plus end-of-day cash, card, and money still owed.
+- API / client version `1.2.46`.
+
 ## 1.2.45 — 2026-11-25
 
 - Shop navigation is five areas: Jobs, Customers, Inventory, POS, and Owner, each with sub-tabs. Settings stays on the gear.

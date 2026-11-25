@@ -9,13 +9,13 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1
-  powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -Tag v1.2.45
+  powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -Tag v1.2.46
 #>
 param(
   [string]$RemoteUrl = "https://github.com/Ayden0726/repairos.git",
   [string]$Branch = "main",
-  [string]$Tag = "v1.2.45",
-  [string]$Message = "WorkshopOS 1.2.45: section tabs, bookings, and promo codes",
+  [string]$Tag = "v1.2.46",
+  [string]$Message = "WorkshopOS 1.2.46: offered repairs, pickup balance, and booking to job",
   [switch]$SkipTag,
   [switch]$DryRun
 )

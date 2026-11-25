@@ -60,6 +60,8 @@ public static class DependencyInjection
         services.AddScoped<IInventoryBinService, InventoryBinService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IBookingService, BookingService>();
+        services.AddScoped<IOfferedRepairsService, OfferedRepairsService>();
+        services.AddScoped<IShopFloorService, ShopFloorService>();
         services.AddScoped<IKnowledgeService, KnowledgeService>();
         services.AddScoped<IPcBuildService, PcBuildService>();
         services.AddScoped<IUsedTechService, UsedTechService>();

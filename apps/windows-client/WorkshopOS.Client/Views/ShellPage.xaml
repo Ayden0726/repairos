@@ -56,7 +56,7 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
           <TextBox x:Name="SearchBox"
-                   PlaceholderText="Search"
+                   PlaceholderText="Search or scan a job label"
                    Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                    KeyDown="OnSearchKeyDown"
                    TextChanged="SearchBox_TextChanged" />

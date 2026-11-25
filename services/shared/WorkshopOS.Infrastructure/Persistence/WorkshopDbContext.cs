@@ -55,6 +55,7 @@ public sealed class WorkshopDbContext : DbContext
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
     public DbSet<AppNotification> Notifications => Set<AppNotification>();
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<ShopMessage> ShopMessages => Set<ShopMessage>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<PcBuild> PcBuilds => Set<PcBuild>();
     public DbSet<PcBuildPart> PcBuildParts => Set<PcBuildPart>();
@@ -262,6 +263,8 @@ public sealed class WorkshopDbContext : DbContext
             e.Property(x => x.DepositAmount).HasPrecision(12, 2);
             e.Property(x => x.AccessPinHash).HasMaxLength(128);
             e.Property(x => x.PublicAccessToken).HasMaxLength(128);
+            e.Property(x => x.TrayCode).HasMaxLength(40);
+            e.HasIndex(x => x.TrayCode);
             e.HasIndex(x => x.PublicAccessToken);
             e.HasIndex(x => x.DueAt);
             e.HasIndex(x => x.CreatedAt);
@@ -341,6 +344,7 @@ public sealed class WorkshopDbContext : DbContext
             e.Property(x => x.PartName).HasMaxLength(200);
             e.Property(x => x.SupplierName).HasMaxLength(200);
             e.Property(x => x.Sku).HasMaxLength(80);
+            e.Property(x => x.OrderUrl).HasMaxLength(1000);
             e.Property(x => x.DifficultyLevelKey).HasMaxLength(40);
             e.Property(x => x.Quantity).HasPrecision(12, 2);
             e.Property(x => x.PartCost).HasPrecision(12, 2);
@@ -688,9 +692,24 @@ public sealed class WorkshopDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.Type).HasMaxLength(32);
             e.Property(x => x.Status).HasMaxLength(32);
+            e.Property(x => x.DeviceBrand).HasMaxLength(120);
+            e.Property(x => x.DeviceModel).HasMaxLength(120);
+            e.Property(x => x.Fault).HasMaxLength(500);
             e.HasIndex(x => x.StartsAt);
+            e.HasIndex(x => x.RepairTicketId);
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
             e.HasOne(x => x.Staff).WithMany().HasForeignKey(x => x.StaffId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ShopMessage>(e =>
+        {
+            e.ToTable("shop_messages");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Body).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.HasIndex(x => x.RepairTicketId);
         });
 
         modelBuilder.Entity<KnowledgeArticle>(e =>
@@ -1302,6 +1321,8 @@ public static class SettingKeys
     public const string WorkshopStyle = "workshop.style";
     /// <summary>JSON list of <see cref="WorkshopOS.Contracts.Operations.PromoCodeDto"/>.</summary>
     public const string PromoCodes = "promo.codes";
+    /// <summary>JSON <see cref="WorkshopOS.Contracts.Operations.OfferedRepairsDto"/> — repairs offered per phone.</summary>
+    public const string OfferedRepairs = "offered.repairs";
 }
 
 public static class DbSeed

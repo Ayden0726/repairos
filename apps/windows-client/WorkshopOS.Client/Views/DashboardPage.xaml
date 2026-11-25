@@ -200,12 +200,22 @@
         </ListView>
       </StackPanel>
 
+      <StackPanel Spacing="8">
+        <TextBlock Text="End of day" FontWeight="SemiBold" />
+        <TextBlock Text="{x:Bind ViewModel.EndOfDayText, Mode=OneWay}" TextWrapping="Wrap" />
+      </StackPanel>
+
       <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.ShowLowStockWidget, Mode=OneWay}">
         <TextBlock Text="Low stock" FontWeight="SemiBold" />
-        <ListView ItemsSource="{x:Bind ViewModel.LowStock, Mode=OneWay}" MaxHeight="100">
+        <TextBlock Text="Parts running low for the repairs you offer. Job numbers are the open jobs that mention that part."
+                   Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+        <ListView ItemsSource="{x:Bind ViewModel.LowStock, Mode=OneWay}" MaxHeight="160">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="ops:LowStockDto">
-              <TextBlock Text="{x:Bind Name}" />
+              <StackPanel>
+                <TextBlock Text="{x:Bind Name}" />
+                <TextBlock Text="{x:Bind WaitingOnJobs}" Opacity="0.7" FontSize="12" />
+              </StackPanel>
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>

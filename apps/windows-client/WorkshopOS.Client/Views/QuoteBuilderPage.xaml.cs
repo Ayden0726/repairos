@@ -149,6 +149,27 @@ public sealed partial class QuoteBuilderPage : Page
             ViewModel.RemoveLineCommand.Execute(line);
     }
 
+    private async void PartArrived_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: QuoteLineDraft line }) return;
+        if (ViewModel.QuoteId is not Guid quoteId || line.LineId is not Guid lineId)
+        {
+            line.NeedsOrdering = false;
+            return;
+        }
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            await api.PostAsync($"api/counter/quotes/{quoteId}/lines/{lineId}/received");
+            line.NeedsOrdering = false;
+            line.OrderUrl = line.OrderUrl;
+        }
+        catch (Exception ex)
+        {
+            ViewModel.Error = ex.Message;
+        }
+    }
+
     private async void LineField_LostFocus(object sender, RoutedEventArgs e) =>
         await ViewModel.RecalcCommand.ExecuteAsync(null);
 

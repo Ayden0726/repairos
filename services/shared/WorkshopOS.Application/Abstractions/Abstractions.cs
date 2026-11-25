@@ -242,6 +242,25 @@ public interface IBookingService
     Task<BookingDto> CreateAsync(CreateBookingRequest request, Guid actorId, CancellationToken ct = default);
     Task<BookingDto> UpdateAsync(Guid id, UpdateBookingRequest request, Guid actorId, CancellationToken ct = default);
     Task<BookingDto> CancelAsync(Guid id, Guid actorId, CancellationToken ct = default);
+    Task<WorkshopOS.Contracts.Workshop.RepairDetailDto> ConvertToJobAsync(Guid id, Guid actorId, CancellationToken ct = default);
+}
+
+public interface IOfferedRepairsService
+{
+    Task<OfferedRepairsDto> GetAsync(CancellationToken ct = default);
+    Task<OfferedRepairsDto> SaveAsync(OfferedRepairsDto request, Guid actorId, CancellationToken ct = default);
+    Task<OfferedDeviceServicesDto> ForDeviceAsync(string? brand, string? model, CancellationToken ct = default);
+}
+
+public interface IShopFloorService
+{
+    Task<RepairLookupDto> LookupAsync(string code, CancellationToken ct = default);
+    Task<PickupBalanceDto> PickupAsync(Guid id, CancellationToken ct = default);
+    Task<PickupBalanceDto> SetTrayAsync(Guid id, string? trayCode, Guid actorId, CancellationToken ct = default);
+    Task<PickupBalanceDto> HandoverAsync(Guid id, Guid actorId, CancellationToken ct = default);
+    Task<ReadyMessageDto> SendReadyAsync(Guid id, Guid actorId, CancellationToken ct = default);
+    Task<IReadOnlyList<ShopMessageDto>> MessagesAsync(Guid id, CancellationToken ct = default);
+    Task MarkPartReceivedAsync(Guid quoteId, Guid lineId, Guid actorId, CancellationToken ct = default);
 }
 
 public interface IKnowledgeService

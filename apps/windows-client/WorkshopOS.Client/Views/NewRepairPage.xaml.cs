@@ -126,10 +126,12 @@ public sealed partial class NewRepairPage : Page
         ModelBox.ItemsSource = _picker.ModelNames;
     }
 
-    private void ModelBox_LostFocus(object sender, RoutedEventArgs e)
+    private async void ModelBox_LostFocus(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(ModelBox.Text))
             ViewModel.Model = ModelBox.Text.Trim();
+        await _picker.ApplyDeviceOfferAsync(BrandBox.Text, ModelBox.Text);
+        SyncPickerUi();
     }
 
     private void CustomerSearch_KeyDown(object sender, KeyRoutedEventArgs e)

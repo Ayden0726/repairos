@@ -28,6 +28,9 @@ public sealed partial class SettingsPage : Page
     private bool _auditLoaded;
     private bool _pricingLoaded;
     private bool _promosLoaded;
+    private bool _offeredLoaded;
+    private OfferedRepairsDto _offered = new(Array.Empty<OfferedDeviceDto>());
+    private readonly List<OfferServiceRow> _offerServices = new();
     private readonly List<PromoCodeDto> _promoCodes = new();
     private bool _servicesLoaded;
     private bool _taxLoaded;
@@ -322,6 +325,14 @@ public sealed partial class SettingsPage : Page
             {
                 _promosLoaded = true;
                 await LoadPromosAsync();
+            }
+        }
+        else if (string.Equals(tag, "offered", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_offeredLoaded)
+            {
+                _offeredLoaded = true;
+                await LoadOfferedAsync();
             }
         }
         else if (string.Equals(tag, "services", StringComparison.OrdinalIgnoreCase))
@@ -1286,6 +1297,7 @@ public sealed partial class SettingsPage : Page
 
         PricingPivot.Visibility = Has("pricing.view") || Has("pricing.edit_settings") ? Visibility.Visible : Visibility.Collapsed;
         PromosPivot.Visibility = Has("settings.manage") ? Visibility.Visible : Visibility.Collapsed;
+        OfferedPivot.Visibility = Has("settings.manage") ? Visibility.Visible : Visibility.Collapsed;
         ServicesPivot.Visibility = Has("pricing.manage_catalogue") || Has("pricing.view") ? Visibility.Visible : Visibility.Collapsed;
         TaxPivot.Visibility = Has("settings.manage") || Has("settings.view") ? Visibility.Visible : Visibility.Collapsed;
         PosPivot.Visibility = Has("pos.manage") || Has("pos.view") ? Visibility.Visible : Visibility.Collapsed;
@@ -2064,5 +2076,116 @@ public sealed partial class SettingsPage : Page
 
         var local = endOfDay ? date.Date.AddHours(23).AddMinutes(59) : date.Date;
         return new DateTimeOffset(local, TimeSpan.FromHours(10));
+    }
+
+    private sealed class OfferServiceRow
+    {
+        public Guid Id { get; init; }
+        public string Label { get; init; } = "";
+    }
+
+    private async Task LoadOfferedAsync()
+    {
+        OfferErrorText.Text = string.Empty;
+        OfferStatusText.Text = "Loading…";
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            var services = await api.GetAsync<CatalogueServiceDto[]>("api/catalogue/services?activeOnly=true");
+            _offerServices.Clear();
+            foreach (var s in services.OrderBy(s => s.Name))
+            {
+                var fee = s.ServiceFee > 0 ? s.ServiceFee : s.DefaultLabourFee;
+                var mins = s.EstimatedMinutes is int m ? $"{m} min" : "time not set";
+                _offerServices.Add(new OfferServiceRow
+                {
+                    Id = s.Id,
+                    Label = $"{s.Name} · ${fee:0.00} · {mins}"
+                });
+            }
+            OfferServiceList.ItemsSource = _offerServices;
+            _offered = await api.GetAsync<OfferedRepairsDto>("api/offered-repairs");
+            BindOfferedPhones();
+            OfferStatusText.Text = $"{_offered.Devices.Count} phone(s) saved. {_offerServices.Count} repairs in the catalogue.";
+        }
+        catch (Exception ex)
+        {
+            OfferErrorText.Text = ex.Message;
+            OfferStatusText.Text = string.Empty;
+        }
+    }
+
+    private void BindOfferedPhones()
+    {
+        OfferSavedList.ItemsSource = _offered.Devices
+            .Select(d => $"{d.Brand} {d.Model} · {d.ServiceIds.Count} repair(s)")
+            .ToList();
+    }
+
+    private void OfferSaved_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (OfferSavedList.SelectedIndex < 0 || OfferSavedList.SelectedIndex >= _offered.Devices.Count) return;
+        var device = _offered.Devices[OfferSavedList.SelectedIndex];
+        OfferBrandBox.Text = device.Brand;
+        OfferModelBox.Text = device.Model;
+        SelectOffered(device.ServiceIds);
+    }
+
+    private void OfferLoadPhone_Click(object sender, RoutedEventArgs e)
+    {
+        var device = FindOfferDevice();
+        SelectOffered(device?.ServiceIds ?? Array.Empty<Guid>());
+        OfferStatusText.Text = device is null
+            ? "Nothing saved for that phone yet. Tick the repairs and save."
+            : $"{device.ServiceIds.Count} repair(s) ticked for {device.Brand} {device.Model}.";
+    }
+
+    private OfferedDeviceDto? FindOfferDevice()
+    {
+        var brand = OfferBrandBox.Text?.Trim() ?? "";
+        var model = OfferModelBox.Text?.Trim() ?? "";
+        return _offered.Devices.FirstOrDefault(d =>
+            string.Equals(d.Brand, brand, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(d.Model, model, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SelectOffered(IReadOnlyList<Guid> ids)
+    {
+        OfferServiceList.SelectedItems.Clear();
+        var set = ids.ToHashSet();
+        foreach (var row in _offerServices)
+        {
+            if (set.Contains(row.Id))
+                OfferServiceList.SelectedItems.Add(row);
+        }
+    }
+
+    private async void OfferSave_Click(object sender, RoutedEventArgs e)
+    {
+        OfferErrorText.Text = string.Empty;
+        var brand = OfferBrandBox.Text?.Trim() ?? "";
+        var model = OfferModelBox.Text?.Trim() ?? "";
+        if (brand.Length == 0 || model.Length == 0)
+        {
+            OfferErrorText.Text = "Enter a brand and a model.";
+            return;
+        }
+        var ids = OfferServiceList.SelectedItems.OfType<OfferServiceRow>().Select(r => r.Id).Distinct().ToList();
+        var devices = _offered.Devices
+            .Where(d => !(string.Equals(d.Brand, brand, StringComparison.OrdinalIgnoreCase) &&
+                          string.Equals(d.Model, model, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        devices.Add(new OfferedDeviceDto(brand, model, ids));
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            _offered = await api.PutAsync<OfferedRepairsDto, OfferedRepairsDto>("api/offered-repairs", new OfferedRepairsDto(devices));
+            BindOfferedPhones();
+            OfferStatusText.Text = $"Saved {ids.Count} repair(s) for {brand} {model}.";
+        }
+        catch (Exception ex)
+        {
+            OfferErrorText.Text = ex.Message;
+        }
     }
 }

@@ -9,7 +9,8 @@ public sealed record DashboardDto(
     IReadOnlyList<LowStockDto> LowStock,
     IReadOnlyList<ActivityDto> RecentActivity,
     IReadOnlyList<TodayItemDto> TodaysWork,
-    QuoteAnalyticsDto? QuoteAnalytics = null);
+    QuoteAnalyticsDto? QuoteAnalytics = null,
+    EndOfDayDto? EndOfDay = null);
 
 public sealed record QuoteAnalyticsDto(
     int QuotesSent30Days,
@@ -27,7 +28,8 @@ public sealed record DashboardCardsDto(
 public sealed record PipelineStageDto(string Key, string Name, int Count, string Colour);
 public sealed record UrgentJobDto(Guid Id, string TicketNumber, string Customer, string? Device, string Status, string Priority, string? Technician, DateTimeOffset? DueAt, string OverdueLabel);
 public sealed record TechnicianWorkloadDto(Guid Id, string Name, int OpenJobs, int DueToday, int Overdue, string? ActiveTicket);
-public sealed record LowStockDto(Guid Id, string Sku, string Name, int Available, int Reserved, int Minimum, string? Supplier);
+public sealed record LowStockDto(Guid Id, string Sku, string Name, int Available, int Reserved, int Minimum, string? Supplier, string? WaitingOnJobs = null);
+public sealed record EndOfDayDto(decimal Cash, decimal Card, decimal Other, decimal StillOwed, string DayLabel);
 public sealed record ActivityDto(Guid Id, DateTimeOffset At, string Action, string Summary, string? Route);
 public sealed record TodayItemDto(string Kind, string Title, DateTimeOffset When, string? Route);
 
@@ -43,7 +45,10 @@ public sealed record QuoteLineDetailDto(
     decimal PartCost, decimal ShippingCost, decimal OtherCost, decimal LandedCost,
     decimal MarkupPercent, decimal MarkupAmount, decimal PartSell, decimal LabourAmount,
     decimal AdditionalAmount, decimal DiscountAmount, decimal UnitPrice,
-    decimal LineSubtotal, decimal LineTotal, decimal LineProfit);
+    decimal LineSubtotal, decimal LineTotal, decimal LineProfit,
+    bool NeedsOrdering = false,
+    string? OrderUrl = null,
+    bool OrderReceived = false);
 
 public sealed record QuoteDetailDto(
     Guid Id, string Number, Guid CustomerId, string CustomerName, Guid? RepairTicketId,
@@ -103,7 +108,9 @@ public sealed record QuoteLineInputDto(
     decimal? LabourAmount,
     decimal AdditionalAmount,
     decimal DiscountAmount,
-    decimal? UnitPrice);
+    decimal? UnitPrice,
+    bool NeedsOrdering = false,
+    string? OrderUrl = null);
 
 public sealed record CreateQuoteRequest(
     Guid CustomerId,
@@ -192,9 +199,16 @@ public sealed record PoLineInputDto(Guid? ItemId, string Description, int Quanti
 public sealed record ReceivePoLineRequest(Guid LineId, int Quantity);
 
 public sealed record NotificationDto(Guid Id, string Title, string Body, string Severity, string? Route, bool IsRead, DateTimeOffset CreatedAt);
-public sealed record BookingDto(Guid Id, Guid CustomerId, string CustomerName, Guid? StaffId, string? StaffName, string Type, string Status, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Notes);
-public sealed record CreateBookingRequest(Guid CustomerId, Guid? StaffId, string Type, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Notes);
-public sealed record UpdateBookingRequest(Guid CustomerId, Guid? StaffId, string Type, string Status, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Notes);
+public sealed record BookingDto(
+    Guid Id, Guid CustomerId, string CustomerName, Guid? StaffId, string? StaffName,
+    string Type, string Status, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Notes,
+    string? DeviceBrand = null, string? DeviceModel = null, string? Fault = null, Guid? RepairTicketId = null);
+public sealed record CreateBookingRequest(
+    Guid CustomerId, Guid? StaffId, string Type, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Notes,
+    string? Status = null, string? DeviceBrand = null, string? DeviceModel = null, string? Fault = null);
+public sealed record UpdateBookingRequest(
+    Guid CustomerId, Guid? StaffId, string Type, string Status, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Notes,
+    string? DeviceBrand = null, string? DeviceModel = null, string? Fault = null);
 public sealed record KnowledgeDto(Guid Id, string Title, string Category, string Body, string? Tags, DateTimeOffset CreatedAt);
 public sealed record UpsertKnowledgeRequest(Guid? Id, string Title, string Category, string Body, string? Tags);
 

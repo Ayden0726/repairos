@@ -1,10 +1,10 @@
-# Build the native TechBench NQ app (1.2.45)
+# Build the native TechBench NQ app (1.2.46)
 
 **Product shape:** Windows desktop client (WinUI 3) + self-hosted Docker API.
 
-1.2.45 uses Jobs, Customers, Inventory, POS, and Owner, with sub-tabs. Bookings are under Jobs. Promo codes are in Settings.
+1.2.46 adds repairs offered per phone, order lines, booking-to-job, pickup balance, label scan, ready messages, and end-of-day takings.
 
-Full command sheet: [`WINDOWS_CLIENT_1.2.45_REBUILD.txt`](./WINDOWS_CLIENT_1.2.45_REBUILD.txt)
+Full command sheet: [`WINDOWS_CLIENT_1.2.46_REBUILD.txt`](./WINDOWS_CLIENT_1.2.46_REBUILD.txt)
 
 ## Server
 
@@ -19,9 +19,9 @@ From the **repo root**:
 ```powershell
 cd C:\Users\ayden\src\repairos
 git pull
-powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.45.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.46.ps1
 ```
 
-That builds `packaging\dist\WorkshopOS-Setup-1.2.45.exe` and pushes `main` plus tag `v1.2.45` to GitHub.
+That builds `packaging\dist\WorkshopOS-Setup-1.2.46.exe` and pushes `main` plus tag `v1.2.46` to GitHub.
 
-Install `packaging\dist\WorkshopOS-Setup-1.2.45.exe`.
+Install `packaging\dist\WorkshopOS-Setup-1.2.46.exe`.

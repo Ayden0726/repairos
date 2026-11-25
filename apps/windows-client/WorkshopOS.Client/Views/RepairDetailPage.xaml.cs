@@ -54,4 +54,22 @@ public sealed partial class RepairDetailPage : Page
         if (sender is Button { Tag: QaRowVm row })
             await ViewModel.SetQaCommand.ExecuteAsync(row);
     }
+
+    private async void SaveTray_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ViewModel.SaveTrayAsync(); }
+        catch (Exception ex) { ViewModel.Error = ex.Message; }
+    }
+
+    private async void Handover_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ViewModel.HandoverAsync(); }
+        catch (Exception ex) { ViewModel.Error = ex.Message; }
+    }
+
+    private async void Ready_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ViewModel.SendReadyAsync(); }
+        catch (Exception ex) { ViewModel.Error = ex.Message; }
+    }
 }

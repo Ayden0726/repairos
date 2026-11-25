@@ -95,6 +95,11 @@ public class QuoteLine
     public decimal LineTotal { get; set; }
     public decimal LineProfit { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>Part is not on the shelf and must be ordered before the repair can finish.</summary>
+    public bool NeedsOrdering { get; set; }
+    /// <summary>Supplier product page shown on the customer quote.</summary>
+    public string? OrderUrl { get; set; }
+    public bool OrderReceived { get; set; }
 }
 
 public class MarkupTier : SoftDeleteEntity
@@ -321,6 +326,22 @@ public class Booking
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
     public string? Notes { get; set; }
+    public string? DeviceBrand { get; set; }
+    public string? DeviceModel { get; set; }
+    public string? Fault { get; set; }
+    /// <summary>Set when the booking has been turned into a job. Converted bookings are not counted again on the day.</summary>
+    public Guid? RepairTicketId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class ShopMessage
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? RepairTicketId { get; set; }
+    public string Kind { get; set; } = "ReadyForPickup";
+    public string Body { get; set; } = string.Empty;
+    public string Status { get; set; } = "Saved";
+    public string? Detail { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

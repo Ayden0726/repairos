@@ -310,6 +310,7 @@ public sealed class QuoteService : IQuoteService
 
         ApplyPreview(quote, preview);
         AddLines(quote, preview.Lines);
+        StampOrderFlags(quote, request.Lines);
         _db.Quotes.Add(quote);
         AddAudit(quote, actorId, "create", $"Created {quote.Number}");
         await _db.SaveChangesAsync(ct);
@@ -371,6 +372,7 @@ public sealed class QuoteService : IQuoteService
         quote.Lines.Clear();
         ApplyPreview(quote, preview);
         AddLines(quote, preview.Lines);
+        StampOrderFlags(quote, request.Lines);
         quote.UpdatedAt = DateTimeOffset.UtcNow;
         _db.QuoteAuditEntries.Add(new QuoteAuditEntry
         {
@@ -532,7 +534,16 @@ public sealed class QuoteService : IQuoteService
         foreach (var l in q.Lines.OrderBy(x => x.SortOrder))
         {
             var amount = CustomerPartAmount(l);
-            lineHtml.Append("<tr><td>").Append(Esc(l.Description)).Append("</td>")
+            var orderNote = "";
+            if (l.NeedsOrdering && !l.OrderReceived)
+            {
+                orderNote = " — to be ordered";
+                if (!string.IsNullOrWhiteSpace(l.OrderUrl))
+                    orderNote += " (" + Esc(l.OrderUrl) + ")";
+            }
+            else if (l.OrderReceived)
+                orderNote = " — part received";
+            lineHtml.Append("<tr><td>").Append(Esc(l.Description)).Append(orderNote).Append("</td>")
                 .Append("<td class=\"num\">").Append(Esc(l.Quantity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))).Append("</td>")
                 .Append("<td class=\"num\">").Append(Money(amount)).Append("</td></tr>");
         }
@@ -716,6 +727,18 @@ public sealed class QuoteService : IQuoteService
         quote.Total = preview.Total;
     }
 
+    private static void StampOrderFlags(Quote quote, IReadOnlyList<QuoteLineInputDto>? inputs)
+    {
+        if (inputs is null) return;
+        var lines = quote.Lines.OrderBy(l => l.SortOrder).ToList();
+        for (var i = 0; i < lines.Count && i < inputs.Count; i++)
+        {
+            lines[i].NeedsOrdering = inputs[i].NeedsOrdering;
+            var url = inputs[i].OrderUrl;
+            lines[i].OrderUrl = string.IsNullOrWhiteSpace(url) ? null : url.Trim();
+        }
+    }
+
     private static void AddLines(Quote quote, IReadOnlyList<QuoteLineCalcResult> lines)
     {
         var order = 0;
@@ -830,7 +853,8 @@ public sealed class QuoteService : IQuoteService
             includeInternal ? l.MarkupAmount : 0m,
             l.PartSell, l.LabourAmount, l.AdditionalAmount, l.DiscountAmount,
             l.UnitPrice, l.LineSubtotal, l.LineTotal,
-            includeInternal ? l.LineProfit : 0m)).ToList();
+            includeInternal ? l.LineProfit : 0m,
+            l.NeedsOrdering, l.OrderUrl, l.OrderReceived)).ToList();
 
         // Historical accepted quotes may predate job-level columns — fall back to aliases.
         var partsCost = q.PartsCostTotal != 0m ? q.PartsCostTotal : q.CostTotal;

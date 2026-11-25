@@ -564,6 +564,9 @@ public partial class RepairDetailViewModel : ObservableObject
     [ObservableProperty] private string? _statusMessage;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _accessoriesSummary = string.Empty;
+    [ObservableProperty] private string _pickupSummary = "Loading pickup balance…";
+    [ObservableProperty] private string _trayCode = string.Empty;
+    [ObservableProperty] private string _readyStatus = string.Empty;
     public ObservableCollection<LookupDto> Statuses { get; } = new();
     public ObservableCollection<LookupDto> Priorities { get; } = new();
     public ObservableCollection<StaffLookupDto> Technicians { get; } = new();
@@ -599,8 +602,57 @@ public partial class RepairDetailViewModel : ObservableObject
             AccessoriesSummary = BuildAccessories(Repair);
             await LoadQaAsync(id);
             await LoadMediaAsync(id);
+            await LoadCounterAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadCounterAsync()
+    {
+        if (Repair is null) return;
+        try
+        {
+            var balance = await _api.GetAsync<PickupBalanceDto>($"api/counter/repairs/{Repair.Id}/pickup");
+            PickupSummary =
+                $"Repair total ${balance.RepairTotal:0.00}. Diagnosis already paid ${balance.DiagnosticPaid:0.00}. Other paid ${balance.OtherPaid:0.00}. Take ${balance.BalanceDue:0.00}."
+                + (balance.Collected ? " Handed over." : "");
+            TrayCode = balance.TrayCode ?? string.Empty;
+            var messages = await _api.GetAsync<ShopMessageDto[]>($"api/counter/repairs/{Repair.Id}/messages");
+            ReadyStatus = messages.Length == 0
+                ? "No ready message yet."
+                : messages[0].Status + " — " + (messages[0].Detail ?? messages[0].Body);
+        }
+        catch (Exception ex)
+        {
+            PickupSummary = ex.Message;
+        }
+    }
+
+    public async Task SaveTrayAsync()
+    {
+        if (Repair is null) return;
+        var balance = await _api.PostAsync<SetTrayRequest, PickupBalanceDto>(
+            $"api/counter/repairs/{Repair.Id}/tray", new SetTrayRequest(string.IsNullOrWhiteSpace(TrayCode) ? null : TrayCode.Trim()));
+        TrayCode = balance.TrayCode ?? string.Empty;
+        StatusMessage = string.IsNullOrWhiteSpace(balance.TrayCode) ? "Tray cleared." : $"Tray {balance.TrayCode} saved.";
+    }
+
+    public async Task HandoverAsync()
+    {
+        if (Repair is null) return;
+        var balance = await _api.PostAsync<PickupBalanceDto>($"api/counter/repairs/{Repair.Id}/handover");
+        StatusMessage = "Handed over. Tray cleared.";
+        await LoadAsync(Repair.Id);
+        PickupSummary =
+            $"Repair total ${balance.RepairTotal:0.00}. Diagnosis already paid ${balance.DiagnosticPaid:0.00}. Other paid ${balance.OtherPaid:0.00}. Take ${balance.BalanceDue:0.00}. Handed over.";
+    }
+
+    public async Task SendReadyAsync()
+    {
+        if (Repair is null) return;
+        var message = await _api.PostAsync<ReadyMessageDto>($"api/counter/repairs/{Repair.Id}/ready-message");
+        ReadyStatus = message.Status + " — " + (message.Detail ?? message.Body);
+        StatusMessage = message.Body;
     }
 
     private async Task LoadQaAsync(Guid ticketId)

@@ -140,6 +140,8 @@ public class RepairTicket : SoftDeleteEntity
     public string? AccessPinHash { get; set; }
     /// <summary>Opaque token for secure access links (not guessable).</summary>
     public string? PublicAccessToken { get; set; }
+    /// <summary>Physical tray or shelf, such as B-04. Cleared when the device is handed over.</summary>
+    public string? TrayCode { get; set; }
     public ICollection<RepairEvent> Events { get; set; } = new List<RepairEvent>();
     public ICollection<RepairNote> Notes { get; set; } = new List<RepairNote>();
     public ICollection<RepairServiceLine> ServiceLines { get; set; } = new List<RepairServiceLine>();

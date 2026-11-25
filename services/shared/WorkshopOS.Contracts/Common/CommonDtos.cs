@@ -3,9 +3,9 @@ namespace WorkshopOS.Contracts.Common;
 public static class ProductVersions
 {
     /// <summary>Informational API / product version shipped with this tree.</summary>
-    public const string Api = "1.2.45";
-    /// <summary>Minimum Windows client for 1.2.45 (section tabs, bookings, promo codes).</summary>
-    public const string ClientMinimum = "1.2.45";
+    public const string Api = "1.2.46";
+    /// <summary>Minimum Windows client for 1.2.46 (offered repairs, pickup, bookings to jobs).</summary>
+    public const string ClientMinimum = "1.2.46";
 }
 
 public sealed record HealthDto(

@@ -178,6 +178,19 @@
                     PlaceholderText="Select a customer"
                     HorizontalAlignment="Stretch"
                     IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
+          <ComboBox Header="Status"
+                    SelectedItem="{x:Bind ViewModel.BookingStatus, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch"
+                    IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}">
+            <x:String>Requested</x:String>
+            <x:String>Confirmed</x:String>
+          </ComboBox>
+          <TextBox Header="Phone brand" Text="{x:Bind ViewModel.BookingBrand, Mode=TwoWay}"
+                   IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
+          <TextBox Header="Phone model" Text="{x:Bind ViewModel.BookingModel, Mode=TwoWay}"
+                   IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
+          <TextBox Header="Fault" Text="{x:Bind ViewModel.BookingFault, Mode=TwoWay}"
+                   IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
           <ComboBox Header="Type"
                     ItemsSource="{x:Bind ViewModel.BookingTypes, Mode=OneWay}"
                     Text="{x:Bind ViewModel.BookingType, Mode=TwoWay}"
@@ -199,6 +212,8 @@
                   IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
           <Button Content="New booking" Command="{x:Bind ViewModel.NewBookingCommand}"
                   HorizontalAlignment="Stretch"
+                  IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
+          <Button Content="Turn into a job" Click="Convert_Click" HorizontalAlignment="Stretch"
                   IsEnabled="{x:Bind ViewModel.CanManageBookings, Mode=OneWay}" />
           <Button Content="Cancel booking" Command="{x:Bind ViewModel.CancelBookingCommand}"
                   HorizontalAlignment="Stretch"
