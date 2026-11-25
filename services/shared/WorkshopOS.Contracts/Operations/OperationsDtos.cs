@@ -512,7 +512,34 @@ public sealed record CreatePosSaleRequest(
     bool IsDeposit = false,
     string? DiscountPresetKey = null,
     decimal? DiscountPercent = null,
-    string? DiscountLabel = null);
+    string? DiscountLabel = null,
+    /// <summary>Owner promo code. When set, it replaces preset and custom percent discounts for this sale.</summary>
+    string? PromoCode = null);
+
+public sealed record PromoCodeDto(
+    Guid Id,
+    string Code,
+    string Name,
+    /// <summary>Percent or Amount.</summary>
+    string Kind,
+    decimal Value,
+    /// <summary>Pos, Repair, or Both.</summary>
+    string AppliesTo,
+    DateTimeOffset? StartsAt,
+    DateTimeOffset? ExpiresAt,
+    int? MaxUses,
+    int Uses,
+    bool IsActive);
+
+public sealed record ReplacePromoCodesRequest(IReadOnlyList<PromoCodeDto> Codes);
+
+public sealed record ResolvedPromoCode(
+    Guid Id,
+    string Label,
+    string Kind,
+    decimal Value,
+    bool ForCart,
+    bool ForRepair);
 
 public sealed record PosSaleLineDto(
     Guid Id,

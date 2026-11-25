@@ -12,6 +12,7 @@ public interface ISetupService
 {
     Task<SetupStatusDto> GetStatusAsync(CancellationToken ct = default);
     Task CompleteAsync(SetupRequest request, string? ip, CancellationToken ct = default);
+    Task<FactoryWipeResultDto> FactoryWipeAsync(Guid actorUserId, FactoryWipeRequest request, string? ip, CancellationToken ct = default);
 }
 
 public interface IAuthService
@@ -36,6 +37,15 @@ public interface ISettingsService
     Task<WorkshopStyleSettingsDto> GetWorkshopStyleAsync(CancellationToken ct = default);
     Task<WorkshopStyleSettingsDto> UpdateWorkshopStyleAsync(UpdateWorkshopStyleRequest request, Guid actorId, CancellationToken ct = default);
     Task<HomeMoneySummaryDto> GetHomeMoneySummaryAsync(CancellationToken ct = default);
+}
+
+public interface IPromoCodeService
+{
+    Task<IReadOnlyList<PromoCodeDto>> ListAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<PromoCodeDto>> ReplaceAsync(ReplacePromoCodesRequest request, Guid actorId, CancellationToken ct = default);
+    /// <summary>Validates a code for this sale. Throws when the code cannot be used.</summary>
+    Task<ResolvedPromoCode> ResolveAsync(string code, bool hasCart, bool hasRepair, CancellationToken ct = default);
+    Task ConsumeAsync(Guid id, Guid actorId, CancellationToken ct = default);
 }
 
 public interface IPosService

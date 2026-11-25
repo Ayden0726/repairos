@@ -24,11 +24,9 @@ public sealed partial class ShellPage : Page
         Unloaded += (_, _) => ViewModel.StopNotificationPolling();
         Loaded += async (_, _) =>
         {
-            SyncThemeToggle();
             await ViewModel.LoadCommand.ExecuteAsync(null);
             BuildNavigation();
-            ContentFrame.Navigate(typeof(DashboardPage));
-            SelectNavKey("dashboard");
+            OpenSection("jobs", "dashboard");
         };
     }
 
@@ -39,143 +37,49 @@ public sealed partial class ShellPage : Page
         ViewModel.OpenCommandCentreCommand.Execute(null);
     }
 
-    private void ThemeLight_Click(object sender, RoutedEventArgs e)
-    {
-        ThemeService.SetLightOrDark(false);
-        SyncThemeToggle();
-    }
-
-    private void ThemeDark_Click(object sender, RoutedEventArgs e)
-    {
-        ThemeService.SetLightOrDark(true);
-        SyncThemeToggle();
-    }
-
-    private void SyncThemeToggle()
-    {
-        var dark = ThemeService.IsDarkPreference(App.Services.GetRequiredService<IAppSettingsStore>().Theme);
-        ThemeDarkBtn.Style = dark ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
-        ThemeLightBtn.Style = dark ? null : (Style)Application.Current.Resources["AccentButtonStyle"];
-    }
-
     private void BuildNavigation()
     {
         NavView.MenuItems.Clear();
-        var byKey = ViewModel.Modules.ToDictionary(m => m.Key, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var (title, keys) in ViewModel.ActiveNavGroups)
-        {
-            var visible = keys
-                .Select(k => byKey.TryGetValue(k, out var m) ? m : null)
-                .Where(m => m is not null && m.Visible && ViewModel.CanSeeModule(m.Key))
-                .Cast<ModuleDto>()
-                .ToList();
-
-            if (visible.Count == 0 && ViewModel.IsOffline)
-            {
-                visible = keys
-                    .Where(ViewModel.CanSeeModule)
-                    .Select(k => new ModuleDto(k, title, HomeAwareTitle(k), 1, true, true))
-                    .ToList();
-            }
-
-            if (visible.Count == 0) continue;
-
-            if (visible.Count == 1 && keys.Length == 1)
-            {
-                var m = visible[0];
-                NavView.MenuItems.Add(new NavigationViewItem
-                {
-                    Content = m.Title,
-                    Tag = m.Key,
-                    Icon = new SymbolIcon(IconForKey(m.Key))
-                });
-                continue;
-            }
-
-            var parent = new NavigationViewItem
-            {
-                Content = title,
-                SelectsOnInvoked = false,
-                Icon = new SymbolIcon(IconForGroup(title))
-            };
-            foreach (var m in visible)
-            {
-                parent.MenuItems.Add(new NavigationViewItem
-                {
-                    Content = m.Title,
-                    Tag = m.Key,
-                    Icon = new SymbolIcon(IconForKey(m.Key))
-                });
-            }
-            NavView.MenuItems.Add(parent);
-        }
+        AddNav("Jobs", "jobs", Symbol.Repair);
+        if (ViewModel.IsOffline || ViewModel.CanSeeModule("customers"))
+            AddNav("Customers", "customers", Symbol.People);
+        if (ViewModel.IsOffline || ViewModel.CanSeeModule("inventory"))
+            AddNav("Inventory", "stock", Symbol.Library);
+        if (!ViewModel.IsHomeMode && (ViewModel.IsOffline || ViewModel.CanSeeModule("pos") || ViewModel.CanSeeModule("invoices")))
+            AddNav("POS", "pos", Symbol.Shop);
+        if (ViewModel.IsOffline || ViewModel.CanSeeModule("reports") || ViewModel.CanSeeModule("expenses"))
+            AddNav(ViewModel.IsHomeMode ? "Money" : "Owner", "owner", Symbol.View);
     }
 
-    private string HomeAwareTitle(string key) => TitleForKey(key, ViewModel.IsHomeMode);
+    private void AddNav(string title, string tag, Symbol icon) =>
+        NavView.MenuItems.Add(new NavigationViewItem
+        {
+            Content = title,
+            Tag = tag,
+            Icon = new SymbolIcon(icon)
+        });
 
-    private static string TitleForKey(string key, bool home = false) => key switch
+    private void OpenSection(string section, string tab, object? parameter = null)
     {
-        "dashboard" => home ? "Home" : "Dashboard",
-        "repairs" => "Repairs",
-        "quotes" => "Quotes",
-        "invoices" => "Invoices",
-        "expenses" => "Expenses",
-        "pos" => "POS",
-        "calendar" => "Bookings",
-        "inventory" => home ? "Parts" : "Inventory",
-        "purchasing" => "Purchasing",
-        "used" => "Refurbished",
-        "donors" => "Donors",
-        "loans" => "Loaners",
-        "warranty_claims" => "Warranty claims",
-        "refunds" => "Refunds",
-        "website_inbox" => "Website inbox",
-        "fitment" => "Part fitment",
-        "customers" => "Customers",
-        "reports" => home ? "Money" : "Reports",
-        "ai" => "AI Analyst",
-        "knowledge" => "Knowledge",
-        "notifications" => "Notifications",
-        "backups" => "Backups",
-        _ => key
-    };
+        ViewModel.CurrentPageTitle = section switch
+        {
+            "customers" => "Customers",
+            "stock" => ViewModel.IsHomeMode ? "Parts" : "Inventory",
+            "pos" => "POS",
+            "owner" => ViewModel.IsHomeMode ? "Money" : "Owner",
+            _ => "Jobs"
+        };
 
-    private static Symbol IconForGroup(string title) => title switch
-    {
-        "Repairs" => Symbol.Repair,
-        "Bookings" => Symbol.Calendar,
-        "Sales" => Symbol.Shop,
-        "Finance" => Symbol.Calculator,
-        "Inventory" => Symbol.Library,
-        "Insights" => Symbol.View,
-        "Customers" => Symbol.People,
-        _ => Symbol.AllApps
-    };
+        if (ContentFrame.Content is SectionPage page && page.SectionKey == section)
+        {
+            page.SelectTab(tab, parameter);
+            SelectNavKey(section);
+            return;
+        }
 
-    private static Symbol IconForKey(string key) => key switch
-    {
-        "dashboard" => Symbol.Home,
-        "repairs" => Symbol.Repair,
-        "repairs_waiting_approval" => Symbol.Clock,
-        "repairs_waiting_parts" => Symbol.Shop,
-        "repairs_ready" => Symbol.Accept,
-        "quotes" => Symbol.Document,
-        "invoices" => Symbol.Calculator,
-        "expenses" => Symbol.Calculator,
-        "pos" => Symbol.Shop,
-        "calendar" => Symbol.Calendar,
-        "inventory" => Symbol.Library,
-        "purchasing" => Symbol.Shop,
-        "used" => Symbol.Tag,
-        "customers" => Symbol.People,
-        "reports" => Symbol.View,
-        "ai" => Symbol.Comment,
-        "knowledge" => Symbol.Bookmarks,
-        "notifications" => Symbol.Message,
-        "backups" => Symbol.Save,
-        _ => Symbol.Page
-    };
+        ContentFrame.Navigate(typeof(SectionPage), new SectionNavArgs(section, tab, ViewModel.IsHomeMode, parameter));
+        SelectNavKey(section);
+    }
 
     private void NavigateToModule(string key, int phase, bool implemented)
     {
@@ -210,7 +114,7 @@ public sealed partial class ShellPage : Page
         switch (key)
         {
             case "dashboard":
-                ContentFrame.Navigate(typeof(DashboardPage));
+                OpenSection("jobs", "dashboard");
                 return;
             case "settings":
                 ContentFrame.Navigate(typeof(SettingsPage));
@@ -222,64 +126,66 @@ public sealed partial class ShellPage : Page
                 ContentFrame.Navigate(typeof(SettingsPage), "backups");
                 return;
             case "customers":
+                ViewModel.CurrentPageTitle = "Customers";
                 ContentFrame.Navigate(typeof(CustomersPage));
+                SelectNavKey("customers");
                 return;
             case "repairs":
-                ContentFrame.Navigate(typeof(RepairsPage));
+                OpenSection("jobs", "repairs");
                 return;
             case "repairs_waiting_approval":
-                ContentFrame.Navigate(typeof(RepairsPage), "awaiting_approval");
+                OpenSection("jobs", "repairs", "awaiting_approval");
                 return;
             case "repairs_waiting_parts":
-                ContentFrame.Navigate(typeof(RepairsPage), "waiting_parts");
+                OpenSection("jobs", "repairs", "waiting_parts");
                 return;
             case "repairs_ready":
-                ContentFrame.Navigate(typeof(RepairsPage), "ready_pickup");
+                OpenSection("jobs", "repairs", "ready_pickup");
                 return;
             case "inventory":
-                ContentFrame.Navigate(typeof(InventoryPage));
+                OpenSection("stock", "inventory");
                 return;
             case "reports":
-                ContentFrame.Navigate(typeof(ReportsPage));
+                OpenSection("owner", "reports");
                 return;
             case "quotes":
-                ContentFrame.Navigate(typeof(QuotesPage));
+                OpenSection("jobs", "quotes");
                 return;
             case "invoices":
-                ContentFrame.Navigate(typeof(GenericListPage), new GenericListArgs("Invoices", "api/invoices"));
+                OpenSection("pos", "invoices");
                 return;
             case "expenses":
-                ContentFrame.Navigate(typeof(ExpensesPage));
+                OpenSection("owner", "expenses");
                 return;
             case "pos":
-                ContentFrame.Navigate(typeof(PosPage));
+                OpenSection("pos", "pos");
                 return;
             case "purchasing":
-                ContentFrame.Navigate(typeof(PurchaseOrdersPage));
+                OpenSection("stock", "purchasing");
                 return;
             case "calendar":
-                ContentFrame.Navigate(typeof(CalendarPage));
+                OpenSection("jobs", "calendar");
                 return;
             case "used":
-                ContentFrame.Navigate(typeof(UsedTechPage));
+                OpenSection("stock", "used");
                 return;
             case "donors":
-                ContentFrame.Navigate(typeof(DonorsPage));
+                OpenSection("stock", "donors");
                 return;
             case "loans":
-                ContentFrame.Navigate(typeof(LoansPage));
+                OpenSection("jobs", "dashboard");
                 return;
             case "warranty_claims":
-                ContentFrame.Navigate(typeof(WarrantyClaimsPage));
+                OpenSection("jobs", "warranty_claims");
                 return;
             case "refunds":
-                ContentFrame.Navigate(typeof(RefundsPage));
+                OpenSection("pos", "refunds");
                 return;
             case "website_inbox":
-                ContentFrame.Navigate(typeof(WebsiteInboxPage));
+                OpenSection("owner", "website_inbox");
                 return;
             case "fitment":
-                ContentFrame.Navigate(typeof(FitmentPage));
+                OpenSection("stock", "fitment");
                 return;
             case "notifications":
                 ContentFrame.Navigate(typeof(GenericListPage), new GenericListArgs("Notifications", "api/notifications"));
@@ -304,14 +210,14 @@ public sealed partial class ShellPage : Page
         {
             ViewModel.CurrentPageTitle = "New repair";
             ContentFrame.Navigate(typeof(NewRepairPage));
-            SelectNavKey("repairs");
+            SelectNavKey("jobs");
             return;
         }
         if (path.StartsWith("/repairs/", StringComparison.OrdinalIgnoreCase) &&
             Guid.TryParse(path["/repairs/".Length..].Trim('/'), out var repairId))
         {
             ContentFrame.Navigate(typeof(RepairDetailPage), repairId);
-            SelectNavKey("repairs");
+            SelectNavKey("jobs");
             return;
         }
         if (path.StartsWith("/customers/new", StringComparison.OrdinalIgnoreCase))
@@ -329,50 +235,42 @@ public sealed partial class ShellPage : Page
         }
         if (path.StartsWith("/quotes", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(QuotesPage));
-            SelectNavKey("quotes");
+            OpenSection("jobs", "quotes");
             return;
         }
         if (path.StartsWith("/invoices", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(GenericListPage), new GenericListArgs("Invoices", "api/invoices"));
-            SelectNavKey("invoices");
+            OpenSection("pos", "invoices");
             return;
         }
         if (path.StartsWith("/expenses", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(ExpensesPage));
-            SelectNavKey("expenses");
+            OpenSection("owner", "expenses");
             return;
         }
         if (path.StartsWith("/pos", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(PosPage));
-            SelectNavKey("pos");
+            OpenSection("pos", "pos");
             return;
         }
         if (path.StartsWith("/inventory", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(InventoryPage));
-            SelectNavKey("inventory");
+            OpenSection("stock", "inventory");
             return;
         }
         if (path.StartsWith("/calendar", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(CalendarPage));
-            SelectNavKey("calendar");
+            OpenSection("jobs", "calendar");
             return;
         }
         if (path.StartsWith("/used", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(UsedTechPage));
-            SelectNavKey("used");
+            OpenSection("stock", "used");
             return;
         }
         if (path.StartsWith("/purchasing", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(PurchaseOrdersPage));
-            SelectNavKey("purchasing");
+            OpenSection("stock", "purchasing");
             return;
         }
         if (path.StartsWith("/settings", StringComparison.OrdinalIgnoreCase))
@@ -394,7 +292,29 @@ public sealed partial class ShellPage : Page
         }
 
         if (args.InvokedItemContainer is NavigationViewItem item && item.Tag is string key)
-            ViewModel.NavigateByKey(key);
+        {
+            switch (key)
+            {
+                case "jobs":
+                    OpenSection("jobs", "dashboard");
+                    return;
+                case "stock":
+                    OpenSection("stock", "inventory");
+                    return;
+                case "pos":
+                    OpenSection("pos", "pos");
+                    return;
+                case "owner":
+                    OpenSection("owner", "reports");
+                    return;
+                case "customers":
+                    ViewModel.NavigateByKey("customers");
+                    return;
+                default:
+                    ViewModel.NavigateByKey(key);
+                    return;
+            }
+        }
     }
 
     private void SelectNavKey(string key)

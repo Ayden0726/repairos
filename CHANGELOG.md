@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.45 — 2026-11-25
+
+- Shop navigation is five areas: Jobs, Customers, Inventory, POS, and Owner, each with sub-tabs. Settings stays on the gear.
+- Bookings sit under Jobs and the calendar week starts Monday.
+- Loaners are removed from the shop navigation.
+- Owners can create promo codes (percent or fixed dollars, start, expiry, use limit) under Settings → Promos. Codes apply at POS and replace the staff discount.
+- API / client version `1.2.45`.
+
 ## 1.2.40 — 2026-11-03
 
 ### Phase H — fitment / offline / multi-site (board-level won’t do)

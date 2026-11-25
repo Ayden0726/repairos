@@ -42,7 +42,8 @@ public sealed class HomeWorkshopFlowTests
         modules.Single(m => m.Key == "reports").Title.Should().Be("Money");
         modules.Single(m => m.Key == "repairs").Visible.Should().BeTrue();
         modules.Single(m => m.Key == "pos").Visible.Should().BeFalse();
-        modules.Single(m => m.Key == "calendar").Visible.Should().BeFalse();
+        modules.Single(m => m.Key == "calendar").Visible.Should().BeTrue();
+        modules.Single(m => m.Key == "loans").Visible.Should().BeFalse();
         modules.Single(m => m.Key == "users").Visible.Should().BeFalse();
         modules.Single(m => m.Key == "fitment").Visible.Should().BeFalse();
     }

@@ -1300,6 +1300,8 @@ public static class SettingKeys
     public const string DeviceIdentification = "device.identification";
     /// <summary>JSON <see cref="WorkshopOS.Contracts.Common.WorkshopStyleSettingsDto"/> — FullShop vs Home profile.</summary>
     public const string WorkshopStyle = "workshop.style";
+    /// <summary>JSON list of <see cref="WorkshopOS.Contracts.Operations.PromoCodeDto"/>.</summary>
+    public const string PromoCodes = "promo.codes";
 }
 
 public static class DbSeed

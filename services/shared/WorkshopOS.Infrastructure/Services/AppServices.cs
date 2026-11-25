@@ -209,6 +209,82 @@ public sealed class SetupService : ISetupService
         await _audit.WriteAsync(owner.Id, "setup.completed", "Business", owner.Id.ToString(),
             newValue: new { style }, ip: ip, ct: ct);
     }
+
+    public async Task<FactoryWipeResultDto> FactoryWipeAsync(
+        Guid actorUserId,
+        FactoryWipeRequest request,
+        string? ip,
+        CancellationToken ct = default)
+    {
+        var actor = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == actorUserId && u.ArchivedAt == null, ct)
+            ?? throw new UnauthorizedAppException();
+
+        if (!actor.IsOwner)
+            throw new ForbiddenAppException("Only the shop owner can wipe the server.");
+
+        if (request.ConfirmYesCount < 3)
+            throw new ValidationAppException("Confirm wipe at least three times (Yes × 3).");
+
+        var phrase = (request.ConfirmPhrase ?? string.Empty).Trim();
+        if (!string.Equals(phrase, "WIPE", StringComparison.OrdinalIgnoreCase))
+            throw new ValidationAppException("Type WIPE to confirm (exactly).");
+
+        // Re-load tracked user for password check
+        var owner = await _db.Users.FirstOrDefaultAsync(u => u.Id == actorUserId, ct)
+            ?? throw new UnauthorizedAppException();
+        if (!_tokens.VerifyPassword(owner, request.Password ?? string.Empty))
+            throw new UnauthorizedAppException("Password incorrect — wipe cancelled.");
+
+        // Snapshot for audit before destroy (best-effort; table is wiped next)
+        await _audit.WriteAsync(actorUserId, "setup.factory_wipe_requested", "Business", actorUserId.ToString(),
+            newValue: new { confirmYesCount = request.ConfirmYesCount }, ip: ip, ct: ct);
+
+        var tableNames = _db.Model.GetEntityTypes()
+            .Select(et => et.GetTableName())
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Cast<string>()
+            .ToList();
+
+        if (tableNames.Count == 0)
+            throw new ConflictAppException("No tables found to wipe.");
+
+        var joined = string.Join(", ", tableNames.Select(t => "\"" + t.Replace("\"", "\"\"") + "\""));
+        // Use string concat (not FormattableString) so EF does not try to parameterize table names.
+        await _db.Database.ExecuteSqlRawAsync(
+            "TRUNCATE TABLE " + joined + " RESTART IDENTITY CASCADE",
+            ct);
+        _db.ChangeTracker.Clear();
+
+        await DbSeed.EnsureFoundationAsync(_db, ct);
+
+        var pairing = NewPairingCode();
+        await DbSeed.SetSettingAsync(_db, SettingKeys.PairingCode, pairing, null, ct);
+        await DbSeed.SetSettingAsync(_db, SettingKeys.SetupCompleted, false, null, ct);
+        await _db.SaveChangesAsync(ct);
+
+        // No users remain — write a system audit row without actor
+        await _audit.WriteAsync(null, "setup.factory_wipe_completed", "Business", null,
+            newValue: new { pairingCode = pairing }, ip: ip, ct: ct);
+
+        return new FactoryWipeResultDto(
+            true,
+            "Server wiped. Complete setup again on this PC.",
+            pairing,
+            SetupRequired: true);
+    }
+
+    private static string NewPairingCode()
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var bytes = new byte[4];
+        Random.Shared.NextBytes(bytes);
+        var chars = new char[4];
+        for (var i = 0; i < 4; i++)
+            chars[i] = alphabet[bytes[i] % alphabet.Length];
+        return $"WOS-{new string(chars)}";
+    }
 }
 
 public sealed class AuthService : IAuthService
@@ -455,7 +531,7 @@ public sealed class SettingsService : ISettingsService
             new("purchasing", "Main", "Purchasing", 1, IsVisible(visibility, "purchasing"), true),
             new("used", "Main", "Refurbished", 1, IsVisible(visibility, "used"), true),
             new("donors", "Main", "Donors", 1, IsVisible(visibility, "donors"), true),
-            new("loans", "Main", "Loaners", 1, IsVisible(visibility, "loans"), true),
+            new("loans", "Main", "Loaners", 1, false, true),
             new("warranty_claims", "Main", "Warranty claims", 1, IsVisible(visibility, "warranty_claims"), true),
             new("refunds", "Main", "Refunds", 1, IsVisible(visibility, "refunds"), true),
             new("website_inbox", "Main", "Website inbox", 1, IsVisible(visibility, "website_inbox"), true),
@@ -538,7 +614,7 @@ public sealed class SettingsService : ISettingsService
     {
         var homeOn = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "dashboard", "repairs", "customers", "quotes", "inventory", "reports",
+            "dashboard", "repairs", "calendar", "customers", "quotes", "inventory", "reports",
             "notifications", "backups", "settings"
         };
         var visibility = await DbSeed.GetSettingAsync(db, SettingKeys.ModuleVisibility, new Dictionary<string, bool>(), ct);
@@ -570,6 +646,7 @@ public sealed class SettingsService : ISettingsService
             visibility[key] = true;
         }
         visibility["pos"] = visibility.TryGetValue("pos", out var pos) && pos;
+        visibility["loans"] = false;
         await DbSeed.SetSettingAsync(db, SettingKeys.ModuleVisibility, visibility, actorId, ct);
     }
 

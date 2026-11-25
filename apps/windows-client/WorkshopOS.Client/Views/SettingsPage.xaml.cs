@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -26,6 +27,8 @@ public sealed partial class SettingsPage : Page
     private bool _printersLoaded;
     private bool _auditLoaded;
     private bool _pricingLoaded;
+    private bool _promosLoaded;
+    private readonly List<PromoCodeDto> _promoCodes = new();
     private bool _servicesLoaded;
     private bool _taxLoaded;
     private bool _posLoaded;
@@ -61,7 +64,6 @@ public sealed partial class SettingsPage : Page
 
     private async void SettingsPage_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplyRoleVisibility();
         ClientVersionText.Text = ClientAppInfo.BannerText;
         var settings = App.Services.GetRequiredService<IAppSettingsStore>();
         SelectThemeCombo(settings.Theme);
@@ -84,21 +86,24 @@ public sealed partial class SettingsPage : Page
         {
             StartWithWindowsStatusText.Text = startupOn
                 ? "Registered to start at Windows sign-in."
-                : "Off — WorkshopOS will not open until you launch it.";
+                : $"Off — {ClientBrand.AppName} will not open until you launch it.";
         }
 
         ServerUrlText.Text = string.IsNullOrWhiteSpace(settings.ServerUrl)
             ? "No server saved."
             : $"Connected server: {settings.ServerUrl}";
 
+        // Style must load before ApplyRoleVisibility so home slim can hide full-shop tabs.
         await LoadWorkshopStyleAsync();
+        ApplyRoleVisibility();
+        RefreshSettingsSectionCombo();
+        PopulateLabIdeas();
+        _ = RefreshPairingCodeAsync(silent: true);
 
         RestartCommandsBox.Text =
             "cd ~/workshopos\n" +
-            "git pull origin main\n" +
-            "./scripts/restart-workshopos.sh --update\n" +
-            "# or:\n" +
-            "docker compose -f docker/docker-compose.yml up -d --build";
+            "chmod +x scripts/*.sh\n" +
+            "./scripts/get-workshopos.sh --update";
 
         try
         {
@@ -135,6 +140,37 @@ public sealed partial class SettingsPage : Page
             SelectPivotTag("sites");
         else if (string.Equals(_initialSection, "connection", StringComparison.OrdinalIgnoreCase))
             SelectPivotTag("connection");
+    }
+
+    private bool _sectionComboReady;
+
+    private void RefreshSettingsSectionCombo()
+    {
+        _sectionComboReady = false;
+        SettingsSectionCombo.Items.Clear();
+        ComboBoxItem? selected = null;
+        foreach (var item in SettingsPivot.Items.OfType<PivotItem>())
+        {
+            if (item.Visibility != Visibility.Visible) continue;
+            var label = item.Header as string ?? item.Tag as string ?? "Section";
+            var box = new ComboBoxItem { Content = label, Tag = item };
+            SettingsSectionCombo.Items.Add(box);
+            if (ReferenceEquals(SettingsPivot.SelectedItem, item))
+                selected = box;
+        }
+
+        SettingsSectionCombo.SelectedItem = selected ?? SettingsSectionCombo.Items.OfType<ComboBoxItem>().FirstOrDefault();
+        SettingsSectionCombo.Visibility = SettingsSectionCombo.Items.Count > 4
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        _sectionComboReady = true;
+    }
+
+    private void SettingsSectionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_sectionComboReady) return;
+        if (SettingsSectionCombo.SelectedItem is ComboBoxItem { Tag: PivotItem pivot })
+            SettingsPivot.SelectedItem = pivot;
     }
 
     private void SelectPivotTag(string tag)
@@ -193,10 +229,9 @@ public sealed partial class SettingsPage : Page
             }
             BeginnerTipsToggle.IsOn = _workshopStyle.ShowBeginnerTips;
             WorkshopStyleStatusText.Text = WorkshopStyles.IsHome(_workshopStyle.Style)
-                ? "Home / side hustle — slim modules and guided intake."
-                : "Full shop — all modules available.";
-            if (WorkshopStyles.IsHome(_workshopStyle.Style))
-                SitesPivot.Visibility = Visibility.Collapsed;
+                ? "Home mode — simple bench tools."
+                : "Full shop — every module available.";
+            ApplySettingsSlim();
         }
         catch (Exception ex)
         {
@@ -229,11 +264,10 @@ public sealed partial class SettingsPage : Page
                 "api/settings/workshop-style",
                 new UpdateWorkshopStyleRequest(tag, BeginnerTipsToggle.IsOn));
             WorkshopStyleStatusText.Text = WorkshopStyles.IsHome(_workshopStyle.Style)
-                ? "Saved Home / side hustle. Reopen the main window (sign out/in) to refresh the nav."
-                : "Saved Full shop. Reopen the main window (sign out/in) to refresh the nav.";
-            SitesPivot.Visibility = WorkshopStyles.IsHome(_workshopStyle.Style)
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+                ? "Saved Home mode. Sign out and back in to refresh the nav."
+                : "Saved Full shop. Sign out and back in to refresh the nav.";
+            ApplyRoleVisibility();
+            RefreshSettingsSectionCombo();
         }
         catch (Exception ex)
         {
@@ -259,16 +293,36 @@ public sealed partial class SettingsPage : Page
         settings.StartWithWindows = enable;
         StartWithWindowsStatusText.Text = enable
             ? "Registered to start at Windows sign-in."
-            : "Off — WorkshopOS will not open until you launch it.";
+            : $"Off — {ClientBrand.AppName} will not open until you launch it.";
     }
 
     private async void SettingsPivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_sectionComboReady)
+        {
+            foreach (var box in SettingsSectionCombo.Items.OfType<ComboBoxItem>())
+            {
+                if (ReferenceEquals(box.Tag, SettingsPivot.SelectedItem))
+                {
+                    SettingsSectionCombo.SelectedItem = box;
+                    break;
+                }
+            }
+        }
+
         var tag = PivotTag(SettingsPivot);
         if (string.Equals(tag, "pricing", StringComparison.OrdinalIgnoreCase))
         {
             _pricingLoaded = true;
             await LoadPricingAsync();
+        }
+        else if (string.Equals(tag, "promos", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_promosLoaded)
+            {
+                _promosLoaded = true;
+                await LoadPromosAsync();
+            }
         }
         else if (string.Equals(tag, "services", StringComparison.OrdinalIgnoreCase))
         {
@@ -1033,6 +1087,91 @@ public sealed partial class SettingsPage : Page
             ChangePasswordStatusText.Text = Users.Status ?? "Password changed.";
     }
 
+    private async void ResetPin_Click(object sender, RoutedEventArgs e)
+    {
+        PinStatusText.Text = string.Empty;
+        ChangePasswordErrorText.Text = string.Empty;
+
+        var pinBox = new PasswordBox { Header = "New PIN (4–8 digits)", Width = 280 };
+        var confirmBox = new PasswordBox { Header = "Confirm PIN", Width = 280 };
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Sets or replaces the workshop PIN used on the login keypad. Existing installs that never had a PIN can add one here.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+            MaxWidth = 320
+        });
+        panel.Children.Add(pinBox);
+        panel.Children.Add(confirmBox);
+
+        var dialog = new ContentDialog
+        {
+            Title = "Set / reset PIN",
+            Content = panel,
+            PrimaryButtonText = "Save PIN",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        var pin = pinBox.Password ?? string.Empty;
+        var confirm = confirmBox.Password ?? string.Empty;
+        if (!string.Equals(pin, confirm, StringComparison.Ordinal))
+        {
+            ChangePasswordErrorText.Text = "PIN and confirmation do not match.";
+            return;
+        }
+
+        if (pin.Length is < 4 or > 8 || !pin.All(char.IsDigit))
+        {
+            ChangePasswordErrorText.Text = "PIN must be 4–8 digits.";
+            return;
+        }
+
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            await api.SetPinAsync(pin);
+            PinStatusText.Text = "PIN saved. You can use it on the login keypad.";
+        }
+        catch (Exception ex)
+        {
+            ChangePasswordErrorText.Text = ex.Message;
+        }
+    }
+
+    private async void ClearPin_Click(object sender, RoutedEventArgs e)
+    {
+        PinStatusText.Text = string.Empty;
+        ChangePasswordErrorText.Text = string.Empty;
+
+        var dialog = new ContentDialog
+        {
+            Title = "Clear workshop PIN?",
+            Content = "PIN login will stop working until you set a new PIN. Password sign-in still works.",
+            PrimaryButtonText = "Clear PIN",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            await api.SetPinAsync(null);
+            PinStatusText.Text = "PIN cleared. Use email and password to sign in.";
+        }
+        catch (Exception ex)
+        {
+            ChangePasswordErrorText.Text = ex.Message;
+        }
+    }
+
     private void RolesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         Users.SelectedRole = RolesList.SelectedItem as RoleOption;
@@ -1138,7 +1277,15 @@ public sealed partial class SettingsPage : Page
         RestartServerBtn.Visibility = canRestart ? Visibility.Visible : Visibility.Collapsed;
         RestartOwnerHint.Visibility = canRestart ? Visibility.Collapsed : Visibility.Visible;
 
+        var isOwner = user is not null &&
+            (user.IsOwner || string.Equals(user.RoleKey, "owner", StringComparison.OrdinalIgnoreCase));
+        OwnerWipePanel.Visibility = isOwner ? Visibility.Visible : Visibility.Collapsed;
+        // Ideas backlog is noise for day-to-day shop use — hide it.
+        LabPivot.Visibility = Visibility.Collapsed;
+        RegeneratePairingBtn.Visibility = Has("settings.manage") ? Visibility.Visible : Visibility.Collapsed;
+
         PricingPivot.Visibility = Has("pricing.view") || Has("pricing.edit_settings") ? Visibility.Visible : Visibility.Collapsed;
+        PromosPivot.Visibility = Has("settings.manage") ? Visibility.Visible : Visibility.Collapsed;
         ServicesPivot.Visibility = Has("pricing.manage_catalogue") || Has("pricing.view") ? Visibility.Visible : Visibility.Collapsed;
         TaxPivot.Visibility = Has("settings.manage") || Has("settings.view") ? Visibility.Visible : Visibility.Collapsed;
         PosPivot.Visibility = Has("pos.manage") || Has("pos.view") ? Visibility.Visible : Visibility.Collapsed;
@@ -1153,6 +1300,45 @@ public sealed partial class SettingsPage : Page
         ConnectionPivot.Visibility = Has("settings.view") || Has("settings.manage") || canRestart
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+        // Device ID is specialist tooling — keep for full shop owners only via slim pass.
+        DeviceIdPivot.Visibility = Has("settings.manage") || Has("integrations.manage")
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        ApplySettingsSlim();
+    }
+
+    /// <summary>
+    /// Home / side-hustle: Shop, Money, Tax, Backups, Server, Ideas only.
+    /// Full shop keeps role-based tabs.
+    /// </summary>
+    private void ApplySettingsSlim()
+    {
+        var home = _workshopStyle is not null && WorkshopStyles.IsHome(_workshopStyle.Style);
+
+        SettingsSubtitleText.Text = home
+            ? "Shop look, money, backups, and server."
+            : "Shop, money, staff, integrations, backups, and server.";
+
+        AdvancedPricingPanel.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        BackupsRestoreTestBtn.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        AdvancedConnectionPanel.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!home)
+            return;
+
+        // Drop bench-noise tabs for a one-person shop.
+        ServicesPivot.Visibility = Visibility.Collapsed;
+        PosPivot.Visibility = Visibility.Collapsed;
+        IntegrationsPivot.Visibility = Visibility.Collapsed;
+        DeviceIdPivot.Visibility = Visibility.Collapsed;
+        UsersPivot.Visibility = Visibility.Collapsed;
+        PrintersPivot.Visibility = Visibility.Collapsed;
+        AuditPivot.Visibility = Visibility.Collapsed;
+        SitesPivot.Visibility = Visibility.Collapsed;
+        LabPivot.Visibility = Visibility.Collapsed;
+        BeginnerTipsToggle.Visibility = Visibility.Collapsed;
     }
 
     private async void RefreshCredentials_Click(object sender, RoutedEventArgs e) => await LoadCredentialsAsync();
@@ -1554,6 +1740,61 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private void PopulateLabIdeas()
+    {
+        // Hidden in 1.2.44 — backlog ideas clutter Settings for shop use.
+        LabIdeasPanel.Children.Clear();
+        LabPivot.Visibility = Visibility.Collapsed;
+    }
+
+    private async void RefreshPairing_Click(object sender, RoutedEventArgs e) =>
+        await RefreshPairingCodeAsync(silent: false);
+
+    private async void RegeneratePairing_Click(object sender, RoutedEventArgs e)
+    {
+        PairingStatusText.Text = string.Empty;
+        var confirm = new ContentDialog
+        {
+            Title = "New pairing code?",
+            Content = "Old codes stop working. Other PCs will need the new code (or Find on this network).",
+            PrimaryButtonText = "Generate new code",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            var d = await api.PostAsync<DiscoveryDto>("api/discovery/regenerate-code");
+            PairingCodeText.Text = d.PairingCode;
+            PairingStatusText.Text = $"New code: {d.PairingCode}. Open http://<server>:5088/connect on another device if needed.";
+        }
+        catch (Exception ex)
+        {
+            PairingStatusText.Text = FormatPricingError(ex.Message);
+        }
+    }
+
+    private async Task RefreshPairingCodeAsync(bool silent)
+    {
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            var d = await api.GetAsync<DiscoveryDto>("api/discovery");
+            PairingCodeText.Text = d.PairingCode;
+            if (!silent)
+                PairingStatusText.Text = $"Current code: {d.PairingCode}";
+        }
+        catch (Exception ex)
+        {
+            PairingCodeText.Text = "—";
+            if (!silent)
+                PairingStatusText.Text = FormatPricingError(ex.Message);
+        }
+    }
+
     private void ChangeServer_Click(object sender, RoutedEventArgs e)
     {
         App.Services.GetRequiredService<IAppSettingsStore>().ClearConnection();
@@ -1564,5 +1805,264 @@ public sealed partial class SettingsPage : Page
         }
 
         Frame.Navigate(typeof(ServerConnectPage), "Enter a new server URL or pairing code.");
+    }
+
+    private async void FactoryWipe_Click(object sender, RoutedEventArgs e)
+    {
+        FactoryWipeStatusText.Text = string.Empty;
+        var session = App.Services.GetRequiredService<AuthSession>();
+        var user = session.User;
+        var isOwner = user is not null &&
+            (user.IsOwner || string.Equals(user.RoleKey, "owner", StringComparison.OrdinalIgnoreCase));
+        if (!isOwner)
+        {
+            FactoryWipeStatusText.Text = "Only the shop owner can wipe the server.";
+            return;
+        }
+
+        // Yes × 3 — deliberate friction so a mis-tap cannot wipe the shop.
+        for (var step = 1; step <= 3; step++)
+        {
+            var prompt = step switch
+            {
+                1 => "This permanently deletes ALL shop data on the server (customers, repairs, invoices, users). Continue?",
+                2 => "Second confirmation: there is no undo. Have you taken a backup if you need one?",
+                _ => "Third confirmation: wipe the server and open the setup wizard on this PC?"
+            };
+            var dlg = new ContentDialog
+            {
+                Title = $"Wipe server? ({step}/3)",
+                Content = prompt,
+                PrimaryButtonText = "Yes",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = XamlRoot
+            };
+            if (await dlg.ShowAsync() != ContentDialogResult.Primary)
+            {
+                FactoryWipeStatusText.Text = "Wipe cancelled.";
+                return;
+            }
+        }
+
+        var phraseBox = new TextBox { Header = "Type WIPE", PlaceholderText = "WIPE" };
+        var passwordBox = new PasswordBox { Header = "Owner password", Margin = new Thickness(0, 12, 0, 0) };
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = "Final step — type WIPE and enter your owner password.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        stack.Children.Add(phraseBox);
+        stack.Children.Add(passwordBox);
+
+        var final = new ContentDialog
+        {
+            Title = "Confirm wipe",
+            Content = stack,
+            PrimaryButtonText = "Wipe server",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+        if (await final.ShowAsync() != ContentDialogResult.Primary)
+        {
+            FactoryWipeStatusText.Text = "Wipe cancelled.";
+            return;
+        }
+
+        if (!string.Equals(phraseBox.Text?.Trim(), "WIPE", StringComparison.OrdinalIgnoreCase))
+        {
+            FactoryWipeStatusText.Text = "Wipe cancelled — you must type WIPE.";
+            return;
+        }
+
+        if (string.IsNullOrEmpty(passwordBox.Password))
+        {
+            FactoryWipeStatusText.Text = "Wipe cancelled — password required.";
+            return;
+        }
+
+        try
+        {
+            FactoryWipeStatusText.Text = "Wiping server…";
+            var api = App.Services.GetRequiredService<ApiClient>();
+            var result = await api.FactoryWipeAsync(3, phraseBox.Text.Trim(), passwordBox.Password);
+            var settings = App.Services.GetRequiredService<IAppSettingsStore>();
+            settings.ClearTokens();
+            session.User = null;
+            FactoryWipeStatusText.Text = $"{result.Message} New pairing code: {result.PairingCode}";
+
+            // Keep ServerUrl — jump straight into setup on the same server.
+            if (App.MainWindowInstance is MainWindow window)
+            {
+                window.AppRootFrame.Navigate(typeof(SetupPage));
+                return;
+            }
+
+            Frame.Navigate(typeof(SetupPage));
+        }
+        catch (Exception ex)
+        {
+            FactoryWipeStatusText.Text = FormatPricingError(ex.Message);
+        }
+    }
+
+    private async Task LoadPromosAsync()
+    {
+        PromoErrorText.Text = string.Empty;
+        PromoStatusText.Text = "Loading promo codes…";
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            var list = await api.GetAsync<PromoCodeDto[]>("api/promos");
+            _promoCodes.Clear();
+            _promoCodes.AddRange(list);
+            BindPromoList();
+            PromoStatusText.Text = _promoCodes.Count == 0
+                ? "No promo codes yet. Add one, then Save."
+                : $"{_promoCodes.Count} promo code(s).";
+        }
+        catch (Exception ex)
+        {
+            PromoErrorText.Text = ex.Message;
+            PromoStatusText.Text = string.Empty;
+        }
+    }
+
+    private void BindPromoList()
+    {
+        _promoSelecting = true;
+        PromoList.ItemsSource = _promoCodes.Select(PromoLabel).ToList();
+        _promoSelecting = false;
+    }
+
+    private bool _promoSelecting;
+
+    private static string PromoLabel(PromoCodeDto c)
+    {
+        var value = c.Kind == "Amount" ? $"${c.Value:0.00}" : $"{c.Value:0.##}%";
+        var expiry = c.ExpiresAt is DateTimeOffset end
+            ? end.ToOffset(TimeSpan.FromHours(10)).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+            : "no expiry";
+        var uses = c.MaxUses is int max ? $"{c.Uses}/{max}" : $"{c.Uses} uses";
+        var state = c.IsActive ? "on" : "off";
+        return $"{c.Code} · {c.Name} · {value} · {c.AppliesTo} · {expiry} · {uses} · {state}";
+    }
+
+    private void PromoList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_promoSelecting) return;
+        if (PromoList.SelectedIndex < 0 || PromoList.SelectedIndex >= _promoCodes.Count) return;
+        var c = _promoCodes[PromoList.SelectedIndex];
+        PromoCodeBox.Text = c.Code;
+        PromoNameBox.Text = c.Name;
+        PromoKindCombo.SelectedIndex = string.Equals(c.Kind, "Amount", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        PromoValueBox.Value = (double)c.Value;
+        PromoAppliesCombo.SelectedIndex = c.AppliesTo switch
+        {
+            "Pos" => 1,
+            "Repair" => 2,
+            _ => 0
+        };
+        PromoMaxUsesBox.Value = c.MaxUses ?? 0;
+        PromoStartsBox.Text = FormatShopDate(c.StartsAt);
+        PromoExpiresBox.Text = FormatShopDate(c.ExpiresAt);
+        PromoActiveCheck.IsChecked = c.IsActive;
+    }
+
+    private void PromoUpsert_Click(object sender, RoutedEventArgs e)
+    {
+        PromoErrorText.Text = string.Empty;
+        try
+        {
+            var code = (PromoCodeBox.Text ?? string.Empty).Trim().ToUpperInvariant();
+            if (code.Length < 2)
+            {
+                PromoErrorText.Text = "Enter a code of at least 2 characters.";
+                return;
+            }
+
+            var kind = PromoKindCombo.SelectedItem as string ?? "Percent";
+            var applies = PromoAppliesCombo.SelectedItem as string ?? "Both";
+            int? max = double.IsNaN(PromoMaxUsesBox.Value) || PromoMaxUsesBox.Value <= 0
+                ? null
+                : (int)PromoMaxUsesBox.Value;
+            var dto = new PromoCodeDto(
+                Guid.Empty,
+                code,
+                string.IsNullOrWhiteSpace(PromoNameBox.Text) ? code : PromoNameBox.Text.Trim(),
+                kind,
+                (decimal)(double.IsNaN(PromoValueBox.Value) ? 0 : PromoValueBox.Value),
+                applies,
+                ParseShopDate(PromoStartsBox.Text, endOfDay: false),
+                ParseShopDate(PromoExpiresBox.Text, endOfDay: true),
+                max,
+                0,
+                PromoActiveCheck.IsChecked == true);
+
+            var index = _promoCodes.FindIndex(c => string.Equals(c.Code, code, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+                _promoCodes[index] = dto with { Id = _promoCodes[index].Id, Uses = _promoCodes[index].Uses };
+            else
+                _promoCodes.Add(dto);
+            BindPromoList();
+            PromoStatusText.Text = "Updated in the list. Save promo codes to keep it.";
+        }
+        catch (Exception ex)
+        {
+            PromoErrorText.Text = ex.Message;
+        }
+    }
+
+    private void PromoRemove_Click(object sender, RoutedEventArgs e)
+    {
+        var code = (PromoCodeBox.Text ?? string.Empty).Trim();
+        var removed = _promoCodes.RemoveAll(c => string.Equals(c.Code, code, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0 && PromoList.SelectedIndex >= 0 && PromoList.SelectedIndex < _promoCodes.Count)
+            _promoCodes.RemoveAt(PromoList.SelectedIndex);
+        BindPromoList();
+        PromoStatusText.Text = "Removed from the list. Save promo codes to keep it.";
+    }
+
+    private async void PromoSave_Click(object sender, RoutedEventArgs e)
+    {
+        PromoErrorText.Text = string.Empty;
+        PromoStatusText.Text = "Saving…";
+        try
+        {
+            var api = App.Services.GetRequiredService<ApiClient>();
+            var saved = await api.PutAsync<ReplacePromoCodesRequest, PromoCodeDto[]>(
+                "api/promos", new ReplacePromoCodesRequest(_promoCodes));
+            _promoCodes.Clear();
+            _promoCodes.AddRange(saved);
+            BindPromoList();
+            PromoStatusText.Text = $"Saved {_promoCodes.Count} promo code(s).";
+        }
+        catch (Exception ex)
+        {
+            PromoErrorText.Text = ex.Message;
+            PromoStatusText.Text = string.Empty;
+        }
+    }
+
+    private static string FormatShopDate(DateTimeOffset? value) =>
+        value is DateTimeOffset dto
+            ? dto.ToOffset(TimeSpan.FromHours(10)).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+            : string.Empty;
+
+    private static DateTimeOffset? ParseShopDate(string? text, bool endOfDay)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (!DateTime.TryParseExact(
+                text.Trim(),
+                new[] { "d/M/yyyy", "dd/MM/yyyy", "yyyy-MM-dd" },
+                CultureInfo.GetCultureInfo("en-AU"),
+                DateTimeStyles.None,
+                out var date))
+            throw new FormatException("Use dates as dd/MM/yyyy.");
+
+        var local = endOfDay ? date.Date.AddHours(23).AddMinutes(59) : date.Date;
+        return new DateTimeOffset(local, TimeSpan.FromHours(10));
     }
 }

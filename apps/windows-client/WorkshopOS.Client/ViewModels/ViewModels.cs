@@ -33,6 +33,39 @@ public partial class ServerConnectViewModel : ObservableObject
     }
 
     public Action<string>? Navigate { get; set; }
+    public Action? FoundServersChanged { get; set; }
+
+    /// <summary>Background LAN scan used when the connect page opens.</summary>
+    public async Task QuietScanAsync()
+    {
+        try
+        {
+            StatusText = "Looking for shop servers on this Wi‑Fi…";
+            FoundServers.Clear();
+            var found = await ScanLanAsync(null, TimeSpan.FromSeconds(5));
+            foreach (var url in found)
+                FoundServers.Add(url);
+            FoundServersChanged?.Invoke();
+
+            if (found.Count == 1)
+            {
+                ServerUrl = found[0];
+                StatusText = $"Found one server: {found[0]} — tap Connect or use the button above.";
+            }
+            else if (found.Count > 1)
+            {
+                StatusText = $"Found {found.Count} servers — pick one from the list, or enter a pairing code.";
+            }
+            else
+            {
+                StatusText = "No server auto-found yet. Enter a pairing code, paste a URL, or tap Find.";
+            }
+        }
+        catch
+        {
+            StatusText = null;
+        }
+    }
 
     [RelayCommand]
     private async Task ConnectAsync()
@@ -41,25 +74,38 @@ public partial class ServerConnectViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            if (!string.IsNullOrWhiteSpace(PairingCode) && string.IsNullOrWhiteSpace(ServerUrl))
+            ApplySmartPaste();
+
+            if (!string.IsNullOrWhiteSpace(PairingCode) && LooksLikePairingCode(PairingCode) &&
+                (string.IsNullOrWhiteSpace(ServerUrl) || ServerUrl.Contains("127.0.0.1")))
             {
                 await ConnectWithCodeCoreAsync();
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(PairingCode))
+            if (!string.IsNullOrWhiteSpace(PairingCode) && LooksLikePairingCode(PairingCode))
             {
-                // Prefer code match on LAN when both are filled loosely
-                var match = await FindByPairingCodeAsync(NormalizeCode(PairingCode));
+                var code = NormalizeCode(PairingCode);
+                var match = await FindByPairingCodeAsync(code);
                 if (match is not null)
                     ServerUrl = match;
+                else if (!string.IsNullOrWhiteSpace(ServerUrl))
+                {
+                    // URL was typed/pasted — still verify the code matches that host.
+                    var d = await TryDiscoveryAsync(ServerUrl.Trim().TrimEnd('/'));
+                    if (d is null)
+                        throw new InvalidOperationException("Could not reach that server URL.");
+                    if (!string.Equals(NormalizeCode(d.PairingCode), code, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException(
+                            $"Pairing code {code} does not match the server at {ServerUrl} (server has {d.PairingCode}).");
+                }
             }
 
             await ConnectToUrlAsync(ServerUrl);
         }
         catch (Exception ex)
         {
-            Error = $"Unable to connect to WorkshopOS Server. {ex.Message}";
+            Error = $"Unable to connect to {ClientBrand.AppName} Server. {ex.Message}";
         }
         finally { IsBusy = false; }
     }
@@ -71,6 +117,14 @@ public partial class ServerConnectViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            ApplySmartPaste();
+            if (!string.IsNullOrWhiteSpace(ServerUrl) &&
+                (string.IsNullOrWhiteSpace(PairingCode) || !LooksLikePairingCode(PairingCode)))
+            {
+                await ConnectToUrlAsync(ServerUrl);
+                return;
+            }
+
             await ConnectWithCodeCoreAsync();
         }
         catch (Exception ex)
@@ -85,22 +139,24 @@ public partial class ServerConnectViewModel : ObservableObject
     {
         Error = null;
         IsBusy = true;
-        StatusText = "Scanning this network for WorkshopOS…";
+        StatusText = $"Scanning this network for {ClientBrand.AppName}…";
         FoundServers.Clear();
+        FoundServersChanged?.Invoke();
         try
         {
             var found = await ScanLanAsync(null, TimeSpan.FromSeconds(8));
             foreach (var url in found)
                 FoundServers.Add(url);
+            FoundServersChanged?.Invoke();
 
             if (found.Count == 0)
             {
-                Error = "No WorkshopOS servers found on this LAN. Open http://<server-ip>:5088/connect on a browser, or enter the URL / pairing code.";
+                Error = $"No {ClientBrand.AppName} servers found on this LAN. Open http://<server-ip>:5088/connect on a browser, or enter the URL / pairing code.";
                 StatusText = null;
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(PairingCode))
+            if (!string.IsNullOrWhiteSpace(PairingCode) && LooksLikePairingCode(PairingCode))
             {
                 var code = NormalizeCode(PairingCode);
                 var match = await FindByPairingCodeAsync(code, found);
@@ -114,9 +170,14 @@ public partial class ServerConnectViewModel : ObservableObject
             }
 
             ServerUrl = found[0];
-            StatusText = found.Count == 1
-                ? $"Found {found[0]}"
-                : $"Found {found.Count} servers — selected {found[0]}. Pick another URL if needed, then Connect.";
+            if (found.Count == 1)
+            {
+                StatusText = $"Found {found[0]} — connecting…";
+                await ConnectToUrlAsync(found[0]);
+                return;
+            }
+
+            StatusText = $"Found {found.Count} servers — selected {found[0]}. Pick another URL if needed, then Connect.";
         }
         catch (Exception ex)
         {
@@ -127,9 +188,10 @@ public partial class ServerConnectViewModel : ObservableObject
 
     private async Task ConnectWithCodeCoreAsync()
     {
+        ApplySmartPaste();
         var code = NormalizeCode(PairingCode);
-        if (string.IsNullOrWhiteSpace(code))
-            throw new InvalidOperationException("Enter the pairing code from http://<server>:5088/connect");
+        if (string.IsNullOrWhiteSpace(code) || !LooksLikePairingCode(code))
+            throw new InvalidOperationException("Enter the pairing code from http://<server>:5088/connect (e.g. WOS-AB12), or paste the server URL.");
 
         StatusText = $"Looking for {code} on this network…";
         var match = await FindByPairingCodeAsync(code);
@@ -138,6 +200,57 @@ public partial class ServerConnectViewModel : ObservableObject
 
         ServerUrl = match;
         await ConnectToUrlAsync(match);
+    }
+
+    /// <summary>
+    /// Accepts pasted connect-page text: bare URL, "WOS-XXXX", or "WOS-XXXX http://host:5088".
+    /// </summary>
+    private void ApplySmartPaste()
+    {
+        var raw = (PairingCode ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(raw)) return;
+
+        // URL pasted into the pairing box
+        if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            var uri = raw.Split(' ', '\t', '\r', '\n')[0].TrimEnd('/');
+            // Strip /connect path if user copied the browser address bar
+            if (uri.EndsWith("/connect", StringComparison.OrdinalIgnoreCase))
+                uri = uri[..^"/connect".Length].TrimEnd('/');
+            ServerUrl = uri;
+            PairingCode = string.Empty;
+            return;
+        }
+
+        // "WOS-XXXX http://..." or "code|url"
+        var parts = raw.Replace('|', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length >= 2)
+        {
+            var codePart = parts.FirstOrDefault(LooksLikePairingCode);
+            var urlPart = parts.FirstOrDefault(p =>
+                p.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                p.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+            if (codePart is not null)
+                PairingCode = NormalizeCode(codePart);
+            if (urlPart is not null)
+            {
+                var uri = urlPart.TrimEnd('/');
+                if (uri.EndsWith("/connect", StringComparison.OrdinalIgnoreCase))
+                    uri = uri[..^"/connect".Length].TrimEnd('/');
+                ServerUrl = uri;
+            }
+        }
+        else if (LooksLikePairingCode(raw))
+        {
+            PairingCode = NormalizeCode(raw);
+        }
+    }
+
+    private static bool LooksLikePairingCode(string? value)
+    {
+        var c = NormalizeCode(value);
+        return c.Length is >= 4 and <= 12 && c.Contains('-');
     }
 
     private async Task ConnectToUrlAsync(string url)
@@ -276,8 +389,8 @@ public partial class SetupViewModel : ObservableObject
     [ObservableProperty] private string _ownerPin = string.Empty;
     [ObservableProperty] private string? _error;
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private bool _isHomeWorkshop;
-    [ObservableProperty] private bool _showBeginnerTips = true;
+    [ObservableProperty] private bool _isHomeWorkshop = true;
+    [ObservableProperty] private bool _showBeginnerTips;
 
     public SetupViewModel(ApiClient api) => _api = api;
     public Action? OnCompleted { get; set; }
@@ -313,7 +426,7 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty] private string? _error;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _rememberEmail = true;
-    [ObservableProperty] private string _hint = "Use a PIN on the bench tablet, or email and password on desktop.";
+    [ObservableProperty] private string _hint = "PIN or password.";
 
     public LoginViewModel(ApiClient api, IAppSettingsStore settings)
     {
@@ -333,15 +446,13 @@ public partial class LoginViewModel : ObservableObject
     public void UsePinMode()
     {
         Error = null;
-        Hint = "Enter your 4–8 digit workshop PIN.";
+        Hint = "Enter your PIN.";
     }
 
     public void UsePasswordMode()
     {
         Error = null;
-        Hint = HasPrefillEmail
-            ? "Welcome back — enter your password to continue."
-            : "Sign in with your TechBench NQ owner email and password.";
+        Hint = "Enter your password.";
     }
 
     public void AppendPinDigit(string digit)
@@ -407,8 +518,8 @@ public partial class ShellViewModel : ObservableObject
     private CancellationTokenSource? _pollCts;
     private DispatcherQueueTimer? _bannerDismissTimer;
 
-    [ObservableProperty] private string _productName = "WorkshopOS";
-    [ObservableProperty] private string _brandTitle = "TechBench NQ";
+    [ObservableProperty] private string _productName = ClientBrand.AppName;
+    [ObservableProperty] private string _brandTitle = ClientBrand.ShopBrand;
     [ObservableProperty] private string _businessName = string.Empty;
     [ObservableProperty] private string _userDisplay = string.Empty;
     [ObservableProperty] private string _userRole = string.Empty;
@@ -429,34 +540,21 @@ public partial class ShellViewModel : ObservableObject
 
     public ObservableCollection<WorkshopOS.Contracts.Operations.NotificationDto> Notifications { get; } = new();
 
-    /// <summary>Minimal flat nav — real modules only (no Custom PC Builds).</summary>
+    /// <summary>Shop sections. The shell shows these as top-level items; pages inside use sub-tabs.</summary>
     public static readonly (string Title, string[] Keys)[] NavGroups =
     [
-        ("Dashboard", ["dashboard"]),
-        ("Repairs", ["repairs"]),
-        ("Bookings", ["calendar"]),
+        ("Jobs", ["dashboard", "repairs", "calendar", "quotes", "warranty_claims"]),
         ("Customers", ["customers"]),
-        ("Quotes", ["quotes"]),
-        ("Invoices", ["invoices"]),
-        ("Finance", ["expenses"]),
-        ("POS", ["pos"]),
-        ("Inventory", ["inventory"]),
-        ("Refurbished", ["used", "donors"]),
-        ("Loaners", ["loans"]),
-        ("Warranty", ["warranty_claims"]),
-        ("Refunds", ["refunds"]),
-        ("Website", ["website_inbox"]),
-        ("Fitment", ["fitment"]),
-        ("Reports", ["reports"])
+        ("Inventory", ["inventory", "purchasing", "used", "donors", "fitment"]),
+        ("POS", ["pos", "invoices", "refunds"]),
+        ("Owner", ["reports", "expenses", "website_inbox"])
     ];
 
-    /// <summary>Slim nav for home / side-hustle profile.</summary>
+    /// <summary>Same sections, fewer sub-tabs, for a one-person shop.</summary>
     public static readonly (string Title, string[] Keys)[] HomeNavGroups =
     [
-        ("Home", ["dashboard"]),
-        ("Repairs", ["repairs"]),
+        ("Jobs", ["dashboard", "repairs", "calendar", "quotes"]),
         ("Customers", ["customers"]),
-        ("Quotes", ["quotes"]),
         ("Parts", ["inventory"]),
         ("Money", ["reports"])
     ];
@@ -549,13 +647,14 @@ public partial class ShellViewModel : ObservableObject
                 var style = await _api.GetAsync<WorkshopStyleSettingsDto>("api/settings/workshop-style");
                 IsHomeMode = WorkshopStyles.IsHome(style.Style);
                 ShowBeginnerTips = style.ShowBeginnerTips;
-                BrandTitle = IsHomeMode ? "Home workshop" : "TechBench NQ";
+                BrandTitle = IsHomeMode ? "Workshop" : ClientBrand.ShopBrand;
             }
             catch
             {
-                IsHomeMode = false;
-                ShowBeginnerTips = true;
-                BrandTitle = "TechBench NQ";
+                // Prefer the simple home nav if the server is old / unreachable.
+                IsHomeMode = true;
+                ShowBeginnerTips = false;
+                BrandTitle = "Workshop";
             }
 
             Modules = await _api.GetAsync<IReadOnlyList<ModuleDto>>("api/settings/modules");

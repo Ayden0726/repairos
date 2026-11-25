@@ -21,7 +21,7 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Spacing="2">
-        <TextBlock Text="Calendar" FontSize="24" FontWeight="SemiBold"
+        <TextBlock Text="Bookings" FontSize="24" FontWeight="SemiBold"
                    Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
         <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" FontSize="12"
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
@@ -76,13 +76,13 @@
             <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <TextBlock Text="Sun" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
-          <TextBlock Grid.Column="1" Text="Mon" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
-          <TextBlock Grid.Column="2" Text="Tue" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
-          <TextBlock Grid.Column="3" Text="Wed" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
-          <TextBlock Grid.Column="4" Text="Thu" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
-          <TextBlock Grid.Column="5" Text="Fri" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
-          <TextBlock Grid.Column="6" Text="Sat" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Text="Mon" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Grid.Column="1" Text="Tue" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Grid.Column="2" Text="Wed" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Grid.Column="3" Text="Thu" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Grid.Column="4" Text="Fri" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Grid.Column="5" Text="Sat" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
+          <TextBlock Grid.Column="6" Text="Sun" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
         </Grid>
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"

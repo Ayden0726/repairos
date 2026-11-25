@@ -8,7 +8,7 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <Border x:Name="AppTitleBar" Grid.Row="0" Background="{ThemeResource WorkshopChromeBrush}">
-      <TextBlock Margin="16,8,0,0" Text="WorkshopOS" FontWeight="SemiBold" FontSize="12"
+      <TextBlock x:Name="AppTitleText" Margin="16,8,0,0" Text="WorkshopOS" FontWeight="SemiBold" FontSize="12"
                  Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
     </Border>
     <Frame x:Name="RootFrame" Grid.Row="1" Background="{ThemeResource WorkshopPageBackgroundBrush}" />

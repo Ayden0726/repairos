@@ -78,6 +78,7 @@ public partial class DashboardViewModel : ObservableObject
         Greeting = BuildGreeting(_session.User?.DisplayName);
         await LoadWorkshopProfileAsync();
         await LoadLayoutAsync();
+        ApplyHomeDashboardSimplifications();
 
         try
         {
@@ -85,11 +86,10 @@ public partial class DashboardViewModel : ObservableObject
             Cards.Clear();
             if (IsHomeMode)
             {
-                Cards.Add(new("Open jobs", d.Cards.OpenJobs.ToString(), "open"));
+                // Fewer cards — only what matters on a bench day.
+                Cards.Add(new("Open", d.Cards.OpenJobs.ToString(), "open"));
                 Cards.Add(new("Due today", d.Cards.DueToday.ToString(), "dueToday"));
-                Cards.Add(new("Waiting on parts", d.Cards.WaitingForParts.ToString(), "waiting_parts"));
-                Cards.Add(new("Ready for pickup", d.Cards.ReadyForPickup.ToString(), "ready_pickup"));
-                Cards.Add(new("Paid (30d)", MoneyDisplay.Format(d.Cards.Revenue30Days), null));
+                Cards.Add(new("Ready", d.Cards.ReadyForPickup.ToString(), "ready_pickup"));
             }
             else
             {
@@ -123,32 +123,28 @@ public partial class DashboardViewModel : ObservableObject
         {
             var style = await _api.GetAsync<WorkshopStyleSettingsDto>("api/settings/workshop-style");
             IsHomeMode = WorkshopStyles.IsHome(style.Style);
+            HomeSubtitle = string.Empty;
+            ShowBeginnerTip = false;
             ShowCustomizeButton = !IsHomeMode;
-            HomeSubtitle = IsHomeMode
-                ? "Your home workshop — open jobs, parts waiting, and what is ready to return."
-                : "Your dashboard — show, hide, and reorder widgets for this account.";
-            var store = App.Services.GetRequiredService<IAppSettingsStore>();
-            if (IsHomeMode && style.ShowBeginnerTips && !store.IsTipDismissed("dashboard_home"))
-            {
-                BeginnerTip = "Start with New repair when a device arrives. Use Parts for screens and batteries you keep at home. Money shows what you have been paid this month.";
-                ShowBeginnerTip = true;
-            }
-            else
-            {
-                ShowBeginnerTip = false;
-            }
-            if (IsHomeMode)
-            {
-                ShowCalendarWidget = false;
-                ShowWorkloadWidget = false;
-            }
         }
         catch
         {
-            IsHomeMode = false;
-            ShowCustomizeButton = true;
-            HomeSubtitle = "Your dashboard — show, hide, and reorder widgets for this account.";
+            IsHomeMode = true;
+            ShowCustomizeButton = false;
+            HomeSubtitle = string.Empty;
+            ShowBeginnerTip = false;
         }
+    }
+
+    private void ApplyHomeDashboardSimplifications()
+    {
+        if (!IsHomeMode) return;
+        ShowCustomizeButton = false;
+        ShowCalendarWidget = false;
+        ShowWorkloadWidget = false;
+        ShowActivityWidget = false;
+        ShowPipelineWidget = false;
+        LayoutStatus = null;
     }
 
     [RelayCommand]
@@ -1540,6 +1536,7 @@ public partial class PosViewModel : ObservableObject
     [ObservableProperty] private string _payMode = "Full";
     [ObservableProperty] private string _depositAmount = string.Empty;
     [ObservableProperty] private string _customDiscountPercent = string.Empty;
+    [ObservableProperty] private string _promoCode = string.Empty;
     [ObservableProperty] private string _providerReference = string.Empty;
     [ObservableProperty] private string _notes = string.Empty;
     [ObservableProperty] private string _cartTotalLabel = "Total $0.00";
@@ -1895,7 +1892,8 @@ public partial class PosViewModel : ObservableObject
                 isDeposit,
                 presetKey,
                 discountPercent,
-                discountLabel);
+                discountLabel,
+                string.IsNullOrWhiteSpace(PromoCode) ? null : PromoCode.Trim());
 
             var sale = await _api.PostAsync<CreatePosSaleRequest, PosSaleDetailDto>("api/pos/sales", request);
             var discNote = sale.DiscountAmount > 0 ? $" · −${sale.DiscountAmount:0.00} disc" : "";
@@ -1906,6 +1904,7 @@ public partial class PosViewModel : ObservableObject
             Cart.Clear();
             ProviderReference = Notes = string.Empty;
             CustomDiscountPercent = string.Empty;
+            PromoCode = string.Empty;
             DepositAmount = string.Empty;
             PayMode = "Full";
             SelectedDiscount = DiscountOptions.FirstOrDefault();

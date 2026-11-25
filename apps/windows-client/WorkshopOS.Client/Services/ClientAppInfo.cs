@@ -10,7 +10,7 @@ public static class ClientAppInfo
 {
     public static string Version { get; } = ReadVersion();
 
-    public static string BannerText => $"Client {Version}";
+    public static string BannerText => ClientBrand.BannerText;
 
     private static string ReadVersion()
     {

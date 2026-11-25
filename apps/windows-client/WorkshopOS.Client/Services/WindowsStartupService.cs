@@ -9,7 +9,7 @@ namespace WorkshopOS.Client.Services;
 public static class WindowsStartupService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "WorkshopOS";
+    private static string ValueName => ClientBrand.StartupValueName;
 
     public static bool IsEnabled()
     {
@@ -62,7 +62,7 @@ public static class WindowsStartupService
 
             var exe = ResolveExecutablePath();
             if (string.IsNullOrWhiteSpace(exe))
-                return "Could not resolve WorkshopOS.Client.exe path for startup.";
+                return $"Could not resolve {ClientBrand.AppName} executable path for startup.";
 
             key.SetValue(ValueName, $"\"{exe}\"");
             return null;

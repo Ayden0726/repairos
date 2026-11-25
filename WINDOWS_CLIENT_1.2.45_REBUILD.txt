@@ -1,0 +1,24 @@
+TechBench NQ / WorkshopOS — native Windows app 1.2.45
+=====================================================
+
+Build the client, the setup file, and update GitHub
+----------------------------------------------------
+Developer PowerShell for VS 2022:
+
+  cd C:\Users\ayden\src\repairos
+  git pull
+  powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.45.ps1
+
+That command:
+  1. Pushes main to https://github.com/Ayden0726/repairos
+  2. Tags v1.2.45
+  3. Builds packaging\dist\WorkshopOS-Setup-1.2.45.exe
+  4. Builds packaging\dist\WorkshopOS-Client-win-x64-v1.2.45.zip
+  5. Uploads both to the GitHub Release when gh is logged in
+
+Setup only (no GitHub):
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.45.ps1 -SkipGitHub
+
+Install the new client from:
+  packaging\dist\WorkshopOS-Setup-1.2.45.exe

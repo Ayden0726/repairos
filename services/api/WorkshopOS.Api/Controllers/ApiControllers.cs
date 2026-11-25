@@ -28,6 +28,29 @@ public sealed class SetupController : ControllerBase
         await _setup.CompleteAsync(request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return Ok(new { message = "Setup complete. Sign in with the owner account." });
     }
+
+    /// <summary>Owner-only: wipe all shop data and re-open first-run setup.</summary>
+    [HttpPost("factory-wipe")]
+    [Authorize]
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<FactoryWipeResultDto>> FactoryWipe(
+        [FromBody] FactoryWipeRequest request,
+        CancellationToken ct)
+    {
+        if (!User.HasClaim("is_owner", "true"))
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? throw new InvalidOperationException("Missing user id claim."));
+
+        var result = await _setup.FactoryWipeAsync(
+            userId,
+            request,
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            ct);
+        return Ok(result);
+    }
 }
 
 [ApiController]

@@ -12,9 +12,9 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel>
-          <TextBlock Text="TechBench NQ" FontSize="28" FontWeight="SemiBold"
+          <TextBlock x:Name="BrandTitleText" Text="TechBench NQ" FontSize="28" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
-          <TextBlock Text="Workshop sign in · Client 1.2.42" FontSize="13"
+          <TextBlock x:Name="BrandSubtitleText" Text="Sign in" FontSize="13"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" Margin="0,2,0,0" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">

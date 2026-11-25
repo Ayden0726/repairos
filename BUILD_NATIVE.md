@@ -1,29 +1,27 @@
-# Build the native TechBench NQ app (1.2.42)
+# Build the native TechBench NQ app (1.2.45)
 
 **Product shape:** Windows desktop client (WinUI 3) + self-hosted Docker API.
 
-The `apps/web` folder is a browser preview only — day-to-day shop use is the Windows app.
+1.2.45 uses Jobs, Customers, Inventory, POS, and Owner, with sub-tabs. Bookings are under Jobs. Promo codes are in Settings.
 
-Full command sheet: [`WINDOWS_CLIENT_1.2.42_REBUILD.txt`](./WINDOWS_CLIENT_1.2.42_REBUILD.txt)
+Full command sheet: [`WINDOWS_CLIENT_1.2.45_REBUILD.txt`](./WINDOWS_CLIENT_1.2.45_REBUILD.txt)
 
-## Quick path
-
-### 1. Server
+## Server
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
-# connect UI: http://127.0.0.1:5088/connect
+cd ~/workshopos && bash ./scripts/get-workshopos.sh --update
 ```
 
-### 2. Windows client + GitHub update (on Windows)
+## Windows client
+
+From the **repo root**:
 
 ```powershell
-# Pushes main, tags v1.2.42, builds Setup.exe, updates GitHub Release notes/assets
-powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.42.ps1
+cd C:\Users\ayden\src\repairos
+git pull
+powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.45.ps1
 ```
 
-Install `packaging\dist\WorkshopOS-Setup-1.2.42.exe` (or the copy on
-https://github.com/Ayden0726/repairos/releases), pair with the code from `/connect`,
-complete setup (optional PIN), sign in.
+That builds `packaging\dist\WorkshopOS-Setup-1.2.45.exe` and pushes `main` plus tag `v1.2.45` to GitHub.
 
-Build without touching GitHub: add `-SkipGitHub`.
+Install `packaging\dist\WorkshopOS-Setup-1.2.45.exe`.

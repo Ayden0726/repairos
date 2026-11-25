@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Commit the current WorkshopOS tree and push to GitHub (Ayden0726/repairos).
@@ -9,13 +9,13 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1
-  powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -Tag v1.2.42
+  powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -Tag v1.2.45
 #>
 param(
   [string]$RemoteUrl = "https://github.com/Ayden0726/repairos.git",
   [string]$Branch = "main",
-  [string]$Tag = "v1.2.42",
-  [string]$Message = "WorkshopOS 1.2.42: TechBench NQ PIN login + native client",
+  [string]$Tag = "v1.2.45",
+  [string]$Message = "WorkshopOS 1.2.45: section tabs, bookings, and promo codes",
   [switch]$SkipTag,
   [switch]$DryRun
 )

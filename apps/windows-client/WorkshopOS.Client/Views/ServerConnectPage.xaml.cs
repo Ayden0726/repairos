@@ -15,9 +15,27 @@ public sealed partial class ServerConnectPage : Page
         ViewModel = App.Services.GetRequiredService<ServerConnectViewModel>();
         InitializeComponent();
         DataContext = ViewModel;
+        BrandTitleText.Text = ClientBrand.AppName;
         ClientVersionBanner.Text = ClientAppInfo.BannerText;
         ViewModel.Navigate = route => Frame.Navigate(route == "setup" ? typeof(SetupPage) : typeof(LoginPage));
-        Loaded += (_, _) => SyncThemeToggle();
+        ViewModel.FoundServersChanged = RefreshFoundServersUi;
+        Loaded += OnLoaded;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        BrandTitleText.Text = ClientBrand.AppName;
+        SyncThemeToggle();
+
+        var settings = App.Services.GetRequiredService<IAppSettingsStore>();
+        var hasSaved = !string.IsNullOrWhiteSpace(settings.ServerUrl);
+        ReconnectBtn.Visibility = hasSaved ? Visibility.Visible : Visibility.Collapsed;
+        if (hasSaved)
+            ReconnectBtn.Content = $"Reconnect to {settings.ServerUrl}";
+
+        // Quiet background scan so "only one server" can one-tap connect.
+        await ViewModel.QuietScanAsync();
+        RefreshFoundServersUi();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -25,6 +43,29 @@ public sealed partial class ServerConnectPage : Page
         base.OnNavigatedTo(e);
         if (e.Parameter is string message && !string.IsNullOrWhiteSpace(message))
             ViewModel.Error = message;
+    }
+
+    private void RefreshFoundServersUi()
+    {
+        AutoConnectSingleBtn.Visibility = ViewModel.FoundServers.Count == 1
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (ViewModel.FoundServers.Count == 1)
+            AutoConnectSingleBtn.Content = $"Connect to {ViewModel.FoundServers[0]}";
+    }
+
+    private void Reconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.ConnectCommand.CanExecute(null))
+            ViewModel.ConnectCommand.Execute(null);
+    }
+
+    private void AutoConnectSingle_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.FoundServers.Count != 1) return;
+        ViewModel.ServerUrl = ViewModel.FoundServers[0];
+        if (ViewModel.ConnectCommand.CanExecute(null))
+            ViewModel.ConnectCommand.Execute(null);
     }
 
     private void FoundServer_Click(object sender, ItemClickEventArgs e)
@@ -44,6 +85,7 @@ public sealed partial class ServerConnectPage : Page
         ViewModel.PairingCode = string.Empty;
         ViewModel.Error = null;
         ViewModel.StatusText = "Cleared all saved server data. Enter a pairing code or URL.";
+        ReconnectBtn.Visibility = Visibility.Collapsed;
     }
 
     private void ThemeLight_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,23 @@ namespace WorkshopOS.Contracts.Auth;
 
 public sealed record SetupStatusDto(bool IsComplete, string ProductName);
 
+/// <summary>
+/// Owner-only factory wipe. Client must collect several Yes confirms; server re-checks phrase + password.
+/// </summary>
+public sealed record FactoryWipeRequest(
+    /// <summary>Must be at least 3 (client Yes clicks).</summary>
+    int ConfirmYesCount,
+    /// <summary>Must equal WIPE (case-insensitive).</summary>
+    string ConfirmPhrase,
+    /// <summary>Owner account password re-check.</summary>
+    string Password);
+
+public sealed record FactoryWipeResultDto(
+    bool Wiped,
+    string Message,
+    string PairingCode,
+    bool SetupRequired);
+
 public sealed record SetupRequest(
     string BusinessName,
     string? Phone,

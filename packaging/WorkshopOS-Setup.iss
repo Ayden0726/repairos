@@ -2,7 +2,7 @@
 ; Build via packaging/build-client.ps1 on a Windows machine.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.41"
+  #define MyAppVersion "1.2.44"
 #endif
 #ifndef PublishDir
   #define PublishDir "out\client"

@@ -11,7 +11,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Text="WorkshopOS" FontSize="28" FontWeight="SemiBold"
+        <TextBlock x:Name="BrandTitleText" Text="WorkshopOS" FontSize="28" FontWeight="SemiBold"
                    Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <Button x:Name="ThemeLightBtn" Content="Light" Click="ThemeLight_Click" Padding="10,4" MinWidth="56" />
@@ -23,26 +23,26 @@
         <TextBlock x:Name="ClientVersionBanner" Text="Client 1.2.35" FontSize="14" FontWeight="SemiBold"
                    Foreground="{ThemeResource WorkshopAccentBrush}" />
       </Border>
-      <TextBlock Text="Connect to your shop server on this Wi‑Fi / LAN."
-                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <Button x:Name="ReconnectBtn" Content="Reconnect"
+              Click="Reconnect_Click" Style="{StaticResource AccentButtonStyle}"
+              HorizontalAlignment="Stretch" Visibility="Collapsed" />
 
-      <TextBox Header="Pairing code (from http://server:5088/connect)"
+      <TextBox x:Name="PairingOrPasteBox" Header="Code or paste from /connect"
                Text="{x:Bind ViewModel.PairingCode, Mode=TwoWay}"
                PlaceholderText="WOS-XXXX" />
-      <Button Content="Connect with code" Command="{x:Bind ViewModel.ConnectWithCodeCommand}"
+      <Button Content="Connect" Command="{x:Bind ViewModel.ConnectWithCodeCommand}"
               Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
 
-      <Button Content="Find on this network" Command="{x:Bind ViewModel.FindOnNetworkCommand}"
+      <Button Content="Find on Wi‑Fi" Command="{x:Bind ViewModel.FindOnNetworkCommand}"
               HorizontalAlignment="Stretch" />
+      <Button x:Name="AutoConnectSingleBtn" Content="Use found server"
+              Click="AutoConnectSingle_Click" HorizontalAlignment="Stretch" Visibility="Collapsed" />
 
-      <TextBlock Text="— or enter URL manually —"
-                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
-                 HorizontalAlignment="Center" FontSize="12" />
       <TextBox Header="Server URL" Text="{x:Bind ViewModel.ServerUrl, Mode=TwoWay}"
                PlaceholderText="http://192.168.1.50:5088" />
-      <Button Content="Connect" Command="{x:Bind ViewModel.ConnectCommand}" HorizontalAlignment="Stretch" />
+      <Button Content="Connect with URL" Command="{x:Bind ViewModel.ConnectCommand}" HorizontalAlignment="Stretch" />
 
-      <HyperlinkButton Content="Clear saved server" Click="ClearSaved_Click" HorizontalAlignment="Center" />
+      <HyperlinkButton Content="Clear saved" Click="ClearSaved_Click" HorizontalAlignment="Center" />
 
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}"
                  Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />

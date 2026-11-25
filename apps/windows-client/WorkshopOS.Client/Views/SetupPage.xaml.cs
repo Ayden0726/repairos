@@ -15,7 +15,12 @@ public sealed partial class SetupPage : Page
         InitializeComponent();
         DataContext = ViewModel;
         ViewModel.OnCompleted = () => Frame.Navigate(typeof(LoginPage));
-        Loaded += (_, _) => SyncThemeToggle();
+        Loaded += (_, _) =>
+        {
+            ViewModel.IsHomeWorkshop = true;
+            ViewModel.ShowBeginnerTips = false;
+            SyncThemeToggle();
+        };
     }
 
     private void OwnerPassword_PasswordChanged(object sender, RoutedEventArgs e)

@@ -39,8 +39,14 @@ public sealed class AppSettingsStore : IAppSettingsStore
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    private static readonly string[] CredentialResources =
+    private static string[] CredentialResources =>
     [
+        ClientBrand.PasswordVaultResource,
+        ClientBrand.PasswordVaultUserName,
+        $"{ClientBrand.PasswordVaultResource}.AccessToken",
+        $"{ClientBrand.PasswordVaultResource}.RefreshToken",
+        $"{ClientBrand.PasswordVaultResource}.ServerUrl",
+        // Legacy release names — still cleared so upgrades do not leave stale secrets.
         "WorkshopOS",
         "WorkshopOS.Client",
         "WorkshopOS.AccessToken",
@@ -61,7 +67,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
     }
 
     public static string SettingsDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkshopOS");
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            ClientBrand.SettingsFolderName);
 
     public static string SettingsFilePath => Path.Combine(SettingsDirectory, "client-settings.json");
 
@@ -567,6 +575,16 @@ public sealed class ApiClient
 
     public Task CompleteSetupAsync(WorkshopOS.Contracts.Auth.SetupRequest request, CancellationToken ct = default) =>
         PostAsync("api/setup", request, ct);
+
+    public Task<WorkshopOS.Contracts.Auth.FactoryWipeResultDto> FactoryWipeAsync(
+        int confirmYesCount,
+        string confirmPhrase,
+        string password,
+        CancellationToken ct = default) =>
+        PostAsync<WorkshopOS.Contracts.Auth.FactoryWipeRequest, WorkshopOS.Contracts.Auth.FactoryWipeResultDto>(
+            "api/setup/factory-wipe",
+            new(confirmYesCount, confirmPhrase, password),
+            ct);
 
     public async Task<WorkshopOS.Contracts.Auth.AuthResponse> LoginAsync(string email, string password, CancellationToken ct = default)
     {

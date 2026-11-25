@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>1.2.42</Version>
-    <InformationalVersion>1.2.42</InformationalVersion>
+    <Version>1.2.45</Version>
+    <InformationalVersion>1.2.45</InformationalVersion>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>WorkshopOS.Client</RootNamespace>
@@ -32,6 +32,17 @@
       See: https://github.com/microsoft/WindowsAppSDK/issues/3939
     -->
     <EnableMsixTooling>true</EnableMsixTooling>
+
+    <!-- Release (default) vs Prototype: side-by-side install, different exe/folder names. -->
+    <ClientChannel Condition="'$(ClientChannel)' == ''">Release</ClientChannel>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ClientChannel)' == 'Prototype'">
+    <DefineConstants>$(DefineConstants);PROTOTYPE</DefineConstants>
+    <AssemblyName>TechBenchLab</AssemblyName>
+    <Product>TechBench Lab</Product>
+    <AssemblyTitle>TechBench Lab</AssemblyTitle>
+    <Description>TechBench Lab prototype client (separate from WorkshopOS release)</Description>
   </PropertyGroup>
 
   <ItemGroup>

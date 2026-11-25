@@ -12,7 +12,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Text="WorkshopOS" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
+        <TextBlock x:Name="BrandTitleText" Text="WorkshopOS" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
                    Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <Button x:Name="ThemeLightBtn" Content="Light" Click="ThemeLight_Click" Padding="10,4" MinWidth="56" />

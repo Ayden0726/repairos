@@ -6,115 +6,180 @@
     xmlns:ops="using:WorkshopOS.Contracts.Operations"
     xmlns:fin="using:WorkshopOS.Contracts.Finance"
     xmlns:vm="using:WorkshopOS.Client.ViewModels">
-  <Grid Padding="24" RowSpacing="12" Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <Grid Padding="12,10" RowSpacing="6" Background="{ThemeResource WorkshopPageBackgroundBrush}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
-    <StackPanel Spacing="4">
-      <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
-      <TextBlock Text="Appearance, pricing, tax, integrations, staff, backups, and server connection." Opacity="0.7" />
-    </StackPanel>
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Spacing="0" VerticalAlignment="Center">
+        <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock x:Name="SettingsSubtitleText" Text="Shop look, money, backups, and server."
+                   FontSize="12" Opacity="0.7" />
+      </StackPanel>
+      <ComboBox x:Name="SettingsSectionCombo" Grid.Column="1" MinWidth="160" MaxWidth="220"
+                VerticalAlignment="Center" SelectionChanged="SettingsSectionCombo_SelectionChanged"
+                ToolTipService.ToolTip="Jump to a settings section" />
+    </Grid>
     <Pivot x:Name="SettingsPivot" Grid.Row="1" SelectionChanged="SettingsPivot_SelectionChanged">
-      <PivotItem Header="App">
-        <ScrollViewer Padding="0,16,0,0">
-          <StackPanel Spacing="16" MaxWidth="520">
-            <TextBlock Text="Appearance" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="Choose how WorkshopOS looks on this PC. Saved in client-settings.json." Opacity="0.7" TextWrapping="Wrap" />
-            <ComboBox x:Name="ThemeCombo" Header="Theme" Width="220" SelectionChanged="ThemeCombo_SelectionChanged">
+      <Pivot.HeaderTemplate>
+        <DataTemplate>
+          <TextBlock Text="{Binding}" FontSize="12" Margin="2,0" Padding="0" />
+        </DataTemplate>
+      </Pivot.HeaderTemplate>
+      <PivotItem x:Name="AppPivot" Header="Shop" Tag="app">
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel Spacing="10" MaxWidth="520">
+            <TextBlock Text="Look &amp; feel" FontWeight="SemiBold" FontSize="14" />
+            <ComboBox x:Name="ThemeCombo" Header="Theme" Width="200" SelectionChanged="ThemeCombo_SelectionChanged">
               <ComboBoxItem Content="Dark" Tag="Dark" />
               <ComboBoxItem Content="Light" Tag="Light" />
               <ComboBoxItem Content="System" Tag="System" />
             </ComboBox>
-            <TextBlock x:Name="ThemeStatusText" FontSize="12" Opacity="0.65" />
+            <TextBlock x:Name="ThemeStatusText" FontSize="11" Opacity="0.65" />
 
-            <TextBlock Text="Workshop profile" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0" />
-            <TextBlock Text="Home / side hustle slims the nav, adds guided repair intake and job templates, and shows simple Money instead of full Reports. Full shop restores the complete module set. Sign out and back in (or reopen the shell) after saving so the nav refreshes."
-                       Opacity="0.7" TextWrapping="Wrap" />
-            <ComboBox x:Name="WorkshopStyleCombo" Header="Profile" Width="320"
+            <TextBlock Text="Shop size" FontWeight="SemiBold" FontSize="14" Margin="0,4,0,0" />
+            <ComboBox x:Name="WorkshopStyleCombo" Header="Profile" Width="280"
                       SelectionChanged="WorkshopStyleCombo_SelectionChanged">
-              <ComboBoxItem Content="Full shop" Tag="FullShop" />
               <ComboBoxItem Content="Home / side hustle" Tag="Home" />
+              <ComboBoxItem Content="Full shop" Tag="FullShop" />
             </ComboBox>
-            <ToggleSwitch x:Name="BeginnerTipsToggle" Header="Beginner tips"
-                          OffContent="Off" OnContent="On"
+            <ToggleSwitch x:Name="BeginnerTipsToggle" Header="Show tips"
+                          OffContent="Off" OnContent="On" Visibility="Collapsed"
                           Toggled="BeginnerTipsToggle_Toggled" />
-            <Button Content="Save workshop profile" Click="SaveWorkshopStyle_Click"
-                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
-            <TextBlock x:Name="WorkshopStyleStatusText" FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+            <Button Content="Save" Click="SaveWorkshopStyle_Click"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left"
+                    Padding="12,4" />
+            <TextBlock x:Name="WorkshopStyleStatusText" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
 
-            <TextBlock Text="Startup" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0" />
-            <TextBlock Text="Open WorkshopOS automatically when you sign in to Windows on this PC."
-                       Opacity="0.7" TextWrapping="Wrap" />
-            <ToggleSwitch x:Name="StartWithWindowsToggle" Header="Start with Windows"
+            <TextBlock Text="This PC" FontWeight="SemiBold" FontSize="14" Margin="0,4,0,0" />
+            <ToggleSwitch x:Name="StartWithWindowsToggle" Header="Open when Windows starts"
                           OffContent="Off" OnContent="On"
                           Toggled="StartWithWindowsToggle_Toggled" />
-            <TextBlock x:Name="StartWithWindowsStatusText" FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
-            <TextBlock x:Name="ClientVersionText" Text="Client 1.2.40" FontSize="12" Opacity="0.55" Margin="0,12,0,0" />
+            <TextBlock x:Name="StartWithWindowsStatusText" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+            <TextBlock x:Name="ClientVersionText" Text="Client" FontSize="11" Opacity="0.55" />
 
-            <TextBlock Text="Your password" FontWeight="SemiBold" FontSize="16" Margin="0,16,0,0" />
-            <TextBlock Text="Change the password for the account you are signed in as. Requires your current password."
+            <TextBlock Text="Account" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0" />
+            <TextBlock Text="Password for desktop sign-in. PIN for quick tablet unlock on the bench."
                        Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="ChangePasswordStatusText" Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="ChangePasswordErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
-            <Button Content="Change password…" Click="ChangeOwnPassword_Click" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Change password…" Click="ChangeOwnPassword_Click" />
+              <Button Content="Set / reset PIN…" Click="ResetPin_Click"
+                      Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Clear PIN" Click="ClearPin_Click" />
+            </StackPanel>
+            <TextBlock x:Name="PinStatusText" FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
           </StackPanel>
         </ScrollViewer>
       </PivotItem>
-      <PivotItem x:Name="PricingPivot" Header="Pricing" Tag="pricing">
-        <ScrollViewer Padding="0,16,0,0">
-          <StackPanel Spacing="12" MaxWidth="640">
-            <TextBlock Text="Automatic pricing" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="Labour, parts markup, profitability, rounding, discounts, and quote defaults. Seed defaults are $50 labour / 20% markup — change them here." Opacity="0.7" TextWrapping="Wrap" />
+      <PivotItem x:Name="PricingPivot" Header="Money" Tag="pricing">
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel Spacing="12" MaxWidth="520">
+            <TextBlock Text="Job pricing" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock Text="Default labour is $50. Parts markup starts at 20%. Change what you charge here."
+                       Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="PricingStatusText" Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="PricingErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
-            <NumberBox x:Name="DefaultLabourBox" Header="Default labour fee" SpinButtonPlacementMode="Compact" />
-            <NumberBox x:Name="MinLabourBox" Header="Minimum labour fee" SpinButtonPlacementMode="Compact" />
-            <CheckBox x:Name="DifficultyPricingCheck" Content="Enable difficulty labour levels" />
-            <ComboBox x:Name="MarkupMethodCombo" Header="Parts markup method" Width="280">
-              <x:String>FlatPercent</x:String>
-              <x:String>Tiered</x:String>
-              <x:String>Fixed</x:String>
-              <x:String>Hybrid</x:String>
-            </ComboBox>
-            <NumberBox x:Name="DefaultMarkupBox" Header="Default markup %" SpinButtonPlacementMode="Compact" />
-            <NumberBox x:Name="FixedMarkupBox" Header="Fixed markup amount" SpinButtonPlacementMode="Compact" />
-            <NumberBox x:Name="MinPartProfitBox" Header="Minimum part profit" SpinButtonPlacementMode="Compact" />
-            <NumberBox x:Name="MinMarginBox" Header="Minimum gross margin %" SpinButtonPlacementMode="Compact" />
-            <NumberBox x:Name="WarnMarginBox" Header="Warn below margin %" SpinButtonPlacementMode="Compact" />
-            <CheckBox x:Name="ApprovalRequiredCheck" Content="Manager approval required below minimum margin" />
-            <ComboBox x:Name="RoundingCombo" Header="Rounding" Width="280">
-              <x:String>None</x:String>
-              <x:String>Nearest1</x:String>
-              <x:String>Nearest5</x:String>
-              <x:String>Nearest10</x:String>
-              <x:String>End9</x:String>
-              <x:String>End995</x:String>
-              <x:String>Custom</x:String>
-            </ComboBox>
-            <NumberBox x:Name="MaxTechDiscountBox" Header="Max tech discount %" SpinButtonPlacementMode="Compact" />
-            <NumberBox x:Name="ValidityDaysBox" Header="Default quote validity (days)" SpinButtonPlacementMode="Compact" />
-            <CheckBox x:Name="AutoExpireCheck" Content="Auto-expire quotes past validity" />
-            <Button Content="Save pricing settings" Click="SavePricing_Click" Style="{StaticResource AccentButtonStyle}" />
-            <TextBlock Text="Markup tiers (Option B)" FontWeight="SemiBold" Margin="0,12,0,0" />
-            <ListView x:Name="TiersList" MinHeight="80" />
-            <Grid ColumnSpacing="8">
+            <NumberBox x:Name="DefaultLabourBox" Header="Default labour fee ($)" SpinButtonPlacementMode="Compact" />
+            <NumberBox x:Name="MinLabourBox" Header="Minimum labour fee ($)" SpinButtonPlacementMode="Compact" />
+            <NumberBox x:Name="DefaultMarkupBox" Header="Parts markup %" SpinButtonPlacementMode="Compact" />
+            <Button Content="Save money settings" Click="SavePricing_Click" Style="{StaticResource AccentButtonStyle}" />
+
+            <StackPanel x:Name="AdvancedPricingPanel" Spacing="12" Margin="0,16,0,0">
+              <TextBlock Text="Advanced" FontWeight="SemiBold" FontSize="14" />
+              <CheckBox x:Name="DifficultyPricingCheck" Content="Difficulty labour levels" />
+              <ComboBox x:Name="MarkupMethodCombo" Header="Markup method" Width="280">
+                <x:String>FlatPercent</x:String>
+                <x:String>Tiered</x:String>
+                <x:String>Fixed</x:String>
+                <x:String>Hybrid</x:String>
+              </ComboBox>
+              <NumberBox x:Name="FixedMarkupBox" Header="Fixed markup amount" SpinButtonPlacementMode="Compact" />
+              <NumberBox x:Name="MinPartProfitBox" Header="Minimum part profit" SpinButtonPlacementMode="Compact" />
+              <NumberBox x:Name="MinMarginBox" Header="Minimum gross margin %" SpinButtonPlacementMode="Compact" />
+              <NumberBox x:Name="WarnMarginBox" Header="Warn below margin %" SpinButtonPlacementMode="Compact" />
+              <CheckBox x:Name="ApprovalRequiredCheck" Content="Manager approval below minimum margin" />
+              <ComboBox x:Name="RoundingCombo" Header="Rounding" Width="280">
+                <x:String>None</x:String>
+                <x:String>Nearest1</x:String>
+                <x:String>Nearest5</x:String>
+                <x:String>Nearest10</x:String>
+                <x:String>End9</x:String>
+                <x:String>End995</x:String>
+                <x:String>Custom</x:String>
+              </ComboBox>
+              <NumberBox x:Name="MaxTechDiscountBox" Header="Max tech discount %" SpinButtonPlacementMode="Compact" />
+              <NumberBox x:Name="ValidityDaysBox" Header="Quote validity (days)" SpinButtonPlacementMode="Compact" />
+              <CheckBox x:Name="AutoExpireCheck" Content="Auto-expire old quotes" />
+              <TextBlock Text="Markup tiers" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <ListView x:Name="TiersList" MinHeight="80" />
+              <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <NumberBox x:Name="TierMinBox" Header="Min cost" />
+                <NumberBox Grid.Column="1" x:Name="TierMaxBox" Header="Max cost" />
+                <NumberBox Grid.Column="2" x:Name="TierPctBox" Header="Markup %" />
+                <Button Grid.Column="3" Content="Add tier" VerticalAlignment="Bottom" Click="AddTier_Click" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </PivotItem>
+      <PivotItem x:Name="PromosPivot" Header="Promos" Tag="promos">
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel Spacing="10" MaxWidth="640">
+            <TextBlock Text="Promo codes" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock Text="Owner codes for the counter and repair payments. Percent or a fixed dollar amount, with a start, an expiry, and an optional use limit. A code replaces the staff discount on that sale. Times are Australia/Brisbane."
+                       Opacity="0.7" TextWrapping="Wrap" />
+            <TextBlock x:Name="PromoStatusText" Opacity="0.7" TextWrapping="Wrap" />
+            <TextBlock x:Name="PromoErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
+            <ListView x:Name="PromoList" MinHeight="80" MaxHeight="180" SelectionChanged="PromoList_SelectionChanged" />
+            <Grid ColumnSpacing="8" RowSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <NumberBox x:Name="TierMinBox" Header="Min cost" />
-              <NumberBox Grid.Column="1" x:Name="TierMaxBox" Header="Max cost" />
-              <NumberBox Grid.Column="2" x:Name="TierPctBox" Header="Markup %" />
-              <Button Grid.Column="3" Content="Add tier" VerticalAlignment="Bottom" Click="AddTier_Click" />
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBox x:Name="PromoCodeBox" Header="Code" PlaceholderText="MATE10" />
+              <TextBox x:Name="PromoNameBox" Grid.Column="1" Header="Name shown on the receipt" PlaceholderText="Mate discount" />
+              <ComboBox x:Name="PromoKindCombo" Grid.Row="1" Header="How it works" HorizontalAlignment="Stretch">
+                <x:String>Percent</x:String>
+                <x:String>Amount</x:String>
+              </ComboBox>
+              <NumberBox x:Name="PromoValueBox" Grid.Row="1" Grid.Column="1" Header="Percent or dollars" Minimum="0" SpinButtonPlacementMode="Compact" />
+              <ComboBox x:Name="PromoAppliesCombo" Grid.Row="2" Header="Applies to" HorizontalAlignment="Stretch">
+                <x:String>Both</x:String>
+                <x:String>Pos</x:String>
+                <x:String>Repair</x:String>
+              </ComboBox>
+              <NumberBox x:Name="PromoMaxUsesBox" Grid.Row="2" Grid.Column="1" Header="Max uses (blank = unlimited)" Minimum="0" SpinButtonPlacementMode="Compact" />
+              <TextBox x:Name="PromoStartsBox" Grid.Row="3" Header="Starts (dd/MM/yyyy)" PlaceholderText="Optional" />
+              <TextBox x:Name="PromoExpiresBox" Grid.Row="3" Grid.Column="1" Header="Expires (dd/MM/yyyy)" PlaceholderText="Optional" />
+              <CheckBox x:Name="PromoActiveCheck" Grid.Row="4" Content="Active" IsChecked="True" />
             </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Add / update" Click="PromoUpsert_Click" Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Remove" Click="PromoRemove_Click" />
+              <Button Content="Save promo codes" Click="PromoSave_Click" />
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </PivotItem>
       <PivotItem x:Name="ServicesPivot" Header="Services" Tag="services">
-        <ScrollViewer Padding="0,16,0,0">
+        <ScrollViewer Padding="0,8,0,0">
           <StackPanel Spacing="12" MaxWidth="720">
-            <TextBlock Text="Service catalogue admin" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="Service catalogue admin" FontWeight="SemiBold" FontSize="14" />
             <TextBlock Text="Categories, labour, time, warranty, bundles. Prices are editable seeds — not hard-coded."
                        Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="ServicesStatusText" Opacity="0.7" TextWrapping="Wrap" />
@@ -166,24 +231,25 @@
         </ScrollViewer>
       </PivotItem>
       <PivotItem x:Name="TaxPivot" Header="Tax" Tag="tax">
-        <ScrollViewer Padding="0,16,0,0">
+        <ScrollViewer Padding="0,8,0,0">
           <StackPanel Spacing="12" MaxWidth="520">
-            <TextBlock Text="Business tax (GST)" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="Rate and inclusive/exclusive pricing. Not hardcoded to AUD — uses the business profile currency." Opacity="0.7" TextWrapping="Wrap" />
+            <TextBlock Text="GST" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock Text="Turn GST on only if your business is registered. Default Australian rate is 10%."
+                       Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="TaxStatusText" Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="TaxErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
-            <CheckBox x:Name="TaxEnabledCheck" Content="Tax registered / enabled" />
-            <NumberBox x:Name="TaxRateBox" Header="Tax rate (e.g. 0.10 for 10%)" SmallChange="0.01" LargeChange="0.05" />
-            <CheckBox x:Name="TaxInclusiveCheck" Content="Prices are tax-inclusive" />
-            <TextBox x:Name="CurrencyBox" Header="Currency code" />
-            <Button Content="Save tax settings" Click="SaveTax_Click" Style="{StaticResource AccentButtonStyle}" />
+            <CheckBox x:Name="TaxEnabledCheck" Content="GST registered" />
+            <NumberBox x:Name="TaxRateBox" Header="GST rate (0.10 = 10%)" SmallChange="0.01" LargeChange="0.05" />
+            <CheckBox x:Name="TaxInclusiveCheck" Content="Prices include GST" />
+            <TextBox x:Name="CurrencyBox" Header="Currency" />
+            <Button Content="Save tax" Click="SaveTax_Click" Style="{StaticResource AccentButtonStyle}" />
           </StackPanel>
         </ScrollViewer>
       </PivotItem>
       <PivotItem x:Name="PosPivot" Header="POS" Tag="pos">
-        <ScrollViewer Padding="0,16,0,0">
+        <ScrollViewer Padding="0,8,0,0">
           <StackPanel Spacing="16" MaxWidth="640">
-            <TextBlock Text="Point of sale" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="Point of sale" FontWeight="SemiBold" FontSize="14" />
             <TextBlock Text="POS is off by default. Enable it here to show the register in the sidebar and allow counter sales. See docs/POS_EFTPOS.md for reader brands."
                        Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="PosStatusText" Opacity="0.7" TextWrapping="Wrap" />
@@ -205,7 +271,7 @@
             <CheckBox x:Name="PosClearApiKeyCheck" Content="Clear stored API key" />
             <TextBox x:Name="PosNotesBox" Header="Connection notes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
 
-            <TextBlock Text="Discount presets" FontWeight="SemiBold" FontSize="16" Margin="0,8,0,0" />
+            <TextBlock Text="Discount presets" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0" />
             <TextBlock Text="Shown on the POS register for staff, family/friends, loyalty, and other discounts. Percent is applied to the cart or repair balance."
                        Opacity="0.7" TextWrapping="Wrap" />
             <Grid ColumnSpacing="12" RowSpacing="8">
@@ -223,7 +289,7 @@
 
             <Button Content="Save POS settings" Click="SavePos_Click" Style="{StaticResource AccentButtonStyle}" />
 
-            <TextBlock Text="EFTPOS brands" FontWeight="SemiBold" FontSize="16" Margin="0,8,0,0" />
+            <TextBlock Text="EFTPOS brands" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0" />
             <TextBlock x:Name="PosProvidersHintText" Opacity="0.75" TextWrapping="Wrap"
                        Text="Load provider guide after opening this tab." />
             <ListView x:Name="PosProvidersList" MinHeight="120" MaxHeight="280" SelectionMode="None">
@@ -240,7 +306,7 @@
               </ListView.ItemTemplate>
             </ListView>
 
-            <TextBlock Text="Module visibility" FontWeight="SemiBold" FontSize="16" Margin="0,8,0,0" />
+            <TextBlock Text="Module visibility" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0" />
             <TextBlock Text="Show or hide sidebar modules. POS visibility follows the toggle above when you save POS settings."
                        Opacity="0.7" TextWrapping="Wrap" />
             <ListView x:Name="ModulesList" MinHeight="120" MaxHeight="240" SelectionMode="None">
@@ -255,9 +321,9 @@
         </ScrollViewer>
       </PivotItem>
       <PivotItem x:Name="IntegrationsPivot" Header="Integrations" Tag="integrations">
-        <ScrollViewer Padding="0,16,0,0">
+        <ScrollViewer Padding="0,8,0,0">
           <StackPanel Spacing="16" MaxWidth="720">
-            <TextBlock Text="API Credentials" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="API Credentials" FontWeight="SemiBold" FontSize="14" />
             <TextBlock Text="Secrets are encrypted on the server (AES-256-GCM). Existing keys are never shown — only a masked hint. Leave secret fields blank to keep the current value."
                        Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="CredStatusText" Opacity="0.7" TextWrapping="Wrap" />
@@ -301,9 +367,9 @@
         </ScrollViewer>
       </PivotItem>
       <PivotItem x:Name="DeviceIdPivot" Header="Device ID" Tag="deviceid">
-        <ScrollViewer Padding="0,16,0,0">
-          <StackPanel Spacing="12" MaxWidth="560">
-            <TextBlock Text="IMEI / device identification" FontWeight="SemiBold" FontSize="16" />
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel Spacing="8" MaxWidth="560">
+            <TextBlock Text="IMEI / device identification" FontWeight="SemiBold" FontSize="14" />
             <TextBlock Text="Configure IMEI.info lookups used on the quote screen. API keys are encrypted with Encryption__Key."
                        Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="DeviceIdStatusText" Opacity="0.7" TextWrapping="Wrap" />
@@ -330,7 +396,7 @@
         </ScrollViewer>
       </PivotItem>
       <PivotItem x:Name="UsersPivot" Header="Users &amp; Roles" Tag="users">
-        <ScrollViewer Padding="0,16,0,0">
+        <ScrollViewer Padding="0,8,0,0">
           <StackPanel Spacing="20">
             <Grid ColumnSpacing="20">
               <Grid.ColumnDefinitions>
@@ -339,7 +405,7 @@
               </Grid.ColumnDefinitions>
               <StackPanel Spacing="8">
                 <Grid>
-                  <TextBlock Text="Staff accounts" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                  <TextBlock Text="Staff accounts" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                   <Button Content="Refresh" Click="UsersRefresh_Click" HorizontalAlignment="Right" />
                 </Grid>
                 <ProgressRing x:Name="UsersLoadingRing" Width="28" Height="28" HorizontalAlignment="Left" />
@@ -378,7 +444,7 @@
                       Background="{ThemeResource WorkshopSurfaceBrush}"
                       BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
                 <StackPanel Spacing="8">
-                  <TextBlock Text="New account" FontWeight="SemiBold" FontSize="16" />
+                  <TextBlock Text="New account" FontWeight="SemiBold" FontSize="14" />
                   <TextBox x:Name="NewDisplayNameBox" Header="Display name" />
                   <TextBox x:Name="NewEmailBox" Header="Email" />
                   <PasswordBox x:Name="NewPasswordBox" Header="Password (min 10, upper/lower/digit)" />
@@ -402,7 +468,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="8">
                   <Grid>
-                    <TextBlock Text="Roles" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                    <TextBlock Text="Roles" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                       <Button Content="New role" Click="NewRole_Click" />
                       <Button Content="Save role" Click="SaveRole_Click" Style="{StaticResource AccentButtonStyle}" />
@@ -442,16 +508,16 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <Grid>
-            <TextBlock Text="Database backups" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock Text="Backups" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
               <Button Content="Refresh" Click="BackupsRefresh_Click" />
-              <Button Content="Restore-test latest" Click="BackupsRestoreTest_Click" />
+              <Button x:Name="BackupsRestoreTestBtn" Content="Test latest" Click="BackupsRestoreTest_Click" />
               <Button Content="Create backup" Click="BackupsCreate_Click" Style="{StaticResource AccentButtonStyle}" />
             </StackPanel>
           </Grid>
           <StackPanel Grid.Row="1" Spacing="4">
-            <TextBlock Text="Uses pg_dump when postgresql-client is installed; otherwise a verified logical JSON.gz export. Marker-only files are no longer accepted. Restore-test re-verifies the latest backup hash and file presence (isolated drill)."
-                       Opacity="0.7" TextWrapping="Wrap" FontSize="12" />
+            <TextBlock Text="Save a copy of your shop data. Keep backups somewhere safe."
+                       Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="BackupsStatusText" Opacity="0.7" TextWrapping="Wrap" />
             <TextBlock x:Name="BackupsErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
           </StackPanel>
@@ -468,7 +534,7 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <Grid>
-            <TextBlock Text="Label printers" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock Text="Label printers" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
               <Button Content="Refresh" Click="PrintersRefresh_Click" />
               <Button Content="Save profile" Click="PrintersSave_Click" Style="{StaticResource AccentButtonStyle}" />
@@ -492,7 +558,7 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <Grid>
-            <TextBlock Text="Activity monitoring" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock Text="Activity monitoring" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
             <Button Content="Refresh" Click="AuditRefresh_Click" HorizontalAlignment="Right" />
           </Grid>
           <StackPanel Grid.Row="1" Spacing="4">
@@ -514,7 +580,7 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <Grid>
-            <TextBlock Text="Workshop sites &amp; bins" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock Text="Workshop sites &amp; bins" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
               <Button Content="Refresh" Click="SitesRefresh_Click" />
               <Button Content="Save site" Click="SitesSaveLocation_Click" Style="{StaticResource AccentButtonStyle}" />
@@ -537,36 +603,30 @@
           <ListView x:Name="BinsList" Grid.Row="5" />
         </Grid>
       </PivotItem>
-      <PivotItem x:Name="ConnectionPivot" Header="Connection" Tag="connection">
-        <ScrollViewer Padding="0,16,0,0">
-          <StackPanel Spacing="12" MaxWidth="640">
-            <TextBlock Text="Server &amp; business" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="Business profile from the WorkshopOS server." Opacity="0.7" />
+      <PivotItem x:Name="ConnectionPivot" Header="Server" Tag="connection">
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel Spacing="8" MaxWidth="560">
+            <TextBlock Text="Your shop" FontWeight="SemiBold" FontSize="14" />
             <Border Padding="16" CornerRadius="8" Background="{ThemeResource WorkshopSurfaceBrush}"
                     BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
               <TextBlock x:Name="SummaryText" TextWrapping="Wrap" />
             </Border>
             <TextBlock x:Name="ServerUrlText" Opacity="0.75" TextWrapping="Wrap" />
-            <Button Content="Change server / pairing code" Click="ChangeServer_Click" />
+            <Button Content="Change server…" Click="ChangeServer_Click" />
 
-            <TextBlock Text="Offline sync queue" FontWeight="SemiBold" FontSize="16" Margin="0,12,0,0" />
-            <TextBlock Text="Mutations queued while the API was unreachable. Flush pushes them to the server outbox, then replays locally."
-                       Opacity="0.7" TextWrapping="Wrap" />
-            <Border Padding="16" CornerRadius="8" Background="{ThemeResource WorkshopSurfaceBrush}"
-                    BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
-              <StackPanel Spacing="8">
-                <TextBlock x:Name="OfflineQueueStatusText" TextWrapping="Wrap" Text="Queue not checked yet." />
-                <TextBlock x:Name="OfflineQueueErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Refresh queue" Click="OfflineQueueRefresh_Click" />
-                  <Button Content="Flush offline queue" Click="OfflineQueueFlush_Click"
-                          Style="{StaticResource AccentButtonStyle}" />
-                </StackPanel>
+            <StackPanel x:Name="PairingPanel" Spacing="6" Margin="0,4,0,0">
+              <TextBlock Text="Pairing" FontWeight="SemiBold" FontSize="14" />
+              <TextBlock x:Name="PairingCodeText" FontSize="20" FontWeight="SemiBold"
+                         Foreground="{ThemeResource WorkshopAccentBrush}" Text="…" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="RefreshPairingBtn" Content="Show code" Click="RefreshPairing_Click" />
+                <Button x:Name="RegeneratePairingBtn" Content="New code"
+                        Click="RegeneratePairing_Click" Visibility="Collapsed" />
               </StackPanel>
-            </Border>
+              <TextBlock x:Name="PairingStatusText" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
 
-            <TextBlock Text="API strength / health" FontWeight="SemiBold" FontSize="16" Margin="0,12,0,0" />
-            <TextBlock Text="Latency to /api/health, server version, and update/restart controls." Opacity="0.7" TextWrapping="Wrap" />
+            <TextBlock Text="Connection" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,0" />
             <Border Padding="16" CornerRadius="8" Background="{ThemeResource WorkshopSurfaceBrush}"
                     BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
               <StackPanel Spacing="8">
@@ -575,17 +635,48 @@
                 <TextBlock x:Name="HealthDetailText" Opacity="0.8" TextWrapping="Wrap" />
                 <TextBlock x:Name="HealthErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Check health" Click="CheckHealth_Click" Style="{StaticResource AccentButtonStyle}" />
-                  <Button x:Name="RestartServerBtn" Content="Restart server services" Click="RestartServer_Click" />
+                  <Button Content="Check connection" Click="CheckHealth_Click" Style="{StaticResource AccentButtonStyle}" />
+                  <Button x:Name="RestartServerBtn" Content="Restart server" Click="RestartServer_Click" />
                 </StackPanel>
                 <TextBlock x:Name="RestartOwnerHint" Visibility="Collapsed" Opacity="0.7" TextWrapping="Wrap"
-                           Text="Only Owner or Administrator accounts can restart the server from the app." />
-                <TextBlock Text="Update &amp; restart (WSL / Linux server)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBox x:Name="RestartCommandsBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                         MinHeight="120" FontFamily="Consolas" />
+                           Text="Only the owner can restart the server from here." />
               </StackPanel>
             </Border>
+
+            <StackPanel x:Name="OwnerWipePanel" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+              <TextBlock Text="Reset server" FontWeight="SemiBold" FontSize="14"
+                         Foreground="{ThemeResource WorkshopDangerBrush}" />
+              <Button x:Name="FactoryWipeBtn" Content="Wipe and set up again…"
+                      Click="FactoryWipe_Click" />
+              <TextBlock x:Name="FactoryWipeStatusText" TextWrapping="Wrap" Opacity="0.8" FontSize="12" />
+            </StackPanel>
+
+            <StackPanel x:Name="AdvancedConnectionPanel" Spacing="12" Margin="0,8,0,0">
+              <TextBlock Text="Offline queue" FontWeight="SemiBold" FontSize="14" />
+              <TextBlock Text="Jobs saved while the server was offline. Flush sends them when you are back online."
+                         Opacity="0.7" TextWrapping="Wrap" />
+              <Border Padding="16" CornerRadius="8" Background="{ThemeResource WorkshopSurfaceBrush}"
+                      BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <TextBlock x:Name="OfflineQueueStatusText" TextWrapping="Wrap" Text="Queue not checked yet." />
+                  <TextBlock x:Name="OfflineQueueErrorText" Foreground="DarkRed" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Refresh" Click="OfflineQueueRefresh_Click" />
+                    <Button Content="Send queued work" Click="OfflineQueueFlush_Click"
+                            Style="{StaticResource AccentButtonStyle}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Update server (WSL / Linux)" FontWeight="SemiBold" />
+              <TextBox x:Name="RestartCommandsBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                       MinHeight="100" FontFamily="Consolas" />
+            </StackPanel>
           </StackPanel>
+        </ScrollViewer>
+      </PivotItem>
+      <PivotItem x:Name="LabPivot" Header="Ideas" Tag="lab">
+        <ScrollViewer Padding="0,8,0,0">
+          <StackPanel x:Name="LabIdeasPanel" Spacing="12" MaxWidth="640" />
         </ScrollViewer>
       </PivotItem>
     </Pivot>

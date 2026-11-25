@@ -80,6 +80,30 @@ Dev run (no packaging):
   dotnet run --project WorkshopOS.Client\WorkshopOS.Client.csproj -c Release -p:Platform=x64
 
 =====================================================
+B2) PROTOTYPE CLIENT (different names — side-by-side)
+=====================================================
+
+Same code, different packaging so Lab does not replace WorkshopOS:
+
+  App name:   TechBench Lab
+  Exe:        TechBenchLab.exe
+  Setup:      TechBenchLab-Setup-1.2.42.exe
+  Zip:        TechBenchLab-Client-win-x64-v1.2.42.zip
+  Settings:   %LOCALAPPDATA%\TechBenchLab\
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-proto-1.2.42.ps1
+
+  # Or:
+  powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1 `
+    -Channel Prototype -Configuration Release -Version 1.2.42
+
+Main release stays WorkshopOS.Client.exe / WorkshopOS-Setup-*.exe.
+
+Lab also ships: owner server wipe (Yes x3 + WIPE + password → setup),
+easier pairing (reconnect / paste code+URL / auto-find), and Settings → Lab ideas.
+See docs/PROTOTYPE_LAB.md.
+
+=====================================================
 C) USE THE APP
 =====================================================
 

@@ -9,22 +9,44 @@
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
+    # Release = WorkshopOS (main). Prototype = TechBench Lab (side-by-side names).
+    [ValidateSet("Release", "Prototype")]
+    [string]$Channel = "Release",
     [switch]$SkipInstaller,
     [string]$ApiDefaultUrl = "http://127.0.0.1:5088",
-    [string]$Version = "1.2.42"
+    [string]$Version = "1.2.45"
 )
 
 $ErrorActionPreference = "Stop"
-$ScriptVersion = "v8"
+$ScriptVersion = "v9"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $Proj = Join-Path $Root "apps\windows-client\WorkshopOS.Client\WorkshopOS.Client.csproj"
 $ProjDir = Split-Path $Proj -Parent
-$PublishDir = Join-Path $Root "packaging\out\client"
+$IsPrototype = $Channel -eq "Prototype"
+$PublishDir = if ($IsPrototype) {
+    Join-Path $Root "packaging\out\client-proto"
+} else {
+    Join-Path $Root "packaging\out\client"
+}
 $DistDir = Join-Path $Root "packaging\dist"
 $LogDir = Join-Path $Root "packaging\out\logs"
 $PublishLog = Join-Path $LogDir "publish-last.log"
+$ExeName = if ($IsPrototype) { "TechBenchLab.exe" } else { "WorkshopOS.Client.exe" }
+$ZipLeaf = if ($IsPrototype) {
+    "TechBenchLab-Client-win-x64-v$Version.zip"
+} else {
+    "WorkshopOS-Client-win-x64-v$Version.zip"
+}
+$SetupLeaf = if ($IsPrototype) {
+    "TechBenchLab-Setup-$Version.exe"
+} else {
+    "WorkshopOS-Setup-$Version.exe"
+}
+$IssName = if ($IsPrototype) { "TechBenchLab-Setup.iss" } else { "WorkshopOS-Setup.iss" }
+$AppLabel = if ($IsPrototype) { "TechBench Lab (prototype)" } else { "WorkshopOS (release)" }
 
-Write-Host "WorkshopOS client build script $ScriptVersion" -ForegroundColor Cyan
+Write-Host "$AppLabel client build script $ScriptVersion" -ForegroundColor Cyan
+Write-Host "  Channel=$Channel  Exe=$ExeName" -ForegroundColor DarkCyan
 Write-Host "  Unpackaged zip publish (WindowsPackageType=None, EnableMsixTooling=true)" -ForegroundColor DarkCyan
 Write-Host "  Repo: $Root"
 
@@ -230,7 +252,7 @@ if (Test-Path $assets) {
 
 # Prefer dotnet publish: --framework is valid on publish (not restore) and scopes TFM
 # to the entry project. ProjectReference GlobalPropertiesToRemove stops RID leak into Contracts.
-Write-Host "==> Publishing self-contained win-x64 ($Configuration) via dotnet publish"
+Write-Host "==> Publishing self-contained win-x64 ($Configuration / Channel=$Channel) via dotnet publish"
 Invoke-LoggedProcess -FilePath "dotnet" -Step "dotnet publish" -ArgumentList @(
     "publish"
     $Proj
@@ -254,12 +276,13 @@ Invoke-LoggedProcess -FilePath "dotnet" -Step "dotnet publish" -ArgumentList @(
     "/p:PublishReadyToRun=false"
     "/p:Version=$Version"
     "/p:InformationalVersion=$Version"
+    "/p:ClientChannel=$Channel"
     "-v"
     "n"
 )
 $usedEngine = "dotnet publish"
 
-$Exe = Join-Path $PublishDir "WorkshopOS.Client.exe"
+$Exe = Join-Path $PublishDir $ExeName
 if (-not (Test-Path $Exe)) {
     $candidates = @(
         (Join-Path $Root "apps\windows-client\WorkshopOS.Client\bin\x64\$Configuration\net8.0-windows10.0.19041.0\win-x64\publish"),
@@ -267,7 +290,7 @@ if (-not (Test-Path $Exe)) {
         (Join-Path $Root "apps\windows-client\WorkshopOS.Client\bin\$Configuration\net8.0-windows10.0.19041.0\win-x64\publish")
     )
     foreach ($Fallback in $candidates) {
-        if (Test-Path (Join-Path $Fallback "WorkshopOS.Client.exe")) {
+        if (Test-Path (Join-Path $Fallback $ExeName)) {
             Write-Warning "Copying output from $Fallback"
             Copy-Item -Path (Join-Path $Fallback "*") -Destination $PublishDir -Recurse -Force
             break
@@ -275,22 +298,23 @@ if (-not (Test-Path $Exe)) {
     }
 }
 
-$Exe = Join-Path $PublishDir "WorkshopOS.Client.exe"
+$Exe = Join-Path $PublishDir $ExeName
 if (-not (Test-Path $Exe)) {
     Write-Host "Publish folder contents:"
     Get-ChildItem $PublishDir -ErrorAction SilentlyContinue | Format-Table Name, Length
     Write-XamlCompilerDiagnostics
     throw @"
-WorkshopOS.Client.exe missing after $usedEngine - refusing to create a zip.
+$ExeName missing after $usedEngine - refusing to create a zip.
 
 If you still see ExpandPriContent / Pri.Tasks.dll / XamlCompiler errors:
-  1. Confirm this script printed ``WorkshopOS client build script v8``
+  1. Confirm this script printed ``... client build script v9``
   2. Confirm csproj has ``<EnableMsixTooling>true</EnableMsixTooling>``
-  3. Open Visual Studio Installer -> Modify -> enable:
+  3. For prototype: confirm ``/p:ClientChannel=Prototype`` was passed
+  4. Open Visual Studio Installer -> Modify -> enable:
        - Workload: WinUI application development
        - Individual: Windows App Packaging, Windows 10/11 SDK
-  4. Re-run from Developer PowerShell for VS
-  5. Read packaging\out\logs\publish-last.log for the real XAML line
+  5. Re-run from Developer PowerShell for VS
+  6. Read packaging\out\logs\publish-last.log for the real XAML line
 
 Guide: https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/set-up-your-development-environment
 "@
@@ -305,13 +329,13 @@ if ($fileCount -lt 5) {
 Write-Host "==> Published $fileCount files via $usedEngine -> $PublishDir" -ForegroundColor Green
 
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-$ZipPath = Join-Path $DistDir "WorkshopOS-Client-win-x64-v$Version.zip"
+$ZipPath = Join-Path $DistDir $ZipLeaf
 if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
 Compress-Archive -Path (Join-Path $PublishDir "*") -DestinationPath $ZipPath
 Write-Host "Portable zip: $ZipPath" -ForegroundColor Green
 
 if ($SkipInstaller) {
-    Write-Host "Skipping Inno Setup. Extract the zip and run WorkshopOS.Client.exe"
+    Write-Host "Skipping Inno Setup. Extract the zip and run $ExeName"
     exit 0
 }
 
@@ -325,10 +349,11 @@ if (-not $Iscc) {
     exit 0
 }
 
-$Iss = Join-Path $Root "packaging\WorkshopOS-Setup.iss"
-Write-Host "==> Building installer"
+$Iss = Join-Path $Root "packaging\$IssName"
+Write-Host "==> Building installer ($IssName)"
 & $Iscc "/DMyAppVersion=$Version" "/DPublishDir=$PublishDir" "/DDistDir=$DistDir" $Iss
 Assert-LastExit "Inno Setup"
 
-Write-Host "Installer: $(Join-Path $DistDir "WorkshopOS-Setup-$Version.exe")" -ForegroundColor Green
+Write-Host "Installer: $(Join-Path $DistDir $SetupLeaf)" -ForegroundColor Green
 Write-Host "Connect tip: http://<server>:5088/connect"
+Write-Host "Channel=$Channel - settings live under %LOCALAPPDATA%\$(if ($IsPrototype) { 'TechBenchLab' } else { 'WorkshopOS' })"

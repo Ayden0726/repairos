@@ -16,13 +16,20 @@ public sealed class PosService : IPosService
     private readonly IAuditService _audit;
     private readonly ISettingsService _settings;
     private readonly IInvoiceService _invoices;
+    private readonly IPromoCodeService _promos;
 
-    public PosService(WorkshopDbContext db, IAuditService audit, ISettingsService settings, IInvoiceService invoices)
+    public PosService(
+        WorkshopDbContext db,
+        IAuditService audit,
+        ISettingsService settings,
+        IInvoiceService invoices,
+        IPromoCodeService promos)
     {
         _db = db;
         _audit = audit;
         _settings = settings;
         _invoices = invoices;
+        _promos = promos;
     }
 
     public Task<IReadOnlyList<PosProviderInfoDto>> ListProvidersAsync(CancellationToken ct = default)
@@ -189,7 +196,40 @@ public sealed class PosService : IPosService
         else if (provider is "None" && method is "Eftpos" or "Card")
             provider = "ManualEftpos";
 
-        var (discountPercent, discountLabel) = ResolveDiscount(request, posSettings);
+        decimal cartPct = 0m;
+        decimal repairPct = 0m;
+        decimal promoAmountLeft = 0m;
+        var promoForCart = false;
+        var promoForRepair = false;
+        Guid? promoId = null;
+        decimal discountPercent;
+        string? discountLabel;
+        if (!string.IsNullOrWhiteSpace(request.PromoCode))
+        {
+            var promo = await _promos.ResolveAsync(request.PromoCode, hasLines, hasRepair, ct);
+            promoId = promo.Id;
+            discountLabel = promo.Label;
+            if (string.Equals(promo.Kind, "Amount", StringComparison.OrdinalIgnoreCase))
+            {
+                promoAmountLeft = promo.Value;
+                promoForCart = promo.ForCart;
+                promoForRepair = promo.ForRepair;
+                discountPercent = 0m;
+            }
+            else
+            {
+                if (promo.ForCart) cartPct = promo.Value;
+                if (promo.ForRepair) repairPct = promo.Value;
+                discountPercent = Math.Max(cartPct, repairPct);
+            }
+        }
+        else
+        {
+            var preset = ResolveDiscount(request, posSettings);
+            cartPct = repairPct = preset.Percent;
+            discountPercent = preset.Percent;
+            discountLabel = preset.Label;
+        }
 
         // --- Retail cart lines ---
         var prepared = new List<(Guid? ItemId, InventoryItem? Item, Guid? UsedId, UsedDevice? Used, string Description, string? Sku, decimal Qty, decimal UnitPrice, decimal LineTotal)>();
@@ -248,9 +288,15 @@ public sealed class PosService : IPosService
         }
 
         var cartGross = prepared.Sum(p => p.LineTotal);
-        var cartDiscount = discountPercent > 0
-            ? PricingCalculator.RoundMoney(cartGross * discountPercent / 100m)
+        var cartDiscount = cartPct > 0
+            ? PricingCalculator.RoundMoney(cartGross * cartPct / 100m)
             : 0m;
+        if (promoForCart && promoAmountLeft > 0)
+        {
+            var take = Math.Min(promoAmountLeft, Math.Max(0m, cartGross - cartDiscount));
+            cartDiscount = PricingCalculator.RoundMoney(cartDiscount + take);
+            promoAmountLeft -= take;
+        }
         var cartNet = Math.Max(0m, cartGross - cartDiscount);
 
         // --- Repair invoice / payment ---
@@ -276,10 +322,18 @@ public sealed class PosService : IPosService
 
             // Apply discount by reducing invoice totals so the ticket can close at $0 balance.
             // Partial AmountToPay (deposit) skips reduction — discount is for final payoff.
-            var applyingBalanceDiscount = discountPercent > 0 && request.AmountToPay is null;
+            var applyingBalanceDiscount = request.AmountToPay is null && (repairPct > 0 || (promoForRepair && promoAmountLeft > 0));
             if (applyingBalanceDiscount)
             {
-                repairDiscountAmount = PricingCalculator.RoundMoney(balance * discountPercent / 100m);
+                repairDiscountAmount = repairPct > 0
+                    ? PricingCalculator.RoundMoney(balance * repairPct / 100m)
+                    : 0m;
+                if (promoForRepair && promoAmountLeft > 0)
+                {
+                    var take = Math.Min(promoAmountLeft, Math.Max(0m, balance - repairDiscountAmount));
+                    repairDiscountAmount = PricingCalculator.RoundMoney(repairDiscountAmount + take);
+                    promoAmountLeft -= take;
+                }
                 if (repairDiscountAmount > 0)
                 {
                     var newInclusive = Math.Max(0m, PricingCalculator.RoundMoney(repairInvoice.Total - repairDiscountAmount));
@@ -577,8 +631,12 @@ public sealed class PosService : IPosService
                 sale.PaymentProvider,
                 sale.RepairTicketId,
                 sale.IsDeposit,
-                sale.DiscountPercent
+                sale.DiscountPercent,
+                request.PromoCode
             }, ct: ct);
+
+        if (promoId is Guid usedPromo)
+            await _promos.ConsumeAsync(usedPromo, actorId, ct);
 
         return await GetSaleAsync(sale.Id, ct);
     }

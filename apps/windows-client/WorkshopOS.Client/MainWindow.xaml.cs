@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WorkshopOS.Client.Services;
 
 namespace WorkshopOS.Client;
 
@@ -10,9 +11,10 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Title = "WorkshopOS";
+        Title = ClientBrand.AppName;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppTitleText.Text = ClientBrand.AppName;
 
         // ALWAYS open ServerConnect (pairing / URL) first.
         // Never start on Bootstrap / "Connecting to server…" — that splash hung users

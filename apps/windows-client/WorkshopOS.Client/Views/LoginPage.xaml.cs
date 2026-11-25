@@ -20,6 +20,8 @@ public sealed partial class LoginPage : Page
         ViewModel.OnLoggedIn = () => Frame.Navigate(typeof(ShellPage));
         Loaded += (_, _) =>
         {
+            BrandTitleText.Text = ClientBrand.ShopBrand;
+            BrandSubtitleText.Text = ClientAppInfo.BannerText;
             SyncThemeToggle();
             ApplyModeUi();
             RefreshPinDots();
@@ -100,11 +102,11 @@ public sealed partial class LoginPage : Page
         App.Services.GetRequiredService<IAppSettingsStore>().ClearConnection();
         if (App.MainWindowInstance is MainWindow window)
         {
-            window.AppRootFrame.Navigate(typeof(ServerConnectPage), "Choose a different WorkshopOS server.");
+            window.AppRootFrame.Navigate(typeof(ServerConnectPage), $"Choose a different {ClientBrand.AppName} server.");
             return;
         }
 
-        Frame.Navigate(typeof(ServerConnectPage), "Choose a different WorkshopOS server.");
+        Frame.Navigate(typeof(ServerConnectPage), $"Choose a different {ClientBrand.AppName} server.");
     }
 
     private void ThemeLight_Click(object sender, RoutedEventArgs e)

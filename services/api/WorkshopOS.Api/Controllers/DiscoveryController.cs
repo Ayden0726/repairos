@@ -159,6 +159,11 @@ public sealed class DiscoveryController : ControllerBase
     ul.urls li { margin: 6px 0; }
     a { color: var(--accent); }
     .foot { margin-top: 24px; font-size: 0.85rem; color: var(--muted); }
+    button.copy { margin-top: 12px; background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+      padding: 10px 14px; font-size: 0.95rem; cursor: pointer; }
+    button.copy:active { opacity: 0.85; }
+    .paste { margin-top: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 0.95rem;
+      background: #ecfeff; padding: 10px 12px; border-radius: 8px; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -168,16 +173,19 @@ public sealed class DiscoveryController : ControllerBase
 
     <div class="card">
       <div class="label">Pairing code</div>
-      <div class="code">{{d.PairingCode}}</div>
-      <p class="sub" style="margin:12px 0 0">Enter this code in the Windows client, or tap <em>Find on this network</em>.</p>
+      <div class="code" id="pairingCode">{{d.PairingCode}}</div>
+      <button type="button" class="copy" id="copyCode">Copy code</button>
+      <p class="sub" style="margin:12px 0 0">Easiest: copy the line below and paste it into the Windows app pairing box.</p>
+      <div class="paste" id="pasteLine">{{d.PairingCode}} {{System.Net.WebUtility.HtmlEncode(primaryUrl)}}</div>
+      <button type="button" class="copy" id="copyPaste">Copy code + URL</button>
     </div>
 
     <div class="card">
       <div class="label">How to connect</div>
       <ol>
         <li>Install the <strong>WorkshopOS</strong> Windows app on a shop PC.</li>
-        <li>Open the app → enter pairing code <strong>{{d.PairingCode}}</strong> → Connect.</li>
-        <li>Or choose <strong>Find on this network</strong> (same LAN as this server).</li>
+        <li>Open the app → paste the code+URL line, or tap <strong>Find on this network</strong>.</li>
+        <li>Or enter pairing code <strong>{{d.PairingCode}}</strong> alone (same Wi‑Fi).</li>
         <li>{{setupLine}}</li>
       </ol>
     </div>
@@ -185,11 +193,24 @@ public sealed class DiscoveryController : ControllerBase
     <div class="card">
       <div class="label">Server addresses</div>
       <ul class="urls">{{urls}}</ul>
-      <p class="sub" style="margin-top:12px">Manual URL fallback: paste one of these into the client.</p>
+      <p class="sub" style="margin-top:12px">You can also paste any of these URLs straight into the app.</p>
     </div>
 
     <p class="foot">API health: <a href="/api/health">/api/health</a> · Discovery: <a href="/api/discovery">/api/discovery</a> · Primary: <code>{{System.Net.WebUtility.HtmlEncode(primaryUrl)}}</code></p>
   </main>
+  <script>
+    function copyText(id, btn) {
+      const el = document.getElementById(id);
+      const text = el.innerText.trim();
+      navigator.clipboard.writeText(text).then(() => {
+        const prev = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => btn.textContent = prev, 1200);
+      });
+    }
+    document.getElementById('copyCode').onclick = function () { copyText('pairingCode', this); };
+    document.getElementById('copyPaste').onclick = function () { copyText('pasteLine', this); };
+  </script>
 </body>
 </html>
 """;

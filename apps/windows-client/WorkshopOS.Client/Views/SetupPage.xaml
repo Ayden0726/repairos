@@ -9,75 +9,49 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <Grid Padding="32,20,32,0" ColumnSpacing="12">
+    <Grid Padding="24,16,24,0" ColumnSpacing="8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <StackPanel Spacing="4">
-        <TextBlock Text="First-run setup" FontSize="24" FontWeight="SemiBold"
-                   Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
-        <TextBlock Text="Tell us about your workshop. You can switch Full shop ↔ Home later in Settings."
-                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
-        <Button x:Name="ThemeLightBtn" Content="Light" Click="ThemeLight_Click" Padding="10,4" MinWidth="56" />
-        <Button x:Name="ThemeDarkBtn" Content="Dark" Click="ThemeDark_Click" Padding="10,4" MinWidth="56"
+      <TextBlock Text="Set up your workshop" FontSize="22" FontWeight="SemiBold"
+                 Foreground="{ThemeResource WorkshopTextPrimaryBrush}"
+                 VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+        <Button x:Name="ThemeLightBtn" Content="Light" Click="ThemeLight_Click" Padding="8,3" MinWidth="48" />
+        <Button x:Name="ThemeDarkBtn" Content="Dark" Click="ThemeDark_Click" Padding="8,3" MinWidth="48"
                 Style="{StaticResource AccentButtonStyle}" />
       </StackPanel>
     </Grid>
 
     <ScrollViewer Grid.Row="1" Background="{ThemeResource WorkshopPageBackgroundBrush}">
-      <StackPanel MaxWidth="640" Padding="32" Spacing="12"
+      <StackPanel MaxWidth="480" Padding="24" Spacing="10"
                   Background="{ThemeResource WorkshopPageBackgroundBrush}">
-        <TextBox Header="Business or workshop name" Text="{x:Bind ViewModel.BusinessName, Mode=TwoWay}"
+        <TextBox Header="Workshop name" Text="{x:Bind ViewModel.BusinessName, Mode=TwoWay}"
                  PlaceholderText="e.g. Ayden's Phone Repairs" />
 
-        <TextBlock Text="How will you use WorkshopOS?" FontWeight="SemiBold" Margin="0,8,0,0"
-                   Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
-        <TextBlock Text="Home mode keeps the nav short and adds guided intake, job templates, and simple money. Full shop unlocks bookings, POS, multi-site, staff, and the rest. You can switch later in Settings → App."
-                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
-        <ComboBox x:Name="WorkshopStyleCombo" Header="Workshop profile" HorizontalAlignment="Stretch"
+        <ComboBox x:Name="WorkshopStyleCombo" Header="Shop type" HorizontalAlignment="Stretch"
                   SelectionChanged="WorkshopStyleCombo_SelectionChanged">
-          <ComboBoxItem Content="Full shop — counter, staff, and full modules" Tag="FullShop" IsSelected="True" />
-          <ComboBoxItem Content="Home / side hustle — slim nav, guided jobs, simple money" Tag="Home" />
+          <ComboBoxItem Content="Home / side hustle (recommended)" Tag="Home" IsSelected="True" />
+          <ComboBoxItem Content="Full shop" Tag="FullShop" />
         </ComboBox>
-        <CheckBox Content="Show beginner tips on Home, New repair, and Parts"
-                  IsChecked="{x:Bind ViewModel.ShowBeginnerTips, Mode=TwoWay}"
+
+        <TextBox Header="Phone (optional)" Text="{x:Bind ViewModel.Phone, Mode=TwoWay}" />
+        <CheckBox Content="GST registered" IsChecked="{x:Bind ViewModel.GstRegistered, Mode=TwoWay}"
                   Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
 
-        <Grid ColumnSpacing="12">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition /><ColumnDefinition />
-          </Grid.ColumnDefinitions>
-          <TextBox Grid.Column="0" Header="Phone" Text="{x:Bind ViewModel.Phone, Mode=TwoWay}" />
-          <TextBox Grid.Column="1" Header="Email" Text="{x:Bind ViewModel.Email, Mode=TwoWay}" />
-        </Grid>
-        <TextBox Header="ABN" Text="{x:Bind ViewModel.Abn, Mode=TwoWay}" />
-        <TextBox Header="Address" Text="{x:Bind ViewModel.Address, Mode=TwoWay}" />
-        <Grid ColumnSpacing="12">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition /><ColumnDefinition Width="100" /><ColumnDefinition Width="120" />
-          </Grid.ColumnDefinitions>
-          <TextBox Header="Suburb" Text="{x:Bind ViewModel.Suburb, Mode=TwoWay}" />
-          <TextBox Grid.Column="1" Header="State" Text="{x:Bind ViewModel.State, Mode=TwoWay}" />
-          <TextBox Grid.Column="2" Header="Postcode" Text="{x:Bind ViewModel.Postcode, Mode=TwoWay}" />
-        </Grid>
-        <CheckBox Content="GST registered (default 10%)" IsChecked="{x:Bind ViewModel.GstRegistered, Mode=TwoWay}"
-                  Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
-        <TextBlock Text="Owner account" FontWeight="SemiBold" Margin="0,12,0,0"
+        <TextBlock Text="Your login" FontWeight="SemiBold" Margin="0,8,0,0"
                    Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
-        <TextBox Header="Full name" Text="{x:Bind ViewModel.OwnerName, Mode=TwoWay}" />
+        <TextBox Header="Your name" Text="{x:Bind ViewModel.OwnerName, Mode=TwoWay}" />
         <TextBox Header="Email" Text="{x:Bind ViewModel.OwnerEmail, Mode=TwoWay}" />
         <PasswordBox Header="Password" PasswordChanged="OwnerPassword_PasswordChanged" />
-        <TextBlock Text="At least 10 characters with upper, lower and a number."
-                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" />
-        <PasswordBox Header="Workshop PIN (optional, 4–8 digits)" PasswordChanged="OwnerPin_PasswordChanged" />
-        <TextBlock Text="PIN is for quick tablet sign-in on the bench. Leave blank to skip."
-                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" />
+        <PasswordBox Header="PIN for the bench (optional)" PasswordChanged="OwnerPin_PasswordChanged" />
+
         <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}"
                    Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-        <Button Content="Complete setup" Command="{x:Bind ViewModel.CompleteCommand}" Style="{StaticResource AccentButtonStyle}" />
+        <Button Content="Finish" Command="{x:Bind ViewModel.CompleteCommand}"
+                Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
+                Margin="0,4,0,0" />
       </StackPanel>
     </ScrollViewer>
   </Grid>

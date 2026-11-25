@@ -1,0 +1,66 @@
+TechBench NQ / WorkshopOS — native Windows app 1.2.43
+=====================================================
+
+This is the REAL desktop app (WinUI 3), not the browser preview.
+
+Architecture
+------------
+  WorkshopOS-Setup-1.2.43.exe   (Windows client)
+           |
+           v
+  Docker server API :5088  +  PostgreSQL
+           |
+           v
+  Pairing code at http://<server>:5088/connect
+
+1.2.43 changes (on 1.2.42)
+-------------------------
+- All former Lab/prototype features are in the MAIN WorkshopOS build
+- Owner factory wipe (Yes x3 + WIPE + password) → setup wizard
+- Easier pairing + Settings pairing code show/regenerate
+- Settings → Ideas tab (shipped + backlog)
+- Version stamp 1.2.43
+
+=====================================================
+A) UPDATE SERVER (Linux / WSL)
+=====================================================
+
+cd ~/workshopos
+./scripts/get-workshopos.sh --update
+
+# Or:
+./scripts/restart-workshopos.sh --update
+
+Then open:  http://127.0.0.1:5088/connect
+
+=====================================================
+B) BUILD CLIENT (Windows 10/11 x64)
+=====================================================
+
+IMPORTANT: cd to the repo first (not Visual Studio\18\Community).
+
+  cd C:\Users\ayden\src\repairos
+
+  powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1 `
+    -Channel Release -Configuration Release -Version 1.2.43
+
+  # Or GitHub + build:
+  powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.43.ps1
+  powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-1.2.43.ps1 -SkipGitHub
+
+Outputs:
+  packaging\dist\WorkshopOS-Client-win-x64-v1.2.43.zip
+  packaging\dist\WorkshopOS-Setup-1.2.43.exe   (if Inno installed)
+
+Optional Lab channel (same features, different names):
+  powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1 `
+    -Channel Prototype -Version 1.2.43
+
+=====================================================
+C) USE THE APP
+=====================================================
+
+1. Install/run WorkshopOS-Setup-1.2.43.exe
+2. Pair / Find / paste URL
+3. Setup if needed, then PIN or password sign-in
+4. Owner wipe and Ideas live under Settings → Server / Ideas

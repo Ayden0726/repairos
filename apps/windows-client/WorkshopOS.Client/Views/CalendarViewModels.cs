@@ -474,7 +474,7 @@ public partial class CalendarViewModel : ObservableObject
         }
         else
         {
-            fromLocal = VisibleMonth.AddDays(-(int)VisibleMonth.DayOfWeek);
+            fromLocal = StartOfWeek(VisibleMonth);
             // 6 weeks grid
             toLocalExclusive = fromLocal.AddDays(42);
             MonthTitle = VisibleMonth.ToString("MMMM yyyy");
@@ -609,8 +609,12 @@ public partial class CalendarViewModel : ObservableObject
     private static CalendarDayVm CreateTransientDay(DateTime date) =>
         new(date, true);
 
-    private static DateTime StartOfWeek(DateTime date) =>
-        date.Date.AddDays(-(int)date.DayOfWeek);
+    /// <summary>Monday-start week for Australia/Brisbane shop calendars.</summary>
+    private static DateTime StartOfWeek(DateTime date)
+    {
+        var diff = ((int)date.DayOfWeek + 6) % 7;
+        return date.Date.AddDays(-diff);
+    }
 
     partial void OnShowCancelledChanged(bool value)
     {

@@ -1,0 +1,22 @@
+TechBench NQ / WorkshopOS — native Windows app 1.2.44
+=====================================================
+
+1.2.44 — simple / minimal
+-------------------------
+- Home workshop is the default at setup
+- Slimmer Settings (home hides full-shop tabs; Ideas tab removed from UI)
+- Shorter login / connect / dashboard copy
+- Left nav still nests extras under More
+- Owner wipe + pairing still available under Settings → Server
+
+Build client (Windows, repo root):
+  cd C:\Users\ayden\src\repairos
+  git pull
+  powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1 -Channel Release -Version 1.2.44
+
+Update server:
+  cd ~/workshopos && bash ./scripts/get-workshopos.sh --update
+
+Outputs:
+  packaging\dist\WorkshopOS-Client-win-x64-v1.2.44.zip
+  packaging\dist\WorkshopOS-Setup-1.2.44.exe

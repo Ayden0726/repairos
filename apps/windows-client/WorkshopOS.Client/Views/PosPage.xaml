@@ -172,6 +172,9 @@
           <TextBox Header="Custom discount %"
                    Text="{x:Bind ViewModel.CustomDiscountPercent, Mode=TwoWay}"
                    PlaceholderText="Overrides preset when set" />
+          <TextBox Header="Promo code"
+                   Text="{x:Bind ViewModel.PromoCode, Mode=TwoWay}"
+                   PlaceholderText="Owner code — replaces the discount above" />
           <ComboBox Header="Pay mode (repairs)" HorizontalAlignment="Stretch"
                     ItemsSource="{x:Bind ViewModel.PayModes, Mode=OneWay}"
                     SelectedItem="{x:Bind ViewModel.PayMode, Mode=TwoWay}" />
