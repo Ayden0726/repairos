@@ -21,6 +21,7 @@ public partial class App : Application
         sc.AddSingleton<NotificationCenter>();
         sc.AddSingleton<TrayIconService>();
         sc.AddSingleton<ApiClient>();
+        sc.AddSingleton<PrintQueueWorker>();
         sc.AddTransient<ServerConnectViewModel>();
         sc.AddTransient<SetupViewModel>();
         sc.AddTransient<LoginViewModel>();
@@ -36,6 +37,7 @@ public partial class App : Application
         sc.AddTransient<BoardViewModel>();
         sc.AddTransient<BayMapViewModel>();
         sc.AddTransient<OwnerHubViewModel>();
+        sc.AddTransient<ShiftViewModel>();
         sc.AddTransient<ServerConnectPage>();
         sc.AddTransient<SetupPage>();
         sc.AddTransient<LoginPage>();
@@ -51,6 +53,7 @@ public partial class App : Application
         sc.AddTransient<BoardPage>();
         sc.AddTransient<BayMapPage>();
         sc.AddTransient<OwnerHubPage>();
+        sc.AddTransient<ShiftPage>();
         Services = sc.BuildServiceProvider();
     }
 

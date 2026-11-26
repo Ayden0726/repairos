@@ -256,6 +256,33 @@ public sealed class ApiClient
 
     public string BoardUrl => $"{BaseUrl}/board";
 
+    public Task<WhosNextDto> GetWhosNextAsync() => GetAsync<WhosNextDto>("/api/whos-next");
+    public Task<PromiseLoadDto> GetPromiseLoadAsync(string date) => GetAsync<PromiseLoadDto>($"/api/promise-load?date={Uri.EscapeDataString(date)}");
+    public Task<IntakeLookupDto> IntakeLookupAsync(string raw) => PostAsync<IntakeLookupDto>("/api/intake/lookup", new { raw });
+    public Task<StatusLinkDto> CreateStatusLinkAsync(string jobId) => PostAsync<StatusLinkDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/status-link", new { });
+    public Task<KnowledgeDto> GetKnowledgeAsync(string model) => GetAsync<KnowledgeDto>($"/api/models/knowledge?model={Uri.EscapeDataString(model)}");
+    public Task<PartConflictsDto> GetPartConflictsAsync(string partId, string? model = null)
+    {
+        var path = $"/api/parts/{Uri.EscapeDataString(partId)}/conflicts";
+        if (!string.IsNullOrWhiteSpace(model)) path += $"?model={Uri.EscapeDataString(model)}";
+        return GetAsync<PartConflictsDto>(path);
+    }
+    public Task ReissueQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/reissue", new { });
+    public Task<MarginDto> ExplainQuoteAsync(string jobId) => GetAsync<MarginDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/explain");
+    public Task<CashDriftDto> GetCashDriftAsync() => GetAsync<CashDriftDto>("/api/reports/cash-drift");
+    public Task<HealthDetailDto> GetHealthDetailAsync() => GetAsync<HealthDetailDto>("/api/health/detail");
+    public Task ExportFailoverAsync() => PostAsync("/api/failover/export", new { });
+    public Task<PrintQueueResponseDto> GetPrintQueueAsync() => GetAsync<PrintQueueResponseDto>("/api/print-queue");
+    public Task EnqueuePrintAsync(string kind, string path, string label, string? jobId = null) =>
+        PostAsync("/api/print-queue", new { kind, path, label, jobId });
+    public Task MarkPrintAsync(string id, string action) => PostAsync($"/api/print-queue/{Uri.EscapeDataString(id)}/{action}", new { });
+    public Task<SmsTemplatesDto> GetSmsTemplatesAsync() => GetAsync<SmsTemplatesDto>("/api/sms-templates");
+    public Task SaveSmsTemplatesAsync(object body) => PutAsync("/api/sms-templates", body);
+    public Task<HandoverScriptDto> GetHandoverScriptAsync() => GetAsync<HandoverScriptDto>("/api/handover-script");
+    public Task<ShiftDto> GetShiftAsync(string kind) => GetAsync<ShiftDto>($"/api/shift/{kind}");
+    public Task CompleteShiftAsync(string kind, IEnumerable<string> checkedSteps, string? note = null) =>
+        PostAsync($"/api/shift/{kind}", new { @checked = checkedSteps, note });
+
     public async Task<byte[]> DownloadBytesAsync(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");

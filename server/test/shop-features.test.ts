@@ -71,5 +71,28 @@ describe("shop features", () => {
 
     const eta = await api("PUT", `/api/jobs/${convert.json.id}/parts-eta`, { eta: "Fri", note: "OLED ordered" });
     expect(eta.status).toBe(200);
+
+    const next = await api("GET", "/api/whos-next");
+    expect(next.status).toBe(200);
+
+    const lookup = await api("POST", "/api/intake/lookup", { raw: "iPhone 13" });
+    expect(lookup.status).toBe(200);
+    expect(lookup.json.brand).toBe("Apple");
+
+    const knowledge = await api("GET", "/api/models/knowledge?model=iPhone%2013");
+    expect(knowledge.status).toBe(200);
+    expect(knowledge.json.knowledge?.body).toBeTruthy();
+
+    const status = await api("POST", `/api/jobs/${convert.json.id}/status-link`, {});
+    expect(status.status).toBe(200);
+    expect(status.json.url).toContain("/s/");
+
+    const health = await api("GET", "/api/health/detail");
+    expect(health.status).toBe(200);
+    expect(health.json.squareMode).toBeTruthy();
+
+    const shift = await api("GET", "/api/shift/open");
+    expect(shift.status).toBe(200);
+    expect(shift.json.steps.length).toBeGreaterThan(0);
   });
 });

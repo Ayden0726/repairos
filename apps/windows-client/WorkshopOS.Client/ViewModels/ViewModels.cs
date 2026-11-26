@@ -328,16 +328,19 @@ public partial class ShellViewModel : ObservableObject
     private readonly AuthSession _session;
     private readonly NotificationCenter _notifications;
     private readonly TrayIconService _tray;
+    private readonly PrintQueueWorker _printQueue;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _started;
     private int _lastReadyCount = -1;
+    private int _lastWalkInCount = -1;
 
-    public ShellViewModel(ApiClient api, AuthSession session, NotificationCenter notifications, TrayIconService tray)
+    public ShellViewModel(ApiClient api, AuthSession session, NotificationCenter notifications, TrayIconService tray, PrintQueueWorker printQueue)
     {
         _api = api;
         _session = session;
         _notifications = notifications;
         _tray = tray;
+        _printQueue = printQueue;
         UserDisplay = session.User is null ? "" : $"{session.User.Name} · {session.User.Role}";
         BrandTitle = ClientBrand.AppName;
         BusinessName = ClientBrand.BusinessName;
@@ -361,6 +364,10 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private string bannerMessage = "";
     [ObservableProperty] private string unreadText = "";
     [ObservableProperty] private Visibility badgeVisibility = Visibility.Collapsed;
+    [ObservableProperty] private string whosNextText = "Who’s next: loading…";
+    [ObservableProperty] private string healthText = "";
+    [ObservableProperty] private string? readyJobId;
+    [ObservableProperty] private string? walkInId;
 
     public async Task StartAsync()
     {
@@ -402,8 +409,36 @@ public partial class ShellViewModel : ObservableObject
             _notifications.IngestServer(notes.Notifications);
             _tray.UpdateTip($"Workshop OS · {inbox.ReadyCount} ready · {inbox.LowStockCount} low · {inbox.WalkInCount} waiting");
             if (inbox.ReadyCount > _lastReadyCount && _lastReadyCount >= 0)
+            {
                 _tray.Balloon("Ready for pickup", $"{inbox.ReadyCount} job(s) waiting at the counter");
+                SoundCues.Ready();
+            }
+            if (inbox.WalkInCount > _lastWalkInCount && _lastWalkInCount >= 0)
+                SoundCues.WalkIn();
             _lastReadyCount = inbox.ReadyCount;
+            _lastWalkInCount = inbox.WalkInCount;
+
+            var next = await _api.GetWhosNextAsync();
+            ReadyJobId = next.Ready?.Id;
+            WalkInId = next.WalkIn?.Id;
+            var readyBit = next.Ready is null ? "No ready jobs" : $"Ready {next.Ready.Number} · {next.Ready.CustomerName}";
+            var walkBit = next.WalkIn is null ? "No walk-ins" : $"Walk-in {next.WalkIn.Name}";
+            WhosNextText = $"Who’s next: {walkBit}  ·  {readyBit}";
+
+            var health = await _api.GetHealthDetailAsync();
+            var backup = health.BackupStale ? "Backup stale" : $"Backup {health.LastBackupAgeHours ?? 0}h";
+            HealthText = $"{health.SquareMode} · {health.SmsStatus} · {backup} · print {health.PrintQueueDepth}";
+            if (health.BackupStale)
+                _notifications.Raise("Backup overdue", "Run an owner backup or failover export.", "health", null, "health:backup", toastOs: true);
+
+            var drift = await _api.GetCashDriftAsync();
+            if (!string.IsNullOrWhiteSpace(drift.Alert))
+            {
+                _notifications.Raise("Cash drift", drift.Alert!, "money", null, $"drift:{DateTime.UtcNow:yyyyMMdd}", toastOs: true);
+                SoundCues.Alert();
+            }
+
+            await _printQueue.TickAsync();
         }
         catch
         {
@@ -507,14 +542,58 @@ public partial class NewJobViewModel : ObservableObject
     public NewJobViewModel(ApiClient api) => _api = api;
 
     public Action<string>? Created { get; set; }
+    public ObservableCollection<string> FaultChips { get; } = new();
+    [ObservableProperty] private string scanRaw = "";
     [ObservableProperty] private string customerName = "";
     [ObservableProperty] private string customerPhone = "";
     [ObservableProperty] private string make = "Apple";
     [ObservableProperty] private string model = "";
+    [ObservableProperty] private string imei = "";
     [ObservableProperty] private string fault = "";
+    [ObservableProperty] private string promisedOn = "";
     [ObservableProperty] private string intakeMode = "assessment";
+    [ObservableProperty] private string? promiseWarning;
+    [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
+    [ObservableProperty] private bool printLabelAfter = true;
+
+    [RelayCommand]
+    private async Task LookupScanAsync()
+    {
+        Error = null;
+        try
+        {
+            var result = await _api.IntakeLookupAsync(ScanRaw.Trim());
+            if (!string.IsNullOrWhiteSpace(result.Brand)) Make = result.Brand!;
+            if (!string.IsNullOrWhiteSpace(result.Model)) Model = result.Model!;
+            if (!string.IsNullOrWhiteSpace(result.Imei)) Imei = result.Imei!;
+            if (result.Customer is not null)
+            {
+                CustomerName = result.Customer.Name;
+                CustomerPhone = result.Customer.Phone;
+            }
+            FaultChips.Clear();
+            foreach (var chip in result.FaultChips) FaultChips.Add(chip);
+            Info = "Scan applied. Pick a fault chip or type the fault.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public void ApplyFaultChip(string chip) => Fault = string.IsNullOrWhiteSpace(Fault) ? chip : $"{Fault}; {chip}";
+
+    [RelayCommand]
+    private async Task CheckPromiseAsync()
+    {
+        PromiseWarning = null;
+        if (string.IsNullOrWhiteSpace(PromisedOn)) return;
+        try
+        {
+            var load = await _api.GetPromiseLoadAsync(PromisedOn.Trim());
+            PromiseWarning = load.Warning;
+        }
+        catch (Exception ex) { PromiseWarning = ex.Message; }
+    }
 
     [RelayCommand]
     private async Task CreateAsync()
@@ -522,6 +601,7 @@ public partial class NewJobViewModel : ObservableObject
         Busy = true; Error = null;
         try
         {
+            await CheckPromiseAsync();
             var customer = await _api.CreateCustomerAsync(CustomerName.Trim(), CustomerPhone.Trim());
             var job = await _api.CreateJobAsync(new
             {
@@ -530,12 +610,17 @@ public partial class NewJobViewModel : ObservableObject
                 brand = Make.Trim(),
                 model = Model.Trim(),
                 fault = Fault.Trim(),
-                intakeMode = IntakeMode == "accepted" ? "repair" : "assessment",
+                intakeMode = IntakeMode == "accepted" || IntakeMode == "repair" ? "repair" : "assessment",
                 damage = "",
                 accessories = "",
-                imei = "",
-                serialNumber = ""
+                imei = Imei.Trim(),
+                serialNumber = "",
+                promisedOn = string.IsNullOrWhiteSpace(PromisedOn) ? null : PromisedOn.Trim(),
             });
+            if (PrintLabelAfter)
+            {
+                await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(job.Id)}/label.pdf", $"Job {job.Number}", job.Id);
+            }
             Created?.Invoke(job.Id);
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -563,6 +648,11 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string partsEtaNote = "";
     [ObservableProperty] private string warrantyIssue = "";
     [ObservableProperty] private string? selectedPresetId;
+    [ObservableProperty] private string knowledgeText = "";
+    [ObservableProperty] private string marginText = "";
+    [ObservableProperty] private string explainText = "";
+    [ObservableProperty] private string statusLinkText = "";
+    [ObservableProperty] private string conflictText = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
@@ -570,6 +660,8 @@ public partial class JobDetailViewModel : ObservableObject
     public ObservableCollection<string> Payments { get; } = new();
     public ObservableCollection<CheckDto> Checks { get; } = new();
     public ObservableCollection<PresetDto> Presets { get; } = new();
+    public ObservableCollection<string> HandoverSteps { get; } = new();
+    public ObservableCollection<string> PhotoLabels { get; } = new();
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -584,6 +676,11 @@ public partial class JobDetailViewModel : ObservableObject
             CustomerPhone = Bundle.Customer.Phone;
             FaultText = Bundle.Job.Fault ?? "";
             MoneyText = $"Parts {Money.Aud(Bundle.Money.PartsCents)} · Labour {Money.Aud(Bundle.Money.LabourCents)} · Total {Money.Aud(Bundle.Money.TotalCents)} · Due {Money.Aud(Bundle.Money.RepairDueCents + Bundle.Money.DiagnosticDueCents)}";
+            if (Bundle.Margin is not null)
+            {
+                MarginText = $"Contribution {Money.Aud(Bundle.Margin.ContributionCents)} (parts sell {Money.Aud(Bundle.Margin.PartSellCents)} − cost {Money.Aud(Bundle.Margin.PartCostCents)} + labour {Money.Aud(Bundle.Margin.LabourCents)})";
+                ExplainText = string.Join("\n", Bundle.Margin.Explanation);
+            }
             TrayLocation = Bundle.Job.Tray ?? "";
             PartsEta = Bundle.Job.PartsEta ?? "";
             PartsEtaNote = Bundle.Job.PartsEtaNote ?? "";
@@ -595,9 +692,22 @@ public partial class JobDetailViewModel : ObservableObject
                 Payments.Add($"{p.Kind} · {Money.Aud(p.AmountCents)} · {p.Status} · {p.Method}" + (p.Sandbox == 1 ? " · sandbox" : ""));
             Checks.Clear();
             foreach (var c in Bundle.Checks) Checks.Add(c);
+            PhotoLabels.Clear();
+            foreach (var a in Bundle.Attachments)
+                PhotoLabels.Add($"{a.Kind}: {a.Filename}");
             var presets = await _api.GetPresetsAsync(Bundle.Job.Model);
             Presets.Clear();
             foreach (var p in presets.Presets) Presets.Add(p);
+            if (!string.IsNullOrWhiteSpace(Bundle.Job.Model))
+            {
+                var knowledge = await _api.GetKnowledgeAsync(Bundle.Job.Model!);
+                KnowledgeText = knowledge.Knowledge is null
+                    ? "No model card yet."
+                    : $"{knowledge.Knowledge.Body}\nGotchas: {knowledge.Knowledge.Gotchas}\nTools: {knowledge.Knowledge.TorqueNotes}";
+            }
+            var script = await _api.GetHandoverScriptAsync();
+            HandoverSteps.Clear();
+            foreach (var step in script.Steps) HandoverSteps.Add(step);
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
@@ -623,7 +733,22 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task ScanPartAsync()
     {
-        try { await _api.ScanQuoteAsync(JobId, ScanBarcode.Trim()); ScanBarcode = ""; Info = "Part added."; await LoadAsync(); }
+        try
+        {
+            await _api.ScanQuoteAsync(JobId, ScanBarcode.Trim());
+            try
+            {
+                var conflicts = await _api.GetPartConflictsAsync(ScanBarcode.Trim(), Bundle?.Job.Model);
+                ConflictText = conflicts.Warnings.Count == 0
+                    ? ""
+                    : string.Join(" ", conflicts.Warnings);
+                if (conflicts.Warnings.Count > 0) SoundCues.Alert();
+            }
+            catch { ConflictText = ""; }
+            ScanBarcode = "";
+            Info = "Part added.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
 
@@ -707,8 +832,30 @@ public partial class JobDetailViewModel : ObservableObject
     {
         try
         {
-            await LabelPrint.PrintPdfAsync(_api, $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", $"{JobId}-label.pdf");
-            Info = "Label sent to the printer.";
+            await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", $"Job label", JobId);
+            Info = "Label queued — retries if the Brother is offline.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task StatusLinkAsync()
+    {
+        try
+        {
+            var link = await _api.CreateStatusLinkAsync(JobId);
+            StatusLinkText = link.Url;
+            Info = "Customer status link ready (no prices).";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task ReissueQuoteAsync()
+    {
+        try
+        {
+            await _api.ReissueQuoteAsync(JobId);
+            Info = "Quote reissued with current part prices.";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -952,6 +1099,7 @@ public partial class SettingsViewModel : ObservableObject
                 : $"Square: {settings.Square.Mode}.";
             ConnectionSummary = BuildConnectionSummary(settings.Shop.Name, _settings.ServerUrl);
             _settings.LastShopName = settings.Shop.Name;
+            await LoadSmsTemplatesAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -1011,8 +1159,87 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    [ObservableProperty] private string smsQuote = "";
+    [ObservableProperty] private string smsParts = "";
+    [ObservableProperty] private string smsReady = "";
+
+    [RelayCommand]
+    private async Task LoadSmsTemplatesAsync()
+    {
+        try
+        {
+            var templates = await _api.GetSmsTemplatesAsync();
+            SmsQuote = templates.Quote;
+            SmsParts = templates.PartsDelay;
+            SmsReady = templates.Ready;
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveSmsTemplatesAsync()
+    {
+        try
+        {
+            await _api.SaveSmsTemplatesAsync(new { quote = SmsQuote, parts_delay = SmsParts, ready = SmsReady });
+            Info = "SMS templates saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     private static string BuildConnectionSummary(string? shop, string? url) =>
         $"{(string.IsNullOrWhiteSpace(shop) ? "Workshop OS" : shop)} · {url ?? ClientBrand.DefaultServerUrl}";
+}
+
+public partial class ShiftViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public ShiftViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<ShiftStepItem> Steps { get; } = new();
+    [ObservableProperty] private string kind = "open";
+    [ObservableProperty] private string title = "Open shift";
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadOpenAsync() => await LoadAsync("open");
+
+    [RelayCommand]
+    private async Task LoadCloseAsync() => await LoadAsync("close");
+
+    private async Task LoadAsync(string kind)
+    {
+        Kind = kind;
+        Title = kind == "open" ? "Open shift" : "Close shift";
+        try
+        {
+            var shift = await _api.GetShiftAsync(kind);
+            Steps.Clear();
+            foreach (var step in shift.Steps) Steps.Add(new ShiftStepItem { Label = step });
+            Info = kind == "open"
+                ? (shift.LastOpenAt is null ? "No open recorded yet." : $"Last open {shift.LastOpenAt}")
+                : (shift.LastCloseAt is null ? "No close recorded yet." : $"Last close {shift.LastCloseAt}");
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CompleteAsync()
+    {
+        try
+        {
+            var checkedSteps = Steps.Where(s => s.IsChecked).Select(s => s.Label).ToList();
+            await _api.CompleteShiftAsync(Kind, checkedSteps);
+            Info = Kind == "open" ? "Shift opened." : "Shift closed.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class ShiftStepItem : ObservableObject
+{
+    public string Label { get; set; } = "";
+    [ObservableProperty] private bool isChecked;
 }
 
 public partial class QueueViewModel : ObservableObject
@@ -1165,6 +1392,17 @@ public partial class OwnerHubViewModel : ObservableObject
             await _api.ImportPartsCsvAsync(CsvText);
             Info = "Price book imported.";
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task FailoverExportAsync()
+    {
+        try
+        {
+            await _api.ExportFailoverAsync();
+            Info = "Failover dump written on the server (copy that file to a USB stick for a second PC).";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

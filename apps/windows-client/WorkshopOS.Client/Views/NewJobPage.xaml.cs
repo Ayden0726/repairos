@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WorkshopOS.Client.ViewModels;
 
@@ -12,4 +13,13 @@ public sealed partial class NewJobPage : Page
         InitializeComponent();
         ViewModel.Created = id => Frame?.Navigate(typeof(JobDetailPage), id);
     }
+
+    private void FaultChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Content: string chip })
+            ViewModel.ApplyFaultChip(chip);
+    }
+
+    private async void Promise_LostFocus(object sender, RoutedEventArgs e) =>
+        await ViewModel.CheckPromiseCommand.ExecuteAsync(null);
 }

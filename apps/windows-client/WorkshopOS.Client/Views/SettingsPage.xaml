@@ -64,6 +64,22 @@
           </StackPanel>
         </StackPanel>
       </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="10"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="SMS templates" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Use {{shop}} {{number}} {{device}} {{eta}} {{balance}}."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBox Header="Quote" Text="{x:Bind ViewModel.SmsQuote, Mode=TwoWay}" TextWrapping="Wrap" />
+          <TextBox Header="Parts delay" Text="{x:Bind ViewModel.SmsParts, Mode=TwoWay}" TextWrapping="Wrap" />
+          <TextBox Header="Ready" Text="{x:Bind ViewModel.SmsReady, Mode=TwoWay}" TextWrapping="Wrap" />
+          <Button Content="Save templates" Command="{x:Bind ViewModel.SaveSmsTemplatesCommand}"
+                  HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </Page>

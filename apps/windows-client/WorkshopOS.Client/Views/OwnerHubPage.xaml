@@ -42,6 +42,11 @@
                Text="{x:Bind ViewModel.CsvText, Mode=TwoWay}" />
       <Button Content="Import CSV" Command="{x:Bind ViewModel.ImportCsvCommand}"
               Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+      <TextBlock Text="Second-PC failover" FontWeight="SemiBold" FontSize="18" Margin="0,12,0,0" />
+      <TextBlock Text="Writes a JSON dump on the server under data/failover — copy it to a USB stick for another counter PC."
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <Button Content="Export failover dump" Command="{x:Bind ViewModel.FailoverExportCommand}"
+              HorizontalAlignment="Left" />
     </StackPanel>
   </ScrollViewer>
 </Page>

@@ -7,14 +7,19 @@
     <StackPanel Spacing="12">
       <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.MoneyText, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.MarginText, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.ConflictText, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
 
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Content="Ready + SMS" Command="{x:Bind ViewModel.SmsReadyCommand}" Style="{StaticResource AccentButtonStyle}" />
         <Button Content="Mark ready" Command="{x:Bind ViewModel.ReadyCommand}" />
-        <Button Content="Print label" Command="{x:Bind ViewModel.PrintLabelCommand}" />
+        <Button Content="Queue label" Command="{x:Bind ViewModel.PrintLabelCommand}" />
+        <Button Content="Status link" Command="{x:Bind ViewModel.StatusLinkCommand}" />
+        <Button Content="Reissue quote" Command="{x:Bind ViewModel.ReissueQuoteCommand}" />
       </StackPanel>
+      <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.StatusLinkText, Mode=OneWay}" PlaceholderText="Customer status URL" />
 
       <Grid ColumnSpacing="12" RowSpacing="12">
         <Grid.ColumnDefinitions>
@@ -29,6 +34,8 @@
             <TextBlock Text="{x:Bind ViewModel.CustomerName, Mode=OneWay}" />
             <TextBlock Text="{x:Bind ViewModel.CustomerPhone, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.FaultText, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBlock Text="Model card" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBlock Text="{x:Bind ViewModel.KnowledgeText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" />
             <TextBox Header="Tray" Text="{x:Bind ViewModel.TrayLocation, Mode=TwoWay}" />
             <Button Content="Move tray" Command="{x:Bind ViewModel.MoveTrayCommand}" />
             <TextBox Header="Parts ETA" Text="{x:Bind ViewModel.PartsEta, Mode=TwoWay}" PlaceholderText="Fri / 28 Nov" />
@@ -38,6 +45,8 @@
             <Button Content="Customer signing link" Command="{x:Bind ViewModel.SigningLinkCommand}" />
             <TextBox Header="Warranty issue" Text="{x:Bind ViewModel.WarrantyIssue, Mode=TwoWay}" />
             <Button Content="Open warranty claim" Command="{x:Bind ViewModel.WarrantyCommand}" />
+            <TextBlock Text="Photos" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <ListView ItemsSource="{x:Bind ViewModel.PhotoLabels, Mode=OneWay}" MaxHeight="100" />
           </StackPanel>
         </Border>
 
@@ -46,7 +55,7 @@
             <TextBlock Text="Notes / checks" FontWeight="SemiBold" />
             <TextBox Header="Bench note" Text="{x:Bind ViewModel.NoteText, Mode=TwoWay}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" />
             <Button Content="Add note" Command="{x:Bind ViewModel.SaveNoteCommand}" Style="{StaticResource AccentButtonStyle}" />
-            <ListView ItemsSource="{x:Bind ViewModel.Checks, Mode=OneWay}" Height="220">
+            <ListView ItemsSource="{x:Bind ViewModel.Checks, Mode=OneWay}" Height="200">
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="models:CheckDto">
                   <Grid ColumnSpacing="8" Padding="0,4">
@@ -64,6 +73,8 @@
                 </DataTemplate>
               </ListView.ItemTemplate>
             </ListView>
+            <TextBlock Text="Why this quote costs what it does" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.ExplainText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" />
           </StackPanel>
         </Border>
 
@@ -78,14 +89,16 @@
               <Button Content="Add part" Command="{x:Bind ViewModel.ScanPartCommand}" />
               <Button Content="Apply preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" Style="{StaticResource AccentButtonStyle}" />
             </StackPanel>
-            <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" Height="120" />
+            <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" Height="100" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="Issue" Command="{x:Bind ViewModel.IssueQuoteCommand}" />
               <Button Content="Approve" Command="{x:Bind ViewModel.ApproveQuoteCommand}" Style="{StaticResource AccentButtonStyle}" />
             </StackPanel>
             <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}" />
             <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}" Style="{StaticResource AccentButtonStyle}" />
-            <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" Height="100" />
+            <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" Height="80" />
+            <TextBlock Text="Handover rehearsal" FontWeight="SemiBold" />
+            <ListView ItemsSource="{x:Bind ViewModel.HandoverSteps, Mode=OneWay}" MaxHeight="120" />
             <TextBox Header="Collected by" Text="{x:Bind ViewModel.CollectorName, Mode=TwoWay}" />
             <Button Content="Handover" Command="{x:Bind ViewModel.HandoverCommand}" />
           </StackPanel>

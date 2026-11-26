@@ -98,6 +98,8 @@ public sealed class JobBundleDto
     [JsonPropertyName("payments")] public List<PaymentDto> Payments { get; set; } = new();
     [JsonPropertyName("reservations")] public List<ReservationDto> Reservations { get; set; } = new();
     [JsonPropertyName("signatures")] public List<SignatureDto> Signatures { get; set; } = new();
+    [JsonPropertyName("attachments")] public List<AttachmentDto> Attachments { get; set; } = new();
+    [JsonPropertyName("margin")] public MarginDto? Margin { get; set; }
 }
 
 public sealed class JobDetailDto
@@ -456,4 +458,122 @@ public sealed class SmsResultDto
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("body")] public string? Body { get; set; }
     [JsonPropertyName("duplicate")] public bool Duplicate { get; set; }
+}
+
+public sealed class WhosNextDto
+{
+    [JsonPropertyName("walkIn")] public WalkInDto? WalkIn { get; set; }
+    [JsonPropertyName("ready")] public InboxReadyDto? Ready { get; set; }
+}
+
+public sealed class PromiseLoadDto
+{
+    [JsonPropertyName("date")] public string Date { get; set; } = "";
+    [JsonPropertyName("jobCount")] public int JobCount { get; set; }
+    [JsonPropertyName("estimateMinutes")] public int EstimateMinutes { get; set; }
+    [JsonPropertyName("overloaded")] public bool Overloaded { get; set; }
+    [JsonPropertyName("warning")] public string? Warning { get; set; }
+}
+
+public sealed class IntakeLookupDto
+{
+    [JsonPropertyName("imei")] public string? Imei { get; set; }
+    [JsonPropertyName("brand")] public string? Brand { get; set; }
+    [JsonPropertyName("model")] public string? Model { get; set; }
+    [JsonPropertyName("faultChips")] public List<string> FaultChips { get; set; } = new();
+    [JsonPropertyName("customer")] public CustomerDto? Customer { get; set; }
+}
+
+public sealed class StatusLinkDto
+{
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("expiresAt")] public string ExpiresAt { get; set; } = "";
+}
+
+public sealed class KnowledgeDto
+{
+    [JsonPropertyName("knowledge")] public KnowledgeBodyDto? Knowledge { get; set; }
+    [JsonPropertyName("faultChips")] public List<string> FaultChips { get; set; } = new();
+}
+
+public sealed class KnowledgeBodyDto
+{
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("gotchas")] public string Gotchas { get; set; } = "";
+    [JsonPropertyName("torqueNotes")] public string TorqueNotes { get; set; } = "";
+}
+
+public sealed class PartConflictsDto
+{
+    [JsonPropertyName("warnings")] public List<string> Warnings { get; set; } = new();
+    [JsonPropertyName("suggestedKits")] public List<PartDto> SuggestedKits { get; set; } = new();
+}
+
+public sealed class MarginDto
+{
+    [JsonPropertyName("partCostCents")] public long PartCostCents { get; set; }
+    [JsonPropertyName("partSellCents")] public long PartSellCents { get; set; }
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+    [JsonPropertyName("contributionCents")] public long ContributionCents { get; set; }
+    [JsonPropertyName("explanation")] public List<string> Explanation { get; set; } = new();
+}
+
+public sealed class HealthDetailDto
+{
+    [JsonPropertyName("smsStatus")] public string SmsStatus { get; set; } = "";
+    [JsonPropertyName("squareMode")] public string SquareMode { get; set; } = "";
+    [JsonPropertyName("lastBackupAt")] public string? LastBackupAt { get; set; }
+    [JsonPropertyName("lastBackupAgeHours")] public int? LastBackupAgeHours { get; set; }
+    [JsonPropertyName("backupStale")] public bool BackupStale { get; set; }
+    [JsonPropertyName("diskFreeBytes")] public long? DiskFreeBytes { get; set; }
+    [JsonPropertyName("printQueueDepth")] public int PrintQueueDepth { get; set; }
+}
+
+public sealed class CashDriftDto
+{
+    [JsonPropertyName("alert")] public string? Alert { get; set; }
+    [JsonPropertyName("cashCents")] public long CashCents { get; set; }
+    [JsonPropertyName("squareCents")] public long SquareCents { get; set; }
+}
+
+public sealed class SmsTemplatesDto
+{
+    [JsonPropertyName("quote")] public string Quote { get; set; } = "";
+    [JsonPropertyName("parts_delay")] public string PartsDelay { get; set; } = "";
+    [JsonPropertyName("ready")] public string Ready { get; set; } = "";
+}
+
+public sealed class HandoverScriptDto
+{
+    [JsonPropertyName("steps")] public List<string> Steps { get; set; } = new();
+}
+
+public sealed class ShiftDto
+{
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("steps")] public List<string> Steps { get; set; } = new();
+    [JsonPropertyName("lastOpenAt")] public string? LastOpenAt { get; set; }
+    [JsonPropertyName("lastCloseAt")] public string? LastCloseAt { get; set; }
+}
+
+public sealed class PrintQueueResponseDto
+{
+    [JsonPropertyName("items")] public List<PrintQueueItemDto> Items { get; set; } = new();
+}
+
+public sealed class PrintQueueItemDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("path")] public string Path { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("job_id")] public string? JobId { get; set; }
+}
+
+public sealed class AttachmentDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("filename")] public string Filename { get; set; } = "";
 }

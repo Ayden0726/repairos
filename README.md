@@ -22,6 +22,12 @@ The WinUI client shows a **bell** with unread count, animated in-app toasts, and
 - Parts ETA on the ticket, fault presets, bay/tray map
 - Owner hub: cash-up, dead stock, tech throughput, uncollected calendar, CSV price-book import
 - Warranty claim from a job, Brother label print via the system printer, barcode wedge scanning
+- One-key intake (IMEI/model scan + fault chips + promise-load warning + queued label)
+- Pinned “who’s next” strip, sound cues, server health (backup / SMS / Square / print queue)
+- Customer status link at `/s/:token` (no prices), quote expiry + reissue, contribution margin + plain-English quote explain
+- Model knowledge cards, parts conflict warnings, handover rehearsal checklist
+- Mid-day cash drift alert, editable SMS templates, morning/evening shift checklists
+- Print queue with retry, failover JSON export for a second PC / USB stick
 
 Build it on a Windows 11 PC with Visual Studio 2022 (.NET desktop + Windows App SDK) and .NET 8:
 

@@ -533,4 +533,40 @@ CREATE TABLE IF NOT EXISTS staff_notifications (
   dedupe_key TEXT UNIQUE,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS status_links (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS model_knowledge (
+  id TEXT PRIMARY KEY,
+  device_model TEXT NOT NULL,
+  body TEXT NOT NULL,
+  gotchas TEXT NOT NULL DEFAULT '',
+  torque_notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS print_queue (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  job_id TEXT,
+  path TEXT NOT NULL,
+  label TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS shift_logs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  checked_json TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL
+);
 `;

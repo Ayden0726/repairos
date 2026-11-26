@@ -60,8 +60,19 @@ public sealed partial class ShellPage : Page
             case "pos": ContentFrame.Navigate(typeof(PosPage)); break;
             case "board": ContentFrame.Navigate(typeof(BoardPage)); break;
             case "owner": ContentFrame.Navigate(typeof(OwnerHubPage)); break;
+            case "shift": ContentFrame.Navigate(typeof(ShiftPage)); break;
         }
     }
+
+    private void OpenReady_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(ViewModel.ReadyJobId))
+            OpenJob(ViewModel.ReadyJobId!);
+        else
+            ContentFrame.Navigate(typeof(JobsPage));
+    }
+
+    private void OpenWalkIns_Click(object sender, RoutedEventArgs e) => ContentFrame.Navigate(typeof(QueuePage));
 
     private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();
     private void Search_KeyDown(object sender, KeyRoutedEventArgs e)

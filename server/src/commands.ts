@@ -659,11 +659,13 @@ export async function issueQuote(db: Db, actor: Actor, jobId: string) {
     const totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
     const at = nowIso();
     await tx.query(`UPDATE quotes SET status = 'superseded' WHERE job_id = $1 AND status = 'issued' AND id <> $2`, [str(job.id), str(quote.id)]);
-    await tx.query(`UPDATE quotes SET status = 'issued', total_cents = $2, gst_cents = $3, issued_at = $4 WHERE id = $1`, [
+    const expiresOn = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    await tx.query(`UPDATE quotes SET status = 'issued', total_cents = $2, gst_cents = $3, issued_at = $4, expires_on = $5 WHERE id = $1`, [
       str(quote.id),
       totals.totalCents,
       totals.gstCents,
       at,
+      expiresOn,
     ]);
     if (["checked_in", "diagnosing"].includes(str(job.status))) {
       await tx.query(`UPDATE jobs SET status = 'awaiting_approval', next_action = $2, updated_at = $3 WHERE id = $1`, [
@@ -692,6 +694,9 @@ export async function approveQuote(db: Db, actor: Actor | null, jobId: string, k
     }
     const quote = await one(tx, `SELECT * FROM quotes WHERE job_id = $1 AND status = 'issued' ORDER BY version DESC LIMIT 1`, [str(job.id)]);
     if (!quote) throw new HttpError(409, "There is no issued quote to approve.");
+    if (quote.expires_on && str(quote.expires_on) < brisbaneToday()) {
+      throw new HttpError(409, "This quote has expired. Reissue it so prices are current, then approve again.");
+    }
     if (str(job.status) === "cancelled") throw new HttpError(409, "This job is cancelled.");
     await releaseReservations(tx, str(job.id), actor?.id ?? null);
     const lines = await linesFor(tx, "quote_lines", "quote_id", str(quote.id));
@@ -1545,12 +1550,14 @@ export async function sendJobSms(db: Db, actor: Actor, jobId: string, template: 
     const { readyBalanceText } = await import("./shop-features.js");
     readyExtra = await readyBalanceText(db, str(job.id));
   }
-  const body =
-    template === "ready"
-      ? `${shop.name}: your ${str(job.brand)} ${str(job.model)} is ready to collect. Quote ${str(job.number)}.${readyExtra}`
-      : template === "parts_delay"
-        ? `${shop.name}: a part for ${str(job.number)} is still on the way${order?.eta ? ` (ETA ${str(order.eta)})` : ""}.`
-        : `${shop.name}: please review the quote for ${str(job.number)}.`;
+  const { renderSmsTemplate } = await import("./standout-features.js");
+  const body = await renderSmsTemplate(db, template, {
+    shop: shop.name,
+    number: str(job.number),
+    device: `${str(job.brand)} ${str(job.model)}`.trim(),
+    eta: order?.eta ? str(order.eta) : undefined,
+    balance: readyExtra,
+  });
   let status = "simulated";
   let providerId: string | null = null;
   if (process.env.SMS_API_URL && process.env.SMS_API_KEY) {

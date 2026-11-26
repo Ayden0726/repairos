@@ -114,6 +114,33 @@ import {
   waitingBoardHtml,
 } from "./shop-features.js";
 import {
+  cashDrift,
+  completeShift,
+  createStatusLink,
+  enqueuePrint,
+  enrichJobMoney,
+  ensureStandoutDefaults,
+  exportFailover,
+  getHandoverScript,
+  getKnowledge,
+  getSmsTemplates,
+  healthDetail,
+  latestShift,
+  listPrintQueue,
+  lookupIntake,
+  markPrint,
+  partConflicts,
+  promiseLoad,
+  publicAttachmentMeta,
+  reissueQuote,
+  saveKnowledge,
+  saveSmsTemplates,
+  shiftChecklist,
+  statusPageHtml,
+  statusSnapshot,
+  whosNext,
+} from "./standout-features.js";
+import {
   DEFAULT_DIAGNOSTIC,
   DEFAULT_NOTICES,
   DEFAULT_PRICING,
@@ -137,6 +164,7 @@ import {
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
 export async function createApp(db: Db, options: { dataDir: string } = { dataDir: "./data" }) {
+  await ensureStandoutDefaults(db);
   const app = Fastify({ logger: false });
   app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
     done(null, typeof body === "string" ? body : body.toString("utf8"));
@@ -186,7 +214,13 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const publicHost = process.env.CUSTOMER_HOST;
     if (!publicHost || host !== publicHost) return;
     const url = request.url.split("?")[0] ?? "";
-    const allowed = url.startsWith("/c/") || url === "/api/webhooks/square" || url === "/health";
+    const allowed =
+      url.startsWith("/c/") ||
+      url.startsWith("/s/") ||
+      url.startsWith("/api/public-attachments/") ||
+      url === "/api/webhooks/square" ||
+      url === "/health" ||
+      url === "/board";
     if (!allowed) return reply.code(404).send({ error: "Not found." });
   });
 
@@ -452,7 +486,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const bundle = await jobBundle(db, params.id);
     if (!bundle) throw new HttpError(404, "Job not found.");
     const seconds = await benchReport(db, str(bundle.job.id));
-    return { ...bundle, benchSeconds: seconds };
+    const margin = await enrichJobMoney(db, str(bundle.job.id));
+    return { ...bundle, benchSeconds: seconds, margin };
   });
 
   app.post("/api/jobs/:id/status", async (request) => {
@@ -1428,6 +1463,146 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ issue: z.string().min(1) }).parse(request.body);
     return createWarrantyFromJob(db, user, params.id, body.issue);
+  });
+
+  app.get("/api/whos-next", async (request) => {
+    await actor(request);
+    return whosNext(db);
+  });
+
+  app.get("/api/promise-load", async (request) => {
+    await actor(request);
+    const date = str((request.query as { date?: string }).date ?? brisbaneToday());
+    return promiseLoad(db, date);
+  });
+
+  app.post("/api/intake/lookup", async (request) => {
+    await actor(request);
+    const body = z.object({ raw: z.string().min(1) }).parse(request.body);
+    return lookupIntake(db, body.raw);
+  });
+
+  app.post("/api/jobs/:id/status-link", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const proto = str(request.headers["x-forwarded-proto"] ?? "http");
+    const host = str(request.headers.host ?? "127.0.0.1:4781");
+    const base = process.env.CUSTOMER_PUBLIC_URL ?? `${proto}://${host}`;
+    return createStatusLink(db, user, params.id, base);
+  });
+
+  app.get("/s/:token", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const snap = await statusSnapshot(db, params.token);
+    if (!snap) return reply.code(404).type("text/html").send(statusPageHtml({ state: "missing" }));
+    return reply.type("text/html").send(statusPageHtml(snap));
+  });
+
+  app.get("/api/public-attachments/:id", async (request, reply) => {
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const row = await publicAttachmentMeta(db, params.id);
+    if (!row) throw new HttpError(404, "Photo not found.");
+    const file = path.join(options.dataDir, "attachments", str(row.storage_name));
+    const bytes = await readFile(file);
+    return reply.type(str(row.mime)).send(bytes);
+  });
+
+  app.get("/api/models/knowledge", async (request) => {
+    await actor(request);
+    const model = str((request.query as { model?: string }).model ?? "");
+    if (!model) throw new HttpError(400, "Pass a model.");
+    return getKnowledge(db, model);
+  });
+
+  app.put("/api/models/knowledge", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({ deviceModel: z.string().min(1), body: z.string().min(1), gotchas: z.string().optional(), torqueNotes: z.string().optional() })
+      .parse(request.body);
+    return saveKnowledge(db, user, body);
+  });
+
+  app.get("/api/parts/:id/conflicts", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const model = str((request.query as { model?: string }).model ?? "");
+    return partConflicts(db, params.id, model || undefined);
+  });
+
+  app.post("/api/jobs/:id/quote/reissue", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return reissueQuote(db, user, params.id);
+  });
+
+  app.get("/api/jobs/:id/quote/explain", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return enrichJobMoney(db, params.id);
+  });
+
+  app.get("/api/reports/cash-drift", async (request) => {
+    const user = await actor(request);
+    const day = str((request.query as { day?: string }).day ?? brisbaneToday());
+    return cashDrift(db, user, day);
+  });
+
+  app.get("/api/health/detail", async (request) => {
+    await actor(request);
+    return healthDetail(db, options.dataDir);
+  });
+
+  app.post("/api/failover/export", async (request) => {
+    const user = await actor(request);
+    return exportFailover(db, user, path.join(options.dataDir, "failover"));
+  });
+
+  app.get("/api/print-queue", async (request) => {
+    await actor(request);
+    return listPrintQueue(db);
+  });
+
+  app.post("/api/print-queue", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ kind: z.string(), jobId: z.string().optional(), path: z.string(), label: z.string() }).parse(request.body);
+    return enqueuePrint(db, user, body);
+  });
+
+  app.post("/api/print-queue/:id/:action", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string(), action: z.enum(["done", "failed", "queued"]) }).parse(request.params);
+    return markPrint(db, params.id, params.action);
+  });
+
+  app.get("/api/sms-templates", async (request) => {
+    await actor(request);
+    return getSmsTemplates(db);
+  });
+
+  app.put("/api/sms-templates", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ quote: z.string(), parts_delay: z.string(), ready: z.string() }).parse(request.body);
+    return saveSmsTemplates(db, user, body);
+  });
+
+  app.get("/api/handover-script", async (request) => {
+    await actor(request);
+    return getHandoverScript(db);
+  });
+
+  app.get("/api/shift/:kind", async (request) => {
+    await actor(request);
+    const params = z.object({ kind: z.enum(["open", "close"]) }).parse(request.params);
+    const checklist = await shiftChecklist(db, params.kind);
+    const latest = await latestShift(db);
+    return { ...checklist, ...latest };
+  });
+
+  app.post("/api/shift/:kind", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ kind: z.enum(["open", "close"]) }).parse(request.params);
+    const body = z.object({ checked: z.array(z.string()), note: z.string().optional() }).parse(request.body);
+    return completeShift(db, user, params.kind, body.checked, body.note);
   });
 
   if (staffUi) {

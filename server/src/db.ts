@@ -17,6 +17,7 @@ export async function migrate(db: Db): Promise<void> {
   await db.exec(`INSERT INTO sequences(name, value) VALUES ('job', 0) ON CONFLICT (name) DO NOTHING`);
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta TEXT`);
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta_note TEXT NOT NULL DEFAULT ''`);
+  await db.exec(`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS expires_on TEXT`);
 }
 
 type PgQueryable = {

@@ -3,17 +3,38 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="16">
-    <StackPanel MaxWidth="520" Spacing="12">
+    <StackPanel MaxWidth="560" Spacing="12">
       <TextBlock Text="New repair" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="Scan an IMEI or model sticker, tap fault chips, set a promise date, check in, and queue the label."
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <TextBox Header="Scan IMEI / model sticker" Text="{x:Bind ViewModel.ScanRaw, Mode=TwoWay}" />
+      <Button Content="Apply scan" Command="{x:Bind ViewModel.LookupScanCommand}" HorizontalAlignment="Left" />
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBox Header="Customer name" Text="{x:Bind ViewModel.CustomerName, Mode=TwoWay}" />
       <TextBox Header="Phone" Text="{x:Bind ViewModel.CustomerPhone, Mode=TwoWay}" />
       <TextBox Header="Make" Text="{x:Bind ViewModel.Make, Mode=TwoWay}" />
       <TextBox Header="Model" Text="{x:Bind ViewModel.Model, Mode=TwoWay}" />
+      <TextBox Header="IMEI" Text="{x:Bind ViewModel.Imei, Mode=TwoWay}" />
       <TextBox Header="Fault" Text="{x:Bind ViewModel.Fault, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True" Height="80" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.FaultChips, Mode=OneWay}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <ItemsWrapGrid Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Content="{Binding}" Margin="0,0,8,8" Click="FaultChip_Click" Padding="10,4" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBox Header="Promised on (yyyy-mm-dd)" Text="{x:Bind ViewModel.PromisedOn, Mode=TwoWay}" LostFocus="Promise_LostFocus" />
+      <TextBlock Text="{x:Bind ViewModel.PromiseWarning, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
       <ComboBox Header="Intake" SelectedValue="{x:Bind ViewModel.IntakeMode, Mode=TwoWay}" SelectedValuePath="Tag" Width="240">
         <ComboBoxItem Content="Assessment only" Tag="assessment" IsSelected="True" />
         <ComboBoxItem Content="Accepted for repair" Tag="repair" />
       </ComboBox>
+      <CheckBox Content="Queue Brother label after check-in" IsChecked="{x:Bind ViewModel.PrintLabelAfter, Mode=TwoWay}" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
       <Button Content="Check in" Command="{x:Bind ViewModel.CreateCommand}" Style="{StaticResource AccentButtonStyle}" />
     </StackPanel>

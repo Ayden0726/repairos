@@ -27,6 +27,7 @@
         <NavigationViewItem Content="POS" Tag="pos" Icon="Shop" />
         <NavigationViewItem Content="Waiting board" Tag="board" Icon="View" />
         <NavigationViewItem Content="Owner hub" Tag="owner" Icon="Admin" />
+        <NavigationViewItem Content="Shift" Tag="shift" Icon="Calendar" />
       </NavigationView.MenuItems>
       <NavigationView.PaneFooter>
         <StackPanel Padding="12,8" Spacing="6">
@@ -98,11 +99,28 @@
             </Button.Flyout>
           </Button>
         </Grid>
-        <InfoBar Grid.Row="1" Margin="12,8,12,0"
-                 IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
-                 Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}"
-                 Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
-                 Severity="Informational" IsClosable="True" />
+        <StackPanel Grid.Row="1" Spacing="6" Margin="12,8,12,0">
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="8" Padding="12,8">
+            <Grid ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="{x:Bind ViewModel.WhosNextText, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <TextBlock Text="{x:Bind ViewModel.HealthText, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Open ready" Click="OpenReady_Click" />
+              <Button Grid.Column="2" Content="Walk-ins" Click="OpenWalkIns_Click" />
+            </Grid>
+          </Border>
+          <InfoBar IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+                   Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}"
+                   Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+                   Severity="Informational" IsClosable="True" />
+        </StackPanel>
         <Frame x:Name="ContentFrame" Grid.Row="2" />
       </Grid>
     </NavigationView>
