@@ -53,6 +53,18 @@ beforeAll(async () => {
   expect(created.status).toBe(200);
   const techLogin = await api("POST", "/api/auth/login", null, { email: "tech@techbench.test", password: "bench-password" });
   tech = techLogin.json.token;
+  const pinSet = await api("POST", "/api/auth/me/pin", tech, { pin: "4826" });
+  expect(pinSet.status).toBe(200);
+  expect(pinSet.json.hasPin).toBe(true);
+  const staff = await api("GET", "/api/auth/staff", null);
+  expect(staff.status).toBe(200);
+  const techRow = staff.json.staff.find((s: { email?: string; name: string }) => s.name === "Taylor Tech");
+  expect(techRow?.hasPin).toBe(true);
+  const pinLogin = await api("POST", "/api/auth/pin-login", null, { userId: techRow.id, pin: "4826" });
+  expect(pinLogin.status).toBe(200);
+  expect(pinLogin.json.token).toBeTruthy();
+  const badPin = await api("POST", "/api/auth/pin-login", null, { userId: techRow.id, pin: "0000" });
+  expect(badPin.status).toBe(401);
 });
 
 afterAll(async () => {

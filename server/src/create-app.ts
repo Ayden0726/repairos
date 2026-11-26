@@ -45,10 +45,13 @@ import {
   handover,
   issueQuote,
   issueStoreCredit,
+  listStaffForLogin,
   liveTerminalEnabled,
   login,
+  loginWithPin,
   logout,
   manualPayment,
+  setOwnPin,
   markReady,
   moveTray,
   openSigningLink,
@@ -257,7 +260,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   });
 
   app.post("/api/setup", async (request) => {
-    const body = z.object({ name: z.string().min(1), email: z.string().email(), password: z.string().min(10) }).parse(request.body);
+    const body = z
+      .object({
+        name: z.string().min(1),
+        email: z.string().email(),
+        password: z.string().min(10),
+        pin: z.string().optional(),
+        shopName: z.string().optional(),
+        shopPhone: z.string().optional(),
+      })
+      .parse(request.body);
     return setupOwner(db, body);
   });
 
@@ -266,13 +278,36 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return login(db, body.email, body.password);
   });
 
+  app.get("/api/auth/staff", async () => ({ staff: await listStaffForLogin(db) }));
+
+  app.post("/api/auth/pin-login", async (request) => {
+    const body = z.object({ userId: z.string().min(1), pin: z.string().min(4).max(6) }).parse(request.body);
+    return loginWithPin(db, body.userId, body.pin);
+  });
+
+  app.post("/api/auth/me/pin", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ pin: z.string().nullable() }).parse(request.body);
+    return setOwnPin(db, user, body.pin);
+  });
+
+  app.get("/api/auth/me/pin", async (request) => {
+    const user = await actor(request);
+    const row = await one<{ pin_hash: string | null }>(db, `SELECT pin_hash FROM users WHERE id = $1`, [user.id]);
+    return { hasPin: Boolean(row?.pin_hash) };
+  });
+
   app.post("/api/auth/logout", async (request, reply) => {
     const header = request.headers.authorization;
     if (header?.startsWith("Bearer ")) await logout(db, header.slice(7));
     return reply.send({ ok: true });
   });
 
-  app.get("/api/auth/me", async (request) => ({ user: await actor(request) }));
+  app.get("/api/auth/me", async (request) => {
+    const user = await actor(request);
+    const row = await one<{ pin_hash: string | null }>(db, `SELECT pin_hash FROM users WHERE id = $1`, [user.id]);
+    return { user: { ...user, hasPin: Boolean(row?.pin_hash) } };
+  });
 
   app.get("/api/settings", async (request) => {
     const user = await actor(request);
@@ -370,13 +405,24 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.get("/api/users", async (request) => {
     const user = await actor(request);
     if (!can(user.role, "users.manage") && user.role !== "owner") throw new HttpError(403, "You do not have permission to do that.");
-    return { users: await many(db, `SELECT id, name, email, role, active, created_at FROM users ORDER BY name`) };
+    return {
+      users: await many(
+        db,
+        `SELECT id, name, email, role, active, created_at, (pin_hash IS NOT NULL) AS has_pin FROM users ORDER BY name`,
+      ),
+    };
   });
 
   app.post("/api/users", async (request) => {
     const user = await actor(request);
     const body = z
-      .object({ name: z.string().min(1), email: z.string().email(), password: z.string().min(10), role: z.enum(["admin", "counter", "technician"]) })
+      .object({
+        name: z.string().min(1),
+        email: z.string().email(),
+        password: z.string().min(10),
+        role: z.enum(["admin", "counter", "technician"]),
+        pin: z.string().optional(),
+      })
       .parse(request.body);
     return createUser(db, user, body);
   });

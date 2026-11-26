@@ -16,6 +16,7 @@ public partial class App : Application
         WindowsNotify.EnsureIdentity();
         var sc = new ServiceCollection();
         sc.AddSingleton<IAppSettingsStore, AppSettingsStore>();
+        sc.AddSingleton<IThemeService, ThemeService>();
         sc.AddSingleton<OfflineQueueStore>();
         sc.AddSingleton<AuthSession>();
         sc.AddSingleton<NotificationCenter>();

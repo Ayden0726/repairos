@@ -79,8 +79,8 @@ public sealed class ApiClient
 
     public Task<SetupStatusDto> GetSetupAsync() => GetAsync<SetupStatusDto>("/api/setup");
 
-    public Task SetupOwnerAsync(string name, string email, string password) =>
-        PostAsync("/api/setup", new { name, email, password });
+    public Task SetupOwnerAsync(string name, string email, string password, string? pin = null, string? shopName = null, string? shopPhone = null) =>
+        PostAsync("/api/setup", new { name, email, password, pin, shopName, shopPhone });
 
     public async Task<LoginResponseDto> LoginAsync(string email, string password)
     {
@@ -91,6 +91,31 @@ public sealed class ApiClient
         await FlushOfflineAsync();
         return result;
     }
+
+    public async Task<LoginResponseDto> PinLoginAsync(string userId, string pin)
+    {
+        var result = await PostAsync<LoginResponseDto>("/api/auth/pin-login", new { userId, pin });
+        _settings.AccessToken = result.Token;
+        _session.SetUser(result.User);
+        _settings.LastPinUserId = userId;
+        _settings.PreferPinLogin = true;
+        await FlushOfflineAsync();
+        return result;
+    }
+
+    public Task<StaffListDto> GetStaffForLoginAsync() => GetAsync<StaffListDto>("/api/auth/staff");
+
+    public Task<PinStatusDto> GetMyPinAsync() => GetAsync<PinStatusDto>("/api/auth/me/pin");
+
+    public Task SetMyPinAsync(string? pin) => PostAsync("/api/auth/me/pin", new { pin });
+
+    public Task<UsersListDto> GetUsersAsync() => GetAsync<UsersListDto>("/api/users");
+
+    public Task CreateUserAsync(string name, string email, string password, string role, string? pin = null) =>
+        PostAsync("/api/users", new { name, email, password, role, pin });
+
+    public Task ResetUserPasswordAsync(string userId, string password) =>
+        PostAsync($"/api/users/{Uri.EscapeDataString(userId)}/password", new { password });
 
     public async Task LogoutAsync()
     {

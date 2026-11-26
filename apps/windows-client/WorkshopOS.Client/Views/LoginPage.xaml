@@ -2,14 +2,82 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
-  <StackPanel MaxWidth="440" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Padding="24">
-    <TextBlock Text="Workshop OS" FontSize="28" FontWeight="SemiBold" Foreground="{ThemeResource WorkshopAccentBrush}" />
-    <TextBlock Text="{x:Bind ViewModel.ConnectedLabel, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-    <TextBox Header="Email" Text="{x:Bind ViewModel.Email, Mode=TwoWay}" />
-    <PasswordBox x:Name="PasswordBox" Header="Password" PasswordChanged="Password_PasswordChanged" />
-    <CheckBox Content="Remember email on this PC" IsChecked="{x:Bind ViewModel.RememberEmail, Mode=TwoWay}" />
-    <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-    <Button Content="Sign in" Command="{x:Bind ViewModel.LoginCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
-    <HyperlinkButton Content="Change server" Command="{x:Bind ViewModel.ChangeServerCommand}" HorizontalAlignment="Center" />
-  </StackPanel>
+  <Grid>
+    <Border Width="16" HorizontalAlignment="Left"
+            Background="{ThemeResource WorkshopAccentBrush}" />
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <Border MaxWidth="480" Margin="28" Padding="28" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="16">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Workshop OS" FontSize="28" FontWeight="SemiBold"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.ConnectedLabel, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="PIN" Command="{x:Bind ViewModel.ShowPinModeCommand}"
+                    HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Content="Email" Command="{x:Bind ViewModel.ShowEmailModeCommand}"
+                    HorizontalAlignment="Stretch" />
+          </Grid>
+          <TextBlock Text="{x:Bind ViewModel.ModeLabel, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+
+          <!-- PIN mode -->
+          <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.PinModeVisibility, Mode=OneWay}">
+            <TextBlock Text="Who is signing in?" FontWeight="SemiBold" />
+            <ListView ItemsSource="{x:Bind ViewModel.Staff, Mode=OneWay}"
+                      SelectionMode="None"
+                      IsItemClickEnabled="True"
+                      ItemClick="Staff_ItemClick">
+              <ListView.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Padding="4,8" Spacing="2">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding RoleLabel}" FontSize="12"
+                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                    <TextBlock Text="{Binding PinHint}" FontSize="11"
+                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+
+            <TextBlock Text="{x:Bind ViewModel.SelectedStaffLabel, Mode=OneWay}" FontWeight="SemiBold" />
+            <PasswordBox x:Name="PinBox" Header="PIN" PasswordChanged="Pin_PasswordChanged"
+                         PlaceholderText="4–6 digits"
+                         Visibility="{x:Bind ViewModel.PinEntryVisibility, Mode=OneWay}" />
+            <Button Content="Sign in with PIN" Command="{x:Bind ViewModel.PinLoginCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
+                    Visibility="{x:Bind ViewModel.PinEntryVisibility, Mode=OneWay}" />
+            <TextBlock Text="{x:Bind ViewModel.StaffHint, Mode=OneWay}"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          </StackPanel>
+
+          <!-- Email mode -->
+          <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.EmailModeVisibility, Mode=OneWay}">
+            <TextBox Header="Email" Text="{x:Bind ViewModel.Email, Mode=TwoWay}" />
+            <PasswordBox x:Name="PasswordBox" Header="Password" PasswordChanged="Password_PasswordChanged" />
+            <CheckBox Content="Remember email on this PC" IsChecked="{x:Bind ViewModel.RememberEmail, Mode=TwoWay}" />
+            <Button Content="Sign in" Command="{x:Bind ViewModel.LoginCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+
+          <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.HelpText, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+
+          <HyperlinkButton Content="Change server" Command="{x:Bind ViewModel.ChangeServerCommand}"
+                           HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+  </Grid>
 </Page>

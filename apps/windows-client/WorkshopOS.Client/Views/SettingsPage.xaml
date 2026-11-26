@@ -3,20 +3,50 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="24">
-    <StackPanel MaxWidth="520" Spacing="20">
+    <StackPanel MaxWidth="560" Spacing="20">
       <StackPanel Spacing="4">
         <TextBlock Text="Settings" FontSize="26" FontWeight="SemiBold" />
-        <TextBlock Text="Only what this PC and the owner need."
+        <TextBlock Text="This PC, your PIN, appearance, and owner tools."
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
       </StackPanel>
 
-      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopSuccessBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
 
-      <!-- This PC -->
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" Padding="16" CornerRadius="10">
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Appearance" FontSize="16" FontWeight="SemiBold" />
+          <ComboBox Header="Theme" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Match Windows" />
+            <ComboBoxItem Content="Light" />
+            <ComboBoxItem Content="Dark" />
+          </ComboBox>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="My PIN" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.PinStatus, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <PasswordBox x:Name="PinBox" Header="New PIN (4–6 digits)" PasswordChanged="Pin_PasswordChanged" />
+          <PasswordBox x:Name="PinConfirmBox" Header="Confirm PIN" PasswordChanged="PinConfirm_PasswordChanged" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save PIN" Command="{x:Bind ViewModel.SavePinCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Remove PIN" Command="{x:Bind ViewModel.ClearPinCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
         <StackPanel Spacing="10">
           <TextBlock Text="This PC" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="{x:Bind ViewModel.ConnectionSummary, Mode=OneWay}" TextWrapping="Wrap" />
@@ -27,10 +57,49 @@
         </StackPanel>
       </Border>
 
-      <!-- Owner: shop -->
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" Padding="16" CornerRadius="10"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PeopleVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="People" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Add counter and bench staff. They sign in with email, or a PIN once they set one."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ListView ItemsSource="{x:Bind ViewModel.People, Mode=OneWay}" MaxHeight="160">
+            <ListView.ItemTemplate>
+              <DataTemplate>
+                <TextBlock>
+                  <Run Text="{Binding Name}" FontWeight="SemiBold" />
+                  <Run Text=" · " />
+                  <Run Text="{Binding Email}" />
+                  <Run Text=" · " />
+                  <Run Text="{Binding Role}" />
+                  <Run Text=" · " />
+                  <Run Text="{Binding PinLabel}" />
+                </TextBlock>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <TextBox Header="Name" Text="{x:Bind ViewModel.NewName, Mode=TwoWay}" />
+          <TextBox Header="Email" Text="{x:Bind ViewModel.NewEmail, Mode=TwoWay}" />
+          <PasswordBox x:Name="NewPasswordBox" Header="Temporary password (10+)"
+                       PasswordChanged="NewPassword_PasswordChanged" />
+          <ComboBox Header="Role" SelectedIndex="{x:Bind ViewModel.NewRoleIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Counter" />
+            <ComboBoxItem Content="Technician" />
+            <ComboBoxItem Content="Admin" />
+          </ComboBox>
+          <PasswordBox x:Name="NewPinBox" Header="Optional starter PIN"
+                       PasswordChanged="NewPin_PasswordChanged" />
+          <Button Content="Add person" Command="{x:Bind ViewModel.AddPersonCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
           <TextBlock Text="Shop" FontSize="16" FontWeight="SemiBold" />
@@ -41,10 +110,9 @@
         </StackPanel>
       </Border>
 
-      <!-- Owner: terms -->
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" Padding="16" CornerRadius="10"
+              BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
           <TextBlock Text="Repair terms" FontSize="16" FontWeight="SemiBold" />
@@ -67,7 +135,7 @@
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" Padding="16" CornerRadius="10"
+              BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
           <TextBlock Text="SMS templates" FontSize="16" FontWeight="SemiBold" />

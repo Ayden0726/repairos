@@ -10,6 +10,10 @@ public interface IAppSettingsStore
     string? RememberedEmail { get; set; }
     bool RememberEmail { get; set; }
     string? LastShopName { get; set; }
+    string? ThemeMode { get; set; }
+    string? LastPinUserId { get; set; }
+    bool PreferPinLogin { get; set; }
+    bool FirstRunComplete { get; set; }
     IReadOnlyList<string> RecentServers { get; }
     bool HasServerUrl { get; }
     void RememberServer(string url, string? shopName = null);
@@ -33,6 +37,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public string? RememberedEmail { get; set; }
         public bool RememberEmail { get; set; } = true;
         public string? LastShopName { get; set; }
+        public string? ThemeMode { get; set; } = "System";
+        public string? LastPinUserId { get; set; }
+        public bool PreferPinLogin { get; set; }
+        public bool FirstRunComplete { get; set; }
         public List<string> RecentServers { get; set; } = new();
     }
 
@@ -73,6 +81,30 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         get { lock (Gate) return _data.LastShopName; }
         set { lock (Gate) { _data.LastShopName = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); } }
+    }
+
+    public string? ThemeMode
+    {
+        get { lock (Gate) return _data.ThemeMode ?? "System"; }
+        set { lock (Gate) { _data.ThemeMode = string.IsNullOrWhiteSpace(value) ? "System" : value.Trim(); Save(); } }
+    }
+
+    public string? LastPinUserId
+    {
+        get { lock (Gate) return _data.LastPinUserId; }
+        set { lock (Gate) { _data.LastPinUserId = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); } }
+    }
+
+    public bool PreferPinLogin
+    {
+        get { lock (Gate) return _data.PreferPinLogin; }
+        set { lock (Gate) { _data.PreferPinLogin = value; Save(); } }
+    }
+
+    public bool FirstRunComplete
+    {
+        get { lock (Gate) return _data.FirstRunComplete; }
+        set { lock (Gate) { _data.FirstRunComplete = value; Save(); } }
     }
 
     public IReadOnlyList<string> RecentServers
@@ -117,11 +149,17 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var email = _data.RememberEmail ? _data.RememberedEmail : null;
             var remember = _data.RememberEmail;
             var recent = _data.RecentServers;
+            var theme = _data.ThemeMode;
+            var preferPin = _data.PreferPinLogin;
+            var firstRun = _data.FirstRunComplete;
             _data = new SettingsDto
             {
                 RememberedEmail = email,
                 RememberEmail = remember,
                 RecentServers = recent,
+                ThemeMode = theme,
+                PreferPinLogin = preferPin,
+                FirstRunComplete = firstRun,
             };
             Save();
         }

@@ -30,6 +30,7 @@ import {
   assertCan,
   audit,
   hashPassword,
+  hashPin,
   id,
   many,
   nextJobNumber,
@@ -42,6 +43,7 @@ import {
   sha256,
   str,
   verifyPassword,
+  verifyPin,
   brisbaneToday,
 } from "./util.js";
 
@@ -155,7 +157,10 @@ export async function seedCatalogue(db: Db) {
   }
 }
 
-export async function setupOwner(db: Db, input: { name: string; email: string; password: string }) {
+export async function setupOwner(
+  db: Db,
+  input: { name: string; email: string; password: string; pin?: string; shopName?: string; shopPhone?: string },
+) {
   return db.tx(async (tx) => {
     const count = await one<{ n: number }>(tx, `SELECT COUNT(*)::int AS n FROM users`);
     if (num(count?.n) > 0) throw new HttpError(409, "An owner already exists. Sign in instead.");
@@ -167,24 +172,21 @@ export async function setupOwner(db: Db, input: { name: string; email: string; p
     };
     if (!user.name || !user.email.includes("@")) throw new HttpError(400, "Enter the owner's name and email.");
     const passwordHash = await hashPassword(input.password);
-    await tx.query(`INSERT INTO users(id, name, email, password_hash, role, active, created_at) VALUES ($1,$2,$3,$4,'owner',1,$5)`, [
-      user.id,
-      user.name,
-      user.email,
-      passwordHash,
-      nowIso(),
-    ]);
+    const pinHash = input.pin ? await hashPin(input.pin) : null;
+    await tx.query(
+      `INSERT INTO users(id, name, email, password_hash, pin_hash, role, active, created_at) VALUES ($1,$2,$3,$4,$5,'owner',1,$6)`,
+      [user.id, user.name, user.email, passwordHash, pinHash, nowIso()],
+    );
+    const shopName = (input.shopName ?? "").trim() || DEFAULT_SHOP.name;
+    const shopPhone = (input.shopPhone ?? "").trim();
+    await putSetting(tx, "shop", { ...DEFAULT_SHOP, name: shopName, phone: shopPhone, email: user.email });
     await seedCatalogue(tx);
-    await audit(tx, user.id, "setup", "user", user.id, {});
+    await audit(tx, user.id, "setup", "user", user.id, { shopName });
     return user;
   });
 }
 
-export async function login(db: Db, email: string, password: string) {
-  const user = await one(db, `SELECT * FROM users WHERE email = $1`, [email.trim().toLowerCase()]);
-  if (!user || num(user.active) !== 1) throw new HttpError(401, "Those details do not match an active account.");
-  const ok = await verifyPassword(password, str(user.password_hash));
-  if (!ok) throw new HttpError(401, "Those details do not match an active account.");
+async function issueSession(db: Db, user: Row) {
   const token = randomToken();
   const created = nowIso();
   await db.query(`INSERT INTO sessions(id, user_id, token_hash, created_at, expires_at) VALUES ($1,$2,$3,$4,$5)`, [
@@ -196,8 +198,51 @@ export async function login(db: Db, email: string, password: string) {
   ]);
   return {
     token,
-    user: { id: str(user.id), name: str(user.name), email: str(user.email), role: str(user.role) },
+    user: { id: str(user.id), name: str(user.name), email: str(user.email), role: str(user.role), hasPin: Boolean(user.pin_hash) },
   };
+}
+
+export async function login(db: Db, email: string, password: string) {
+  const user = await one(db, `SELECT * FROM users WHERE email = $1`, [email.trim().toLowerCase()]);
+  if (!user || num(user.active) !== 1) throw new HttpError(401, "Those details do not match an active account.");
+  const ok = await verifyPassword(password, str(user.password_hash));
+  if (!ok) throw new HttpError(401, "Those details do not match an active account.");
+  return issueSession(db, user);
+}
+
+export async function listStaffForLogin(db: Db) {
+  const rows = await many(
+    db,
+    `SELECT id, name, role, pin_hash FROM users WHERE active = 1 ORDER BY
+      CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'counter' THEN 2 ELSE 3 END, name`,
+  );
+  return rows.map((row) => ({
+    id: str(row.id),
+    name: str(row.name),
+    role: str(row.role),
+    hasPin: Boolean(row.pin_hash),
+  }));
+}
+
+export async function loginWithPin(db: Db, userId: string, pin: string) {
+  const user = await one(db, `SELECT * FROM users WHERE id = $1`, [userId]);
+  if (!user || num(user.active) !== 1) throw new HttpError(401, "That PIN does not match.");
+  if (!user.pin_hash) throw new HttpError(400, "That person has not set a PIN yet. Sign in with email instead.");
+  const ok = await verifyPin(pin, str(user.pin_hash));
+  if (!ok) throw new HttpError(401, "That PIN does not match.");
+  return issueSession(db, user);
+}
+
+export async function setOwnPin(db: Db, actor: Actor, pin: string | null) {
+  if (pin === null || pin === "") {
+    await db.query(`UPDATE users SET pin_hash = NULL WHERE id = $1`, [actor.id]);
+    await audit(db, actor.id, "pin.clear", "user", actor.id, {});
+    return { hasPin: false };
+  }
+  const pinHash = await hashPin(pin);
+  await db.query(`UPDATE users SET pin_hash = $2 WHERE id = $1`, [actor.id, pinHash]);
+  await audit(db, actor.id, "pin.set", "user", actor.id, {});
+  return { hasPin: true };
 }
 
 export async function logout(db: Db, token: string) {
@@ -216,20 +261,21 @@ export async function actorFromToken(db: Db, token: string | undefined): Promise
   return { id: str(row.id), name: str(row.name), email: str(row.email), role: str(row.role) as Actor["role"] };
 }
 
-export async function createUser(db: Db, actor: Actor, input: { name: string; email: string; password: string; role: Actor["role"] }) {
+export async function createUser(
+  db: Db,
+  actor: Actor,
+  input: { name: string; email: string; password: string; role: Actor["role"]; pin?: string },
+) {
   assertCan(actor, "users.manage");
   if (input.role === "owner") throw new HttpError(400, "There is one owner account.");
   const userId = id();
   const passwordHash = await hashPassword(input.password);
-  await db.query(`INSERT INTO users(id, name, email, password_hash, role, active, created_at) VALUES ($1,$2,$3,$4,$5,1,$6)`, [
-    userId,
-    input.name.trim(),
-    input.email.trim().toLowerCase(),
-    passwordHash,
-    input.role,
-    nowIso(),
-  ]);
-  await audit(db, actor.id, "user.create", "user", userId, { role: input.role });
+  const pinHash = input.pin ? await hashPin(input.pin) : null;
+  await db.query(
+    `INSERT INTO users(id, name, email, password_hash, pin_hash, role, active, created_at) VALUES ($1,$2,$3,$4,$5,$6,1,$7)`,
+    [userId, input.name.trim(), input.email.trim().toLowerCase(), passwordHash, pinHash, input.role, nowIso()],
+  );
+  await audit(db, actor.id, "user.create", "user", userId, { role: input.role, hasPin: Boolean(pinHash) });
   return { id: userId };
 }
 

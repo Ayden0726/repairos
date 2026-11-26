@@ -16,6 +16,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppTitleText.Text = ClientBrand.AppName;
+        App.Services.GetRequiredService<IThemeService>().ApplySaved();
         RootFrame.Navigate(typeof(ServerConnectPage));
     }
 }

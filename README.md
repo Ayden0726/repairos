@@ -45,16 +45,40 @@ Amounts are integer cents. The server calculates selling prices, GST, and balanc
 
 Labour on a repair quote is added once per repair task and is always the last line before the totals. A standalone sale adds labour only when staff choose a repair service. Labour is included in job revenue and is not deducted as a cost. Gross profit is that revenue minus the supplier cost of parts actually fitted. Bench time is reported beside the result. Business expenses are kept separate.
 
-## First account
+## First account and sign-in
 
-There is no default password. The first person to open the app creates the owner account. That account publishes repair terms, changes pricing, and opens reports. After that, setup is closed.
+There is no default password. On a brand-new server the Windows app opens a **setup wizard**: shop name → owner email/password → optional PIN → light/dark theme. That owner publishes repair terms, changes pricing, and opens reports. After the first account exists, setup is closed.
+
+Sign-in supports:
+
+- **Email + password** (always)
+- **PIN** — tap your name, enter 4–6 digits (set in Settings → My PIN)
+
+“Those details do not match an active account” means that email is not an active user on the connected server, or the password is wrong. New staff cannot self-register; the owner adds them in **Settings → People**.
+
+If you are locked out of a **local** PGlite database, stop the API and run:
+
+```bash
+node scripts/reset-owner.mjs
+# or: node scripts/reset-owner.mjs ./data/pglite
+```
+
+Then sign in with the printed email and password `WorkshopOS-Reset-2026`, and set a new password/PIN in Settings.
 
 ## Install on Windows (counter and bench PCs)
 
 1. Run a workshop server once (see below). Every PC points at that same address.
-2. On a Windows 11 build PC: `.\scripts\build-windows-client.ps1`
+2. On a Windows 11 build PC:
+
+```powershell
+cd $env:USERPROFILE
+origin repo clone ayden-meyer/workshop-os
+cd workshop-os
+powershell -ExecutionPolicy Bypass -File .\scripts\build-windows-client.ps1
+```
+
 3. Copy `packaging\dist\WorkshopOS-Setup-2.0.0.exe` (or the zip) to each counter and bench PC and install.
-4. Open **Workshop OS**, enter the server address (for example `http://192.168.1.10:4781`), then create the owner account or sign in.
+4. Open **Workshop OS**, connect to the server, then finish the setup wizard or sign in (PIN or email). Choose light or dark in Settings → Appearance.
 
 ### Offline cache and auto-sync
 
@@ -62,30 +86,38 @@ The WinUI client talks to your workshop server on the LAN. It does not need the 
 
 If the server drops: recent screens come from a local cache; notes, tray moves, and checks queue locally and sync when the server answers again. Payments, Square, SMS, quotes, POS, and handover need a live server.
 
-## Run the workshop server
+## Install the workshop server
 
 The Windows app is the staff window only. Jobs, stock, and payments live on the server. Without a server address that answers, sign-in cannot finish.
 
-### Local API for one PC
+### Option A — One PC (counter PC also hosts the API)
+
+On that Windows or Linux machine, in the repo:
 
 ```bash
 npm install
 npm run dev
 ```
 
-The API listens on port 4781. Without `DATABASE_URL` it stores data in a local Postgres-compatible file under `data/`.
+The API listens on **port 4781**. Without `DATABASE_URL` it stores data under `./data/pglite`. Other PCs on Wi‑Fi use `http://<this-pc-lan-ip>:4781`.
 
-Open `WorkshopOS.sln` in Visual Studio on Windows to run the WinUI client against that API.
+Leave that terminal running, or install Node as a Windows service / `pm2` if you want it always on.
 
-### Shared server on Linux
+### Option B — Shared Linux box or NAS (recommended for more than one counter)
 
-Copy `.env.example` to `.env`, replace the database password, and do not commit `.env`.
+1. Copy the repo onto the server (or clone with Origin).
+2. Copy `.env.example` to `.env`, set a long `POSTGRES_PASSWORD`, and do not commit `.env`.
+3. Start:
 
 ```bash
 docker compose up -d --build
 ```
 
-The API is then on port 4781. Point every Workshop OS window at that address. Database, Square, webhook, and SMS values stay in the server environment. They are not written into the Windows installer.
+4. Confirm `http://<server-ip>:4781/health` returns `"ok": true`.
+5. On each Windows PC, open Workshop OS → enter `http://<server-ip>:4781` (or use Find on this Wi‑Fi).
+6. First PC through setup creates the owner; other PCs only sign in.
+
+Firewall: allow **TCP 4781** from the shop LAN only. Keep Square and SMS secrets in `.env` on the server — never in the Windows installer.
 
 `CUSTOMER_HOST` is optional. When it is set, that hostname serves only `/c/:token`, `/api/webhooks/square`, and `/health`. Staff screens and the database are not on that host. Use a hosted HTTPS endpoint, or an outbound tunnel from the workshop, so Square webhooks and customer links work behind Starlink CGNAT without opening an inbound port.
 

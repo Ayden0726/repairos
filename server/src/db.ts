@@ -18,6 +18,7 @@ export async function migrate(db: Db): Promise<void> {
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta TEXT`);
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta_note TEXT NOT NULL DEFAULT ''`);
   await db.exec(`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS expires_on TEXT`);
+  await db.exec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_hash TEXT`);
 }
 
 type PgQueryable = {

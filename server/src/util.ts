@@ -50,6 +50,27 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(key, expected);
 }
 
+export function normalizePin(pin: string): string {
+  return pin.replace(/\D/g, "");
+}
+
+export async function hashPin(pin: string): Promise<string> {
+  const digits = normalizePin(pin);
+  if (digits.length < 4 || digits.length > 6) throw new HttpError(400, "Use a 4–6 digit PIN.");
+  if (/^(\d)\1+$/.test(digits)) throw new HttpError(400, "Choose a PIN that is not all the same digit.");
+  if (digits === "1234" || digits === "0000" || digits === "1111" || digits === "2580") {
+    throw new HttpError(400, "Choose a less obvious PIN.");
+  }
+  const salt = randomBytes(16).toString("hex");
+  const key = (await scryptAsync(digits, salt, 32)) as Buffer;
+  return `scrypt$${salt}$${key.toString("hex")}`;
+}
+
+export async function verifyPin(pin: string, stored: string | null | undefined): Promise<boolean> {
+  if (!stored) return false;
+  return verifyPassword(normalizePin(pin), stored);
+}
+
 export function brisbaneToday(date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Australia/Brisbane",

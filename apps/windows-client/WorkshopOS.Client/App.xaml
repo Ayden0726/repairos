@@ -9,40 +9,46 @@
       </ResourceDictionary.MergedDictionaries>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="WorkshopPageBackgroundBrush" Color="#F4F6F8" />
+          <SolidColorBrush x:Key="WorkshopPageBackgroundBrush" Color="#EEF2F6" />
           <SolidColorBrush x:Key="WorkshopSurfaceBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WorkshopBorderBrush" Color="#E4E8EE" />
-          <SolidColorBrush x:Key="WorkshopTextPrimaryBrush" Color="#1C2430" />
-          <SolidColorBrush x:Key="WorkshopTextSecondaryBrush" Color="#526070" />
-          <SolidColorBrush x:Key="WorkshopAccentBrush" Color="#1F6FEB" />
-          <SolidColorBrush x:Key="WorkshopDangerBrush" Color="#9B2C2C" />
-          <SolidColorBrush x:Key="WorkshopNavPaneBrush" Color="#1C232B" />
+          <SolidColorBrush x:Key="WorkshopBorderBrush" Color="#D7DEE7" />
+          <SolidColorBrush x:Key="WorkshopTextPrimaryBrush" Color="#15202B" />
+          <SolidColorBrush x:Key="WorkshopTextSecondaryBrush" Color="#4A5B6B" />
+          <SolidColorBrush x:Key="WorkshopAccentBrush" Color="#C45C26" />
+          <SolidColorBrush x:Key="WorkshopAccentSoftBrush" Color="#F7E4D8" />
+          <SolidColorBrush x:Key="WorkshopDangerBrush" Color="#A12828" />
+          <SolidColorBrush x:Key="WorkshopNavPaneBrush" Color="#1A222B" />
           <SolidColorBrush x:Key="WorkshopNavTextBrush" Color="#F4F6F8" />
-          <SolidColorBrush x:Key="WorkshopChromeBrush" Color="#E8EEF1" />
+          <SolidColorBrush x:Key="WorkshopChromeBrush" Color="#E4EAF0" />
+          <SolidColorBrush x:Key="WorkshopSuccessBrush" Color="#1F7A4D" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="WorkshopPageBackgroundBrush" Color="#F4F6F8" />
-          <SolidColorBrush x:Key="WorkshopSurfaceBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WorkshopBorderBrush" Color="#E4E8EE" />
-          <SolidColorBrush x:Key="WorkshopTextPrimaryBrush" Color="#1C2430" />
-          <SolidColorBrush x:Key="WorkshopTextSecondaryBrush" Color="#526070" />
-          <SolidColorBrush x:Key="WorkshopAccentBrush" Color="#1F6FEB" />
-          <SolidColorBrush x:Key="WorkshopDangerBrush" Color="#9B2C2C" />
-          <SolidColorBrush x:Key="WorkshopNavPaneBrush" Color="#1C232B" />
-          <SolidColorBrush x:Key="WorkshopNavTextBrush" Color="#F4F6F8" />
-          <SolidColorBrush x:Key="WorkshopChromeBrush" Color="#E8EEF1" />
+          <SolidColorBrush x:Key="WorkshopPageBackgroundBrush" Color="#0F141A" />
+          <SolidColorBrush x:Key="WorkshopSurfaceBrush" Color="#1A222B" />
+          <SolidColorBrush x:Key="WorkshopBorderBrush" Color="#2C3845" />
+          <SolidColorBrush x:Key="WorkshopTextPrimaryBrush" Color="#E8EEF4" />
+          <SolidColorBrush x:Key="WorkshopTextSecondaryBrush" Color="#9AABBA" />
+          <SolidColorBrush x:Key="WorkshopAccentBrush" Color="#E07A3D" />
+          <SolidColorBrush x:Key="WorkshopAccentSoftBrush" Color="#3A281C" />
+          <SolidColorBrush x:Key="WorkshopDangerBrush" Color="#E57373" />
+          <SolidColorBrush x:Key="WorkshopNavPaneBrush" Color="#0B1015" />
+          <SolidColorBrush x:Key="WorkshopNavTextBrush" Color="#E8EEF4" />
+          <SolidColorBrush x:Key="WorkshopChromeBrush" Color="#151C24" />
+          <SolidColorBrush x:Key="WorkshopSuccessBrush" Color="#5FBF8A" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="WorkshopPageBackgroundBrush" Color="#F4F6F8" />
+          <SolidColorBrush x:Key="WorkshopPageBackgroundBrush" Color="#EEF2F6" />
           <SolidColorBrush x:Key="WorkshopSurfaceBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WorkshopBorderBrush" Color="#E4E8EE" />
-          <SolidColorBrush x:Key="WorkshopTextPrimaryBrush" Color="#1C2430" />
-          <SolidColorBrush x:Key="WorkshopTextSecondaryBrush" Color="#526070" />
-          <SolidColorBrush x:Key="WorkshopAccentBrush" Color="#1F6FEB" />
-          <SolidColorBrush x:Key="WorkshopDangerBrush" Color="#9B2C2C" />
-          <SolidColorBrush x:Key="WorkshopNavPaneBrush" Color="#1C232B" />
+          <SolidColorBrush x:Key="WorkshopBorderBrush" Color="#D7DEE7" />
+          <SolidColorBrush x:Key="WorkshopTextPrimaryBrush" Color="#15202B" />
+          <SolidColorBrush x:Key="WorkshopTextSecondaryBrush" Color="#4A5B6B" />
+          <SolidColorBrush x:Key="WorkshopAccentBrush" Color="#C45C26" />
+          <SolidColorBrush x:Key="WorkshopAccentSoftBrush" Color="#F7E4D8" />
+          <SolidColorBrush x:Key="WorkshopDangerBrush" Color="#A12828" />
+          <SolidColorBrush x:Key="WorkshopNavPaneBrush" Color="#1A222B" />
           <SolidColorBrush x:Key="WorkshopNavTextBrush" Color="#F4F6F8" />
-          <SolidColorBrush x:Key="WorkshopChromeBrush" Color="#E8EEF1" />
+          <SolidColorBrush x:Key="WorkshopChromeBrush" Color="#E4EAF0" />
+          <SolidColorBrush x:Key="WorkshopSuccessBrush" Color="#1F7A4D" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

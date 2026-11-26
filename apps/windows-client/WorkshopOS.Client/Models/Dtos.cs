@@ -18,6 +18,24 @@ public sealed class UserDto
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("email")] public string Email { get; set; } = "";
     [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("hasPin")] public bool HasPin { get; set; }
+    [JsonPropertyName("has_pin")] public bool HasPinSnake { set => HasPin = value || HasPin; }
+    [JsonPropertyName("active")] public int? Active { get; set; }
+}
+
+public sealed class StaffListDto
+{
+    [JsonPropertyName("staff")] public List<UserDto> Staff { get; set; } = new();
+}
+
+public sealed class UsersListDto
+{
+    [JsonPropertyName("users")] public List<UserDto> Users { get; set; } = new();
+}
+
+public sealed class PinStatusDto
+{
+    [JsonPropertyName("hasPin")] public bool HasPin { get; set; }
 }
 
 public sealed class LoginResponseDto

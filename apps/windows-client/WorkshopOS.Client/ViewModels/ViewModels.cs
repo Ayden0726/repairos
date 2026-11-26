@@ -254,27 +254,157 @@ public partial class ServerConnectViewModel : ObservableObject
 public partial class SetupViewModel : ObservableObject
 {
     private readonly ApiClient _api;
-    public SetupViewModel(ApiClient api) => _api = api;
+    private readonly IAppSettingsStore _settings;
+    private readonly IThemeService _theme;
 
+    public SetupViewModel(ApiClient api, IAppSettingsStore settings, IThemeService theme)
+    {
+        _api = api;
+        _settings = settings;
+        _theme = theme;
+        ShopName = settings.LastShopName ?? "TechBench NQ";
+        ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
+        {
+            AppThemeMode.Light => 1,
+            AppThemeMode.Dark => 2,
+            _ => 0
+        };
+        RefreshStepCopy();
+    }
+
+    [ObservableProperty] private int step = 1;
+    [ObservableProperty] private string stepTitle = "";
+    [ObservableProperty] private string stepSubtitle = "";
+    [ObservableProperty] private string nextLabel = "Continue";
+    [ObservableProperty] private string backLabel = "Back";
+    [ObservableProperty] private string shopName = "TechBench NQ";
+    [ObservableProperty] private string shopPhone = "";
     [ObservableProperty] private string name = "";
     [ObservableProperty] private string email = "";
     [ObservableProperty] private string password = "";
+    [ObservableProperty] private string confirmPassword = "";
+    [ObservableProperty] private string pin = "";
+    [ObservableProperty] private string pinConfirm = "";
+    [ObservableProperty] private bool skipPin;
+    [ObservableProperty] private int themeIndex;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
 
-    [RelayCommand]
-    private async Task CreateAsync()
+    public Visibility Step1Visibility => Step == 1 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step2Visibility => Step == 2 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step3Visibility => Step == 3 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step4Visibility => Step == 4 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BackVisibility => Step > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnStepChanged(int value)
     {
-        Busy = true; Error = null;
+        RefreshStepCopy();
+        OnPropertyChanged(nameof(Step1Visibility));
+        OnPropertyChanged(nameof(Step2Visibility));
+        OnPropertyChanged(nameof(Step3Visibility));
+        OnPropertyChanged(nameof(Step4Visibility));
+        OnPropertyChanged(nameof(BackVisibility));
+    }
+
+    partial void OnThemeIndexChanged(int value)
+    {
+        var mode = value switch
+        {
+            1 => AppThemeMode.Light,
+            2 => AppThemeMode.Dark,
+            _ => AppThemeMode.System
+        };
+        _theme.Apply(mode);
+    }
+
+    private void RefreshStepCopy()
+    {
+        (StepTitle, StepSubtitle, NextLabel) = Step switch
+        {
+            1 => ("Set up your shop", "This is the first account on this server. Name the workshop as customers know it.", "Continue"),
+            2 => ("Create the owner account", "There is no default password. Use an email you control — you will sign in with it.", "Continue"),
+            3 => ("Add a quick PIN", "Optional. Counter staff can unlock with a PIN instead of typing email every time.", "Continue"),
+            _ => ("Looks and finish", "Pick light or dark for this PC, then create the account and open the shop floor.", "Create owner and open shop"),
+        };
+    }
+
+    [RelayCommand]
+    private void Back()
+    {
+        if (Step > 1) Step--;
+        Error = null;
+    }
+
+    [RelayCommand]
+    private async Task NextAsync()
+    {
+        Error = null;
         try
         {
-            await _api.SetupOwnerAsync(Name.Trim(), Email.Trim(), Password);
+            if (Step == 1)
+            {
+                if (string.IsNullOrWhiteSpace(ShopName)) throw new InvalidOperationException("Enter the shop name.");
+                Step = 2;
+                return;
+            }
+            if (Step == 2)
+            {
+                if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("Enter your name.");
+                if (string.IsNullOrWhiteSpace(Email) || !Email.Contains('@')) throw new InvalidOperationException("Enter a valid email.");
+                if (Password.Length < 10) throw new InvalidOperationException("Use at least 10 characters for the password.");
+                if (Password != ConfirmPassword) throw new InvalidOperationException("Passwords do not match.");
+                Step = 3;
+                return;
+            }
+            if (Step == 3)
+            {
+                if (!SkipPin)
+                {
+                    var digits = new string(Pin.Where(char.IsDigit).ToArray());
+                    if (digits.Length is < 4 or > 6) throw new InvalidOperationException("PIN must be 4–6 digits, or skip for now.");
+                    if (Pin != PinConfirm) throw new InvalidOperationException("PINs do not match.");
+                }
+                Step = 4;
+                return;
+            }
+
+            Busy = true;
+            var pinToSend = SkipPin ? null : new string(Pin.Where(char.IsDigit).ToArray());
+            await _api.SetupOwnerAsync(Name.Trim(), Email.Trim(), Password, pinToSend, ShopName.Trim(), ShopPhone.Trim());
             await _api.LoginAsync(Email.Trim(), Password);
+            _settings.FirstRunComplete = true;
+            _settings.RememberEmail = true;
+            _settings.RememberedEmail = Email.Trim();
+            _settings.LastShopName = ShopName.Trim();
             if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ShellPage));
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
     }
+
+    [RelayCommand]
+    private void ChangeServer()
+    {
+        _settings.ClearConnection();
+        if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ServerConnectPage));
+    }
+}
+
+public partial class StaffPickItem : ObservableObject
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Role { get; init; } = "";
+    public bool HasPin { get; init; }
+    public string RoleLabel => Role switch
+    {
+        "owner" => "Owner",
+        "admin" => "Admin",
+        "counter" => "Counter",
+        "technician" => "Technician",
+        _ => Role
+    };
+    public string PinHint => HasPin ? "PIN ready" : "No PIN — use email";
 }
 
 public partial class LoginViewModel : ObservableObject
@@ -288,17 +418,99 @@ public partial class LoginViewModel : ObservableObject
         _api = api;
         Email = settings.RememberedEmail ?? "";
         RememberEmail = settings.RememberEmail;
+        UsePinMode = settings.PreferPinLogin;
         ConnectedLabel = string.IsNullOrWhiteSpace(settings.LastShopName)
             ? $"Sign in · {settings.ServerUrl ?? ClientBrand.DefaultServerUrl}"
             : $"Connected to {settings.LastShopName}. Sign in to continue.";
+        HelpText = "If this is a brand-new server, open it once with no accounts and the setup wizard will appear. Staff accounts are created by the owner in Settings → People.";
+        RefreshModeUi();
     }
+
+    public ObservableCollection<StaffPickItem> Staff { get; } = new();
 
     [ObservableProperty] private string connectedLabel = "";
     [ObservableProperty] private string email = "";
     [ObservableProperty] private string password = "";
+    [ObservableProperty] private string pin = "";
     [ObservableProperty] private bool rememberEmail = true;
+    [ObservableProperty] private bool usePinMode;
+    [ObservableProperty] private string modeLabel = "Signing in with PIN";
+    [ObservableProperty] private string selectedStaffLabel = "Tap your name";
+    [ObservableProperty] private string? selectedUserId;
+    [ObservableProperty] private string staffHint = "";
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string? helpText;
     [ObservableProperty] private bool busy;
+
+    public Visibility PinModeVisibility => UsePinMode ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmailModeVisibility => UsePinMode ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility PinEntryVisibility => !string.IsNullOrWhiteSpace(SelectedUserId) ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnUsePinModeChanged(bool value) => RefreshModeUi();
+    partial void OnSelectedUserIdChanged(string? value) => OnPropertyChanged(nameof(PinEntryVisibility));
+
+    private void RefreshModeUi()
+    {
+        ModeLabel = UsePinMode ? "Signing in with PIN" : "Signing in with email";
+        OnPropertyChanged(nameof(PinModeVisibility));
+        OnPropertyChanged(nameof(EmailModeVisibility));
+    }
+
+    public async Task LoadStaffAsync()
+    {
+        try
+        {
+            var list = await _api.GetStaffForLoginAsync();
+            Staff.Clear();
+            foreach (var person in list.Staff)
+            {
+                Staff.Add(new StaffPickItem
+                {
+                    Id = person.Id,
+                    Name = person.Name,
+                    Role = person.Role,
+                    HasPin = person.HasPin,
+                });
+            }
+            StaffHint = Staff.Count == 0
+                ? "No people yet. Finish owner setup first."
+                : Staff.Any(s => s.HasPin)
+                    ? "People without a PIN can still sign in with email."
+                    : "Nobody has a PIN yet. Use email, then set a PIN in Settings.";
+            var last = _settings.LastPinUserId;
+            if (!string.IsNullOrWhiteSpace(last))
+            {
+                var match = Staff.FirstOrDefault(s => s.Id == last);
+                if (match is not null) SelectStaff(match);
+            }
+        }
+        catch (Exception ex)
+        {
+            StaffHint = ex.Message;
+        }
+    }
+
+    public void SelectStaff(StaffPickItem item)
+    {
+        SelectedUserId = item.Id;
+        SelectedStaffLabel = item.HasPin ? $"{item.Name} — enter PIN" : $"{item.Name} has no PIN. Switch to Email.";
+        Error = item.HasPin ? null : "That person has not set a PIN. Use email sign-in, then set a PIN in Settings.";
+        if (!item.HasPin) UsePinMode = false;
+    }
+
+    [RelayCommand]
+    private void ShowPinMode()
+    {
+        UsePinMode = true;
+        Error = null;
+    }
+
+    [RelayCommand]
+    private void ShowEmailMode()
+    {
+        UsePinMode = false;
+        Error = null;
+    }
 
     [RelayCommand]
     private async Task LoginAsync()
@@ -307,7 +519,35 @@ public partial class LoginViewModel : ObservableObject
         try
         {
             _settings.RememberEmail = RememberEmail;
+            _settings.PreferPinLogin = false;
             await _api.LoginAsync(Email.Trim(), Password);
+            if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ShellPage));
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            try
+            {
+                var setup = await _api.GetSetupAsync();
+                if (setup.Needed)
+                    HelpText = "This server still needs an owner account. Change server or reconnect so the setup wizard can open.";
+                else
+                    HelpText = "Check the email and password. If you forgot them, ask the owner to reset your password in Settings → People. New staff must be invited there first — signing up here only works on a brand-new empty server.";
+            }
+            catch { /* keep prior help */ }
+        }
+        finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private async Task PinLoginAsync()
+    {
+        Busy = true; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUserId))
+                throw new InvalidOperationException("Tap your name first.");
+            await _api.PinLoginAsync(SelectedUserId, Pin);
             if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ShellPage));
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -1043,25 +1283,46 @@ public partial class PosViewModel : ObservableObject
     }
 }
 
+public partial class PersonRow : ObservableObject
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Email { get; init; } = "";
+    public string Role { get; init; } = "";
+    public string PinLabel { get; init; } = "";
+}
+
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly IAppSettingsStore _settings;
     private readonly AuthSession _session;
+    private readonly IThemeService _theme;
     private string _shopAddress = "";
     private string _shopEmail = "";
     private string _shopAbn = "";
 
-    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session)
+    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session, IThemeService theme)
     {
         _api = api;
         _settings = settings;
         _session = session;
+        _theme = theme;
         IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
+        CanManagePeople = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         ConnectionSummary = BuildConnectionSummary(settings.LastShopName, settings.ServerUrl);
+        ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
+        {
+            AppThemeMode.Light => 1,
+            AppThemeMode.Dark => 2,
+            _ => 0
+        };
     }
 
+    public ObservableCollection<PersonRow> People { get; } = new();
+
     [ObservableProperty] private bool isOwner;
+    [ObservableProperty] private bool canManagePeople;
     [ObservableProperty] private string connectionSummary = "";
     [ObservableProperty] private string squareSummary = "";
     [ObservableProperty] private string shopName = "";
@@ -1069,12 +1330,40 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string termsBody = "";
     [ObservableProperty] private string termsStatus = "No published terms yet.";
     [ObservableProperty] private bool legalReviewConfirmed;
+    [ObservableProperty] private int themeIndex;
+    [ObservableProperty] private string pinStatus = "Loading PIN status…";
+    [ObservableProperty] private string pin = "";
+    [ObservableProperty] private string pinConfirm = "";
+    [ObservableProperty] private string newName = "";
+    [ObservableProperty] private string newEmail = "";
+    [ObservableProperty] private string newPassword = "";
+    [ObservableProperty] private string newPin = "";
+    [ObservableProperty] private int newRoleIndex;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
     public Visibility OwnerVisibility => IsOwner ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PeopleVisibility => CanManagePeople ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnIsOwnerChanged(bool value) => OnPropertyChanged(nameof(OwnerVisibility));
+    partial void OnCanManagePeopleChanged(bool value) => OnPropertyChanged(nameof(PeopleVisibility));
+
+    partial void OnThemeIndexChanged(int value)
+    {
+        var mode = value switch
+        {
+            1 => AppThemeMode.Light,
+            2 => AppThemeMode.Dark,
+            _ => AppThemeMode.System
+        };
+        _theme.Apply(mode);
+        Info = mode switch
+        {
+            AppThemeMode.Light => "Light mode on.",
+            AppThemeMode.Dark => "Dark mode on.",
+            _ => "Matching Windows theme."
+        };
+    }
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -1083,6 +1372,7 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             IsOwner = string.Equals(_session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
+            CanManagePeople = IsOwner || string.Equals(_session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
             var settings = await _api.GetSettingsAsync();
             ShopName = settings.Shop.Name;
             ShopPhone = settings.Shop.Phone;
@@ -1100,6 +1390,94 @@ public partial class SettingsViewModel : ObservableObject
             ConnectionSummary = BuildConnectionSummary(settings.Shop.Name, _settings.ServerUrl);
             _settings.LastShopName = settings.Shop.Name;
             await LoadSmsTemplatesAsync();
+            await LoadPinStatusAsync();
+            if (CanManagePeople) await LoadPeopleAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadPinStatusAsync()
+    {
+        try
+        {
+            var status = await _api.GetMyPinAsync();
+            PinStatus = status.HasPin
+                ? "You have a PIN. Use it on the sign-in screen, or replace it below."
+                : "No PIN yet. Set one so you can unlock with digits at the counter.";
+        }
+        catch (Exception ex) { PinStatus = ex.Message; }
+    }
+
+    private async Task LoadPeopleAsync()
+    {
+        try
+        {
+            var list = await _api.GetUsersAsync();
+            People.Clear();
+            foreach (var user in list.Users)
+            {
+                People.Add(new PersonRow
+                {
+                    Id = user.Id,
+                    Name = user.Name,
+                    Email = user.Email,
+                    Role = user.Role,
+                    PinLabel = user.HasPin ? "PIN on" : "no PIN",
+                });
+            }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SavePinAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var digits = new string(Pin.Where(char.IsDigit).ToArray());
+            if (digits.Length is < 4 or > 6) throw new InvalidOperationException("PIN must be 4–6 digits.");
+            if (Pin != PinConfirm) throw new InvalidOperationException("PINs do not match.");
+            await _api.SetMyPinAsync(digits);
+            Info = "PIN saved. You can use it on the sign-in screen.";
+            await LoadPinStatusAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ClearPinAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            await _api.SetMyPinAsync(null);
+            Info = "PIN removed. Use email and password to sign in.";
+            await LoadPinStatusAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AddPersonAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var role = NewRoleIndex switch
+            {
+                1 => "technician",
+                2 => "admin",
+                _ => "counter"
+            };
+            var pin = string.IsNullOrWhiteSpace(NewPin) ? null : new string(NewPin.Where(char.IsDigit).ToArray());
+            await _api.CreateUserAsync(NewName.Trim(), NewEmail.Trim(), NewPassword, role, pin);
+            NewName = "";
+            NewEmail = "";
+            NewPassword = "";
+            NewPin = "";
+            Info = "Person added. They can sign in now.";
+            await LoadPeopleAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
