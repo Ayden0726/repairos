@@ -2,44 +2,66 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
-  <ScrollViewer Padding="16">
-    <StackPanel MaxWidth="640" Spacing="16">
-      <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" />
-      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" />
+  <ScrollViewer Padding="24">
+    <StackPanel MaxWidth="520" Spacing="20">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Settings" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Only what this PC and the owner need."
+                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      </StackPanel>
 
-      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
-        <StackPanel Spacing="8">
-          <TextBlock Text="Shop / this PC" FontWeight="SemiBold" />
-          <TextBox Header="Server address" Text="{x:Bind ViewModel.ServerUrl, Mode=TwoWay}" />
-          <TextBox Header="Shop name" Text="{x:Bind ViewModel.ShopName, Mode=TwoWay}" />
-          <TextBox Header="Address" Text="{x:Bind ViewModel.ShopAddress, Mode=TwoWay}" />
-          <TextBox Header="Phone" Text="{x:Bind ViewModel.ShopPhone, Mode=TwoWay}" />
-          <TextBox Header="Email" Text="{x:Bind ViewModel.ShopEmail, Mode=TwoWay}" />
-          <TextBox Header="ABN" Text="{x:Bind ViewModel.ShopAbn, Mode=TwoWay}" />
-          <Button Content="Save shop" Command="{x:Bind ViewModel.SaveShopCommand}" Style="{StaticResource AccentButtonStyle}" />
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+      <!-- This PC -->
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="10">
+        <StackPanel Spacing="10">
+          <TextBlock Text="This PC" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.ConnectionSummary, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.SquareSummary, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Button Content="Change server" Command="{x:Bind ViewModel.ChangeServerCommand}"
+                  HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 
-      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
-        <StackPanel Spacing="8">
-          <TextBlock Text="Repair terms" FontWeight="SemiBold" />
-          <TextBlock Text="Goods presented for repair may be replaced by refurbished goods of the same type rather than being repaired. Refurbished parts may be used to repair the goods." TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-          <TextBox Header="Draft terms" Text="{x:Bind ViewModel.TermsBody, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" Height="180" />
+      <!-- Owner: shop -->
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="10"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Shop" FontSize="16" FontWeight="SemiBold" />
+          <TextBox Header="Name" Text="{x:Bind ViewModel.ShopName, Mode=TwoWay}" />
+          <TextBox Header="Phone" Text="{x:Bind ViewModel.ShopPhone, Mode=TwoWay}" />
+          <Button Content="Save" Command="{x:Bind ViewModel.SaveShopCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <!-- Owner: terms -->
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="10"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Repair terms" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.TermsStatus, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="Goods presented for repair may be replaced by refurbished goods of the same type rather than being repaired. Refurbished parts may be used to repair the goods."
+                     TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <TextBox Header="Draft" Text="{x:Bind ViewModel.TermsBody, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="140" />
+          <CheckBox Content="Queensland legal review is confirmed"
+                    IsChecked="{x:Bind ViewModel.LegalReviewConfirmed, Mode=TwoWay}" />
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Save draft" Command="{x:Bind ViewModel.SaveTermsCommand}" />
-            <Button Content="Publish (legal review confirmed)" Command="{x:Bind ViewModel.PublishTermsCommand}" Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Publish" Command="{x:Bind ViewModel.PublishTermsCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
           </StackPanel>
-        </StackPanel>
-      </Border>
-
-      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
-        <StackPanel Spacing="4">
-          <TextBlock Text="Square" FontWeight="SemiBold" />
-          <TextBlock>
-            <Run Text="Mode: " />
-            <Run Text="{x:Bind ViewModel.SquareMode, Mode=OneWay}" />
-          </TextBlock>
         </StackPanel>
       </Border>
     </StackPanel>

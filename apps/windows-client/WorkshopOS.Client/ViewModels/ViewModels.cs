@@ -703,48 +703,85 @@ public partial class SettingsViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly IAppSettingsStore _settings;
-    public SettingsViewModel(ApiClient api, IAppSettingsStore settings)
+    private readonly AuthSession _session;
+    private string _shopAddress = "";
+    private string _shopEmail = "";
+    private string _shopAbn = "";
+
+    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session)
     {
         _api = api;
         _settings = settings;
-        ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
+        _session = session;
+        IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
+        ConnectionSummary = BuildConnectionSummary(settings.LastShopName, settings.ServerUrl);
     }
 
-    [ObservableProperty] private string serverUrl = "";
+    [ObservableProperty] private bool isOwner;
+    [ObservableProperty] private string connectionSummary = "";
+    [ObservableProperty] private string squareSummary = "";
     [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string shopPhone = "";
-    [ObservableProperty] private string shopAddress = "";
-    [ObservableProperty] private string shopEmail = "";
-    [ObservableProperty] private string shopAbn = "";
     [ObservableProperty] private string termsBody = "";
-    [ObservableProperty] private string squareMode = "";
+    [ObservableProperty] private string termsStatus = "No published terms yet.";
+    [ObservableProperty] private bool legalReviewConfirmed;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+
+    public Visibility OwnerVisibility => IsOwner ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsOwnerChanged(bool value) => OnPropertyChanged(nameof(OwnerVisibility));
 
     [RelayCommand]
     private async Task LoadAsync()
     {
+        Error = null;
         try
         {
+            IsOwner = string.Equals(_session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
             var settings = await _api.GetSettingsAsync();
             ShopName = settings.Shop.Name;
             ShopPhone = settings.Shop.Phone;
-            ShopAddress = settings.Shop.Address;
-            ShopEmail = settings.Shop.Email;
-            ShopAbn = settings.Shop.Abn;
+            _shopAddress = settings.Shop.Address;
+            _shopEmail = settings.Shop.Email;
+            _shopAbn = settings.Shop.Abn;
             TermsBody = settings.Terms.Draft?.Body ?? "";
-            SquareMode = settings.Square.Mode;
+            var published = settings.Terms.Published.FirstOrDefault();
+            TermsStatus = published is null
+                ? "No published terms yet."
+                : $"Published version {published.Version}.";
+            SquareSummary = settings.Square.LiveTerminalEnabled
+                ? "Square: live Terminal is on."
+                : $"Square: {settings.Square.Mode}.";
+            ConnectionSummary = BuildConnectionSummary(settings.Shop.Name, _settings.ServerUrl);
+            _settings.LastShopName = settings.Shop.Name;
         }
         catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand]
+    private void ChangeServer()
+    {
+        if (App.MainWindowInstance is MainWindow w)
+            w.AppRootFrame.Navigate(typeof(ServerConnectPage));
+    }
+
+    [RelayCommand]
     private async Task SaveShopAsync()
     {
+        Info = null; Error = null;
         try
         {
-            _settings.ServerUrl = ServerUrl.Trim().TrimEnd('/');
-            await _api.SaveShopAsync(new { name = ShopName, address = ShopAddress, phone = ShopPhone, email = ShopEmail, abn = ShopAbn });
+            await _api.SaveShopAsync(new
+            {
+                name = ShopName.Trim(),
+                phone = ShopPhone.Trim(),
+                email = _shopEmail,
+                address = _shopAddress,
+                abn = _shopAbn,
+            });
+            ConnectionSummary = BuildConnectionSummary(ShopName, _settings.ServerUrl);
+            _settings.LastShopName = ShopName.Trim();
             Info = "Shop saved.";
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -753,14 +790,30 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveTermsAsync()
     {
-        try { await _api.SaveTermsDraftAsync(TermsBody); Info = "Draft terms saved."; }
+        Info = null; Error = null;
+        try
+        {
+            await _api.SaveTermsDraftAsync(TermsBody);
+            Info = "Draft saved.";
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand]
     private async Task PublishTermsAsync()
     {
-        try { await _api.PublishTermsAsync(true); Info = "Terms published."; await LoadAsync(); }
+        Info = null; Error = null;
+        try
+        {
+            if (!LegalReviewConfirmed)
+                throw new InvalidOperationException("Confirm the Queensland legal review before publishing.");
+            await _api.PublishTermsAsync(true);
+            Info = "Terms published.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
+
+    private static string BuildConnectionSummary(string? shop, string? url) =>
+        $"{(string.IsNullOrWhiteSpace(shop) ? "Workshop OS" : shop)} · {url ?? ClientBrand.DefaultServerUrl}";
 }
