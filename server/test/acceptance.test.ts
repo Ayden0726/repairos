@@ -43,6 +43,8 @@ beforeAll(async () => {
   app = await createApp(db, { dataDir: path.join(os.tmpdir(), `workshop-${Date.now()}`) });
   const setup = await api("POST", "/api/setup", null, { name: "Alex Owner", email: "owner@techbench.test", password: "correct-horse" });
   expect(setup.status).toBe(200);
+  expect(setup.json.token).toBeTruthy();
+  expect(setup.json.user?.email).toBe("owner@techbench.test");
   const again = await api("POST", "/api/setup", null, { name: "Other", email: "other@techbench.test", password: "correct-horse" });
   expect(again.status).toBe(409);
   const login = await api("POST", "/api/auth/login", null, { email: "owner@techbench.test", password: "correct-horse" });
@@ -75,8 +77,12 @@ beforeAll(async () => {
     password: "correct-horse",
   });
   expect(setupAgain.status).toBe(200);
-  const loginAgain = await api("POST", "/api/auth/login", null, { email: "owner@techbench.test", password: "correct-horse" });
-  owner = loginAgain.json.token;
+  expect(setupAgain.json.token).toBeTruthy();
+  owner = setupAgain.json.token;
+  const health = await api("GET", "/health", null);
+  expect(health.status).toBe(200);
+  expect(health.json.version).toBeTruthy();
+  expect(health.json.codename).toBeTruthy();
   const techAgain = await api("POST", "/api/users", owner, {
     name: "Taylor Tech",
     email: "tech@techbench.test",

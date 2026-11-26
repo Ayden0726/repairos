@@ -13,10 +13,12 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Workshop OS" FontSize="30" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.VersionLabel, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <TextBlock Text="Connect this PC to the workshop server"
                      FontSize="15" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
-          <TextBlock Text="First start? Point at the server, then the setup wizard creates the owner account. Later visits reconnect automatically."
+          <TextBlock Text="Start the API on this PC with scripts\start-server-windows.ps1, then tap Use this PC. First start opens the owner setup wizard — there is no default password."
                      TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
 
           <ProgressRing IsActive="{x:Bind ViewModel.Busy, Mode=OneWay}" Width="28" Height="28" HorizontalAlignment="Left" />

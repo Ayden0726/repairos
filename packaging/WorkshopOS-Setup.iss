@@ -1,6 +1,6 @@
 ; Workshop OS native WinUI installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.0.1"
 #endif
 #ifndef PublishDir
   #define PublishDir "out\client"
@@ -51,5 +51,5 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch Workshop OS"; Flags: now
 function InitializeSetup(): Boolean;
 begin
   Result := True;
-  MsgBox('After install, open Workshop OS and enter your workshop server address (for example http://192.168.1.10:4781).', mbInformation, MB_OK);
+  MsgBox('After install: start the workshop API (scripts\start-server-windows.ps1 on the host PC), open Workshop OS, tap Use this PC, then finish the owner setup wizard. There is no default password.', mbInformation, MB_OK);
 end;

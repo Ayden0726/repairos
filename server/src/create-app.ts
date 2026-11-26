@@ -93,6 +93,7 @@ import type { Db } from "./db.js";
 import { customerPage } from "./public-page.js";
 import { LABEL_JOB, LABEL_REFURB, LABEL_TEST, documentPdf, labelPdf } from "./pdf.js";
 import { jobBundle, linesFor, pricePart, type PartRow } from "./readmodel.js";
+import { APP_VERSION, versionLabel } from "./version.js";
 import {
   cashUp,
   createTradeIn,
@@ -249,11 +250,20 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       time: nowIso(),
       zone: "Australia/Brisbane",
       service: "workshop-os",
+      product: APP_VERSION.product,
+      version: APP_VERSION.version,
+      codename: APP_VERSION.codename,
+      versionLabel: versionLabel(),
       shopName: shop.name || "TechBench NQ",
       setupNeeded: !owner,
       port: Number(process.env.PORT ?? 4781),
     };
   });
+
+  app.get("/api/version", async () => ({
+    ...APP_VERSION,
+    versionLabel: versionLabel(),
+  }));
 
   app.get("/api/setup", async () => {
     const count = await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM users`);

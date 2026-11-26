@@ -49,6 +49,8 @@
               BorderThickness="1" Padding="16" CornerRadius="12">
         <StackPanel Spacing="10">
           <TextBlock Text="This PC" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.AppVersionLabel, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <TextBlock Text="{x:Bind ViewModel.ConnectionSummary, Mode=OneWay}" TextWrapping="Wrap" />
           <TextBlock Text="{x:Bind ViewModel.SquareSummary, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />

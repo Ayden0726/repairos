@@ -16,7 +16,7 @@ import {
   type JobStatus,
   type QuoteLine,
 } from "@workshop/domain";
-import type { Db } from "./db.js";
+import type { Db, Row } from "./db.js";
 import { linesFor, pricePart, toLine, type PartRow } from "./readmodel.js";
 import {
   DEFAULT_DIAGNOSTIC,
@@ -193,7 +193,10 @@ export async function setupOwner(
     await putSetting(tx, "shop", { ...DEFAULT_SHOP, name: shopName, phone: shopPhone, email: user.email });
     await seedCatalogue(tx);
     await audit(tx, user.id, "setup", "user", user.id, { shopName });
-    return user;
+    const row = await one(tx, `SELECT * FROM users WHERE id = $1`, [user.id]);
+    if (!row) throw new HttpError(500, "Owner account was created but could not be loaded.");
+    // Issue a session immediately so the WinUI client can open the shop without a second login call.
+    return issueSession(tx, row);
   });
 }
 

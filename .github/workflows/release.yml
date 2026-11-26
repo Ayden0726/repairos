@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (e.g. 2.0.1)"
+        required: true
+        default: "2.0.1"
+      codename:
+        description: "Release codename (e.g. Fresh Bench)"
+        required: true
+        default: "Fresh Bench"
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install and test
+        run: |
+          npm ci
+          npm run test -w @workshop/domain
+          npm run test -w @workshop/server
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            VERSION="${{ github.event.inputs.version }}"
+            CODENAME="${{ github.event.inputs.codename }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+            CODENAME=$(node -pe "JSON.parse(require('fs').readFileSync('VERSION.json','utf8')).codename")
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "codename=$CODENAME" >> "$GITHUB_OUTPUT"
+          echo "label=$VERSION — $CODENAME" >> "$GITHUB_OUTPUT"
+      - name: Pack server
+        run: bash scripts/publish-server.sh "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.codename }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workshopos-server
+          path: |
+            packaging/dist/WorkshopOS-Server-*.tar.gz
+            packaging/dist/RELEASE-SERVER-*.txt
+
+  windows-client:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $Version = "${{ github.event.inputs.version }}"
+            $Codename = "${{ github.event.inputs.codename }}"
+          } else {
+            $Version = "${{ github.ref_name }}".TrimStart("v")
+            $meta = Get-Content VERSION.json -Raw | ConvertFrom-Json
+            $Codename = [string]$meta.codename
+          }
+          "version=$Version" >> $env:GITHUB_OUTPUT
+          "codename=$Codename" >> $env:GITHUB_OUTPUT
+      - name: Build portable client zip
+        shell: pwsh
+        run: |
+          ./packaging/build-client.ps1 -Configuration Release -SkipInstaller -Version "${{ steps.ver.outputs.version }}" -Codename "${{ steps.ver.outputs.codename }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workshopos-client-win-x64
+          path: |
+            packaging/dist/WorkshopOS-Client-*.zip
+            packaging/dist/RELEASE-*.txt
+
+  release:
+    needs: [server, windows-client]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## Workshop OS ${{ github.ref_name }}
+
+            Named v2 release. Download **both** client and server artifacts for this tag so you can compare or roll back later.
+
+            ### Server
+            1. Extract `WorkshopOS-Server-*.tar.gz`
+            2. Single PC: `npm install && npm run dev` (or `scripts/start-server-windows.ps1` on Windows)
+            3. Docker: copy `.env.example` → `.env`, then `docker compose up -d --build`
+            4. Confirm `http://<host>:4781/health`
+
+            ### Windows client
+            1. Install `WorkshopOS-Setup-*.exe` or unzip the portable client
+            2. Open Workshop OS → **Use this PC** (or enter the server address)
+            3. First empty server opens the owner setup wizard — there is no default password
+
+            See [CHANGELOG.md](./CHANGELOG.md) and [docs/RELEASES.md](./docs/RELEASES.md).
+          files: |
+            workshopos-server/*
+            workshopos-client-win-x64/*

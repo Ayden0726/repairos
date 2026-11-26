@@ -1,0 +1,20 @@
+# Changelog
+
+Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
+
+## 2.0.1 — Fresh Bench (2026-11-26)
+
+- **Sign-in / first run:** setup wizard creates the owner and returns a session immediately (no second login hop). Clearer “server not running” guidance pointing at `scripts/start-server-windows.ps1` (installs Node LTS when missing).
+- **Windows server start:** `start-server-windows.ps1` / `install-server-windows.ps1` so counter PCs can run the API without guessing npm/Docker.
+- **Client + server packaging:** versioned WinUI zip/installer and portable server tarball/zip, matching the old Repair OS release style.
+- **Named releases:** `VERSION.json` + CHANGELOG codenames; `scripts/bump-version.ps1` and `scripts/rebuild-client-2.0.1.ps1`; GitHub Actions CI + tagged Release workflow.
+- **Docs:** README and install/release guides rewritten for Workshop OS v2 on this repo.
+- Health/version endpoints expose `version` + `codename` for compare/rollback.
+- API / client version `2.0.1`.
+
+## 2.0.0 — Workshop OS v2 baseline
+
+- Native WinUI 3 Windows client (replaces Electron as the shop floor UI).
+- Fastify API on port **4781** with PGlite (single PC) or Postgres (Docker).
+- First-run setup wizard, PIN login, light/dark theme, local account erase for single-PC installs.
+- Continues the TechBench NQ workshop line after Repair OS / WorkshopOS **1.2.x**.

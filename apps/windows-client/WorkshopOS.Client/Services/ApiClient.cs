@@ -81,8 +81,20 @@ public sealed class ApiClient
 
     public Task ResetLocalSetupAsync() => PostAsync("/api/setup/reset-local", new { });
 
-    public Task SetupOwnerAsync(string name, string email, string password, string? pin = null, string? shopName = null, string? shopPhone = null) =>
-        PostAsync("/api/setup", new { name, email, password, pin, shopName, shopPhone });
+    public async Task<LoginResponseDto> SetupOwnerAsync(string name, string email, string password, string? pin = null, string? shopName = null, string? shopPhone = null)
+    {
+        var result = await PostAsync<LoginResponseDto>("/api/setup", new { name, email, password, pin, shopName, shopPhone });
+        if (string.IsNullOrWhiteSpace(result.Token))
+        {
+            // Older servers returned only the user — fall back to an explicit login.
+            return await LoginAsync(email, password);
+        }
+        _settings.AccessToken = result.Token;
+        _session.SetUser(result.User);
+        if (_settings.RememberEmail) _settings.RememberedEmail = email;
+        await FlushOfflineAsync();
+        return result;
+    }
 
     public async Task<LoginResponseDto> LoginAsync(string email, string password)
     {

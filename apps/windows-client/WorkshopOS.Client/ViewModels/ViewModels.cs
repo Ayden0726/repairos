@@ -20,6 +20,7 @@ public partial class ServerConnectViewModel : ObservableObject
         _settings = settings;
         _api = api;
         ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
+        VersionLabel = ClientBrand.VersionLabel;
         HasSavedServer = settings.HasServerUrl;
         SavedServerLabel = settings.HasServerUrl
             ? $"{settings.LastShopName ?? "Workshop server"} · {settings.ServerUrl}"
@@ -34,6 +35,7 @@ public partial class ServerConnectViewModel : ObservableObject
     [ObservableProperty] private string serverUrl = "";
     [ObservableProperty] private string? error;
     [ObservableProperty] private string? statusText;
+    [ObservableProperty] private string versionLabel = ClientBrand.VersionLabel;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool hasSavedServer;
     [ObservableProperty] private string savedServerLabel = "";
@@ -133,7 +135,8 @@ public partial class ServerConnectViewModel : ObservableObject
             ServerUrl = url;
             var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(2.5));
             if (probe is null)
-                throw new InvalidOperationException("Nothing answered on this PC at http://127.0.0.1:4781. Start the workshop server first (npm run dev or docker compose), then try again.");
+                throw new InvalidOperationException(
+                    "Nothing answered on this PC at http://127.0.0.1:4781. In the workshop-os folder run: powershell -ExecutionPolicy Bypass -File .\\scripts\\start-server-windows.ps1  (installs Node if needed, then starts the API). Or: npm run dev / docker compose up -d --build.");
 
             _settings.RememberServer(probe.Url, probe.ShopName);
             _settings.ClearTokens();
@@ -444,12 +447,16 @@ public partial class SetupViewModel : ObservableObject
 
             Busy = true;
             var pinToSend = SkipPin ? null : new string(Pin.Where(char.IsDigit).ToArray());
-            await _api.SetupOwnerAsync(Name.Trim(), Email.Trim(), Password, pinToSend, ShopName.Trim(), ShopPhone.Trim());
-            await _api.LoginAsync(Email.Trim(), Password);
-            _settings.FirstRunComplete = true;
             _settings.RememberEmail = true;
+            var session = await _api.SetupOwnerAsync(Name.Trim(), Email.Trim(), Password, pinToSend, ShopName.Trim(), ShopPhone.Trim());
+            _settings.FirstRunComplete = true;
             _settings.RememberedEmail = Email.Trim();
             _settings.LastShopName = ShopName.Trim();
+            if (!string.IsNullOrWhiteSpace(pinToSend) && !string.IsNullOrWhiteSpace(session.User?.Id))
+            {
+                _settings.PreferPinLogin = true;
+                _settings.LastPinUserId = session.User.Id;
+            }
             if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ShellPage));
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -493,6 +500,7 @@ public partial class LoginViewModel : ObservableObject
         Email = settings.RememberedEmail ?? "";
         RememberEmail = settings.RememberEmail;
         UsePinMode = settings.PreferPinLogin;
+        VersionLabel = ClientBrand.VersionLabel;
         ConnectedLabel = string.IsNullOrWhiteSpace(settings.LastShopName)
             ? $"Sign in · {settings.ServerUrl ?? ClientBrand.DefaultServerUrl}"
             : $"Connected to {settings.LastShopName}. Sign in to continue.";
@@ -503,6 +511,7 @@ public partial class LoginViewModel : ObservableObject
     public ObservableCollection<StaffPickItem> Staff { get; } = new();
 
     [ObservableProperty] private string connectedLabel = "";
+    [ObservableProperty] private string versionLabel = ClientBrand.VersionLabel;
     [ObservableProperty] private string email = "";
     [ObservableProperty] private string password = "";
     [ObservableProperty] private string pin = "";
@@ -604,9 +613,13 @@ public partial class LoginViewModel : ObservableObject
             {
                 var setup = await _api.GetSetupAsync();
                 if (setup.Needed)
-                    HelpText = "This server still needs an owner account. Change server or reconnect so the setup wizard can open.";
+                {
+                    HelpText = "This server still needs an owner account. Change server, then Use this PC or Connect so the setup wizard can open.";
+                    if (App.MainWindowInstance is MainWindow mw)
+                        mw.AppRootFrame.Navigate(typeof(SetupPage));
+                }
                 else
-                    HelpText = "Check the email and password. If you forgot them, ask the owner to reset your password in Settings → People. New staff must be invited there first — signing up here only works on a brand-new empty server.";
+                    HelpText = "Check the email and password. On a single-PC install you can erase local accounts from the connect screen, or run: node scripts/reset-owner.mjs  New staff must be added in Settings → People.";
             }
             catch { /* keep prior help */ }
         }
@@ -1385,6 +1398,7 @@ public partial class SettingsViewModel : ObservableObject
         IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
         CanManagePeople = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         ConnectionSummary = BuildConnectionSummary(settings.LastShopName, settings.ServerUrl);
+        AppVersionLabel = $"Client {ClientBrand.VersionLabel}";
         ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
         {
             AppThemeMode.Light => 1,
@@ -1398,6 +1412,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private bool canManagePeople;
     [ObservableProperty] private string connectionSummary = "";
+    [ObservableProperty] private string appVersionLabel = "";
     [ObservableProperty] private string squareSummary = "";
     [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string shopPhone = "";

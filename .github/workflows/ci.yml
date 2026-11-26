@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck -w @workshop/domain && npm run typecheck -w @workshop/server
+      - name: Test
+        run: npm run test -w @workshop/domain && npm run test -w @workshop/server
+      - name: Version pin
+        run: |
+          node -e "const v=require('./VERSION.json'); if(!v.version||!v.codename) process.exit(1); console.log(v.version,'—',v.codename)"
+
+  pack-server:
+    runs-on: ubuntu-latest
+    needs: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Pack server bundle
+        run: bash scripts/publish-server.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workshopos-server
+          path: packaging/dist/WorkshopOS-Server-*.tar.gz

@@ -1,0 +1,20 @@
+Workshop OS 2.0.1 — Fresh Bench
+
+Build (Windows 11 + VS 2022 + .NET 8, optional Inno Setup 6):
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-2.0.1.ps1
+  powershell -ExecutionPolicy Bypass -File .\scripts\publish-server.ps1
+
+Expect under packaging\dist\:
+  WorkshopOS-Client-win-x64-v2.0.1.zip
+  WorkshopOS-Setup-2.0.1.exe
+  WorkshopOS-Server-v2.0.1-fresh-bench.zip (or .tar.gz on Linux)
+  RELEASE-2.0.1-Fresh-Bench.txt
+
+On the shop PC that hosts the API:
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
+
+Then open the client → Use this PC → owner setup wizard (no default password).
+
+Tag for GitHub Release: v2.0.1

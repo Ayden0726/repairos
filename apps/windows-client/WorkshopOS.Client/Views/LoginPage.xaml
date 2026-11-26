@@ -13,6 +13,8 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Workshop OS" FontSize="28" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.VersionLabel, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <TextBlock Text="{x:Bind ViewModel.ConnectedLabel, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
 

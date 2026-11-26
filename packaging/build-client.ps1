@@ -8,8 +8,20 @@ param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
     [switch]$SkipInstaller,
-    [string]$Version = "2.0.0"
+    [string]$Version = "",
+    [string]$Codename = ""
 )
+
+if (-not $Version -or -not $Codename) {
+    $versionFile = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) "VERSION.json"
+    if (Test-Path $versionFile) {
+        $meta = Get-Content $versionFile -Raw | ConvertFrom-Json
+        if (-not $Version) { $Version = [string]$meta.version }
+        if (-not $Codename) { $Codename = [string]$meta.codename }
+    }
+}
+if (-not $Version) { $Version = "2.0.1" }
+if (-not $Codename) { $Codename = "Fresh Bench" }
 
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -22,7 +34,8 @@ $PublishLog = Join-Path $LogDir "publish-last.log"
 New-Item -ItemType Directory -Force -Path $PublishDir, $DistDir, $LogDir | Out-Null
 if (Test-Path $PublishDir) { Get-ChildItem $PublishDir -Force | Remove-Item -Recurse -Force }
 
-Write-Host "Workshop OS WinUI client $Version" -ForegroundColor Cyan
+$Label = "$Version — $Codename"
+Write-Host "Workshop OS WinUI client $Label" -ForegroundColor Cyan
 Write-Host "  Project: $Proj"
 Write-Host "  Output:  $PublishDir"
 
@@ -35,7 +48,7 @@ $publishArgs = @(
     "-p:WindowsPackageType=None",
     "-p:PublishReadyToRun=true",
     "-p:Version=$Version",
-    "-p:InformationalVersion=$Version",
+    "-p:InformationalVersion=$Label",
     "-o", $PublishDir
 )
 
@@ -67,6 +80,18 @@ if (-not $SkipInstaller) {
     }
 }
 
+$notes = Join-Path $DistDir "RELEASE-$Version-$($Codename -replace '[^\w\-]+','-').txt"
+@"
+Workshop OS $Label
+Built: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+Client zip: WorkshopOS-Client-win-x64-v$Version.zip
+Installer: WorkshopOS-Setup-$Version.exe (when Inno Setup is present)
+
+Start the API on the host PC:
+  powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
+
+Then open the client, tap Use this PC, and finish the owner setup wizard (no default password).
+"@ | Set-Content -Path $notes -Encoding UTF8
+Write-Host "Notes: $notes" -ForegroundColor Green
 Write-Host ""
-Write-Host "Next: start the workshop API (npm run dev or docker compose up -d --build),"
-Write-Host "run WorkshopOS.Client.exe, enter the server address, create the owner account."
+Write-Host "Next: scripts\start-server-windows.ps1  then open WorkshopOS.Client.exe"
