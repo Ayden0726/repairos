@@ -1,0 +1,76 @@
+# Workshop OS v2 — features and how they work
+
+Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the **API** (port **4781**). Customers use private browser links only.
+
+## Connection and sign-in
+
+- **Connect** — Use this PC (`127.0.0.1:4781`), Find on Wi‑Fi, recent servers, or type an address.
+- **Setup wizard** — On an empty server: shop name → owner email/password → optional PIN → theme. No shipped password. Setup returns a session so you land on the shop floor immediately.
+- **Sign-in** — Email + password, or PIN (tap your name). Owner adds staff in Settings → People.
+- **Erase local accounts** — Single-PC / PGlite only; clears users and reopens setup.
+- **Roles** — Owner, admin, counter, technician (server enforces permissions).
+
+## Jobs and repairs
+
+- **New repair** — Customer, device, IMEI, fault chips, promise date; optional Brother label.
+- **One-key intake** — Scan IMEI/model sticker to fill fields and fault chips; promise-day load warning if that Brisbane day is already full.
+- **Jobs list** — Filters for needs approval, waiting parts, ready, overdue; search job/customer/phone/IMEI.
+- **Barcode wedge / shell search** — Scan or type; phone opens Customers, one job opens the ticket.
+- **Job ticket** — Tray/bay, notes, checks, quote, payments, ready, handover, warranty, customer links.
+- **Quote** — Scan parts, labour/presets, issue → approve (reserves stock); reissue; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
+- **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
+- **Handover** — Collector name + rehearsal checklist; clears tray.
+- **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.
+- **Waiting board** — Staff page plus TV URL `/board` (no prices/names that shouldn’t be public).
+- **Bay / tray map** — Open jobs that have a tray location.
+
+## Customers
+
+- Search and add by name/phone from Customers (and shell phone search).
+- Full history (jobs, payments, credit, signatures) is on the API; WinUI focuses on lookup and intake.
+
+## Inventory and parts
+
+- Parts list with on-hand / reserved / available and bin.
+- Low-stock signals in the inbox/shell.
+- Owner hub CSV price-book import (sku, name, cost → shop markup sell).
+- Deeper stock ledger, supplier orders, refurbished pipeline, and label PDFs exist on the API (and Electron preview).
+
+## POS and payments
+
+- **POS** — Scan barcodes into a cart; labour only if you choose a repair service; cash pay.
+- **Trade-in / buy phone** — Customer, model, IMEI, grade, payout.
+- **Job payments** — Diagnostic fee, cash, Square Terminal (sandbox without live tokens).
+- Live Square needs production token, owner verify, and a recorded physical Terminal test. Webhooks need a public HTTPS host.
+
+## Owner and reports
+
+- Cash-up, dead stock, tech throughput, uncollected-goods calendar.
+- Failover JSON export for a second PC / USB stick.
+- Cash drift alert and health strip (Square / SMS / backup / print queue).
+- Profit and expenses are API/owner-level; labour is revenue, not a cost line.
+
+## Settings
+
+- Theme (system / light / dark), My PIN, connection + client version.
+- People (add staff + optional PIN).
+- Shop name/phone, repair terms draft/publish (Queensland legal-review checkbox; prescribed refurbished-goods notice is fixed by law).
+- Editable SMS templates (`{{shop}}`, etc.).
+
+## Customer-facing links
+
+- **Signing** `/c/:token` — Intake / quote / pickup; sign or approve/decline; single-use.
+- **Status** `/s/:token` — Status, next step, ETA, photos — never prices.
+- Prefer HTTPS for SMS links (`CUSTOMER_HOST` can lock customer routes to that host).
+
+## Notifications and ops
+
+- Bell + Windows toast + sounds for ready, walk-ins, low stock, server offline, etc.
+- Offline queue for notes, tray moves, and checks; payments and stock need a live server.
+- Print queue with retry for Brother labels.
+- Morning/evening shift checklists.
+- Walk-in queue → convert to job or dismiss.
+
+## Not in this project
+
+Public website and public phone/repair estimators.

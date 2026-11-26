@@ -10,7 +10,7 @@ This is **Workshop OS v2** on the same project lineage as Repair OS / WorkshopOS
 | Client | `WorkshopOS-Setup-2.0.1.exe` / `WorkshopOS-Client-win-x64-v2.0.1.zip` |
 | Server | `WorkshopOS-Server-v2.0.1-fresh-bench.tar.gz` (or `.zip` on Windows) |
 | API port | **4781** |
-| Docs | [Install](docs/INSTALL.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) · [Packaging](packaging/README.md) |
+| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) · [Packaging](packaging/README.md) |
 
 The public website and public estimators are not part of this project.
 
