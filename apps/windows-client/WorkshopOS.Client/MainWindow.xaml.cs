@@ -1,0 +1,20 @@
+using Microsoft.UI.Xaml;
+using WorkshopOS.Client.Services;
+using WorkshopOS.Client.Views;
+
+namespace WorkshopOS.Client;
+
+public sealed partial class MainWindow : Window
+{
+    public Frame AppRootFrame => RootFrame;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = ClientBrand.AppName;
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppTitleText.Text = ClientBrand.AppName;
+        RootFrame.Navigate(typeof(ServerConnectPage));
+    }
+}

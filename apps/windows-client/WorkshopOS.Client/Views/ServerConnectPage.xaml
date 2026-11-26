@@ -1,0 +1,12 @@
+<Page x:Class="WorkshopOS.Client.Views.ServerConnectPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <StackPanel MaxWidth="440" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Padding="24">
+    <TextBlock Text="Workshop OS" FontSize="28" FontWeight="SemiBold" Foreground="{ThemeResource WorkshopAccentBrush}" />
+    <TextBlock Text="TechBench NQ · connect this PC to the workshop server" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+    <TextBox Header="Server address" Text="{x:Bind ViewModel.ServerUrl, Mode=TwoWay}" PlaceholderText="http://192.168.1.10:4781" />
+    <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+    <Button Content="Connect" Command="{x:Bind ViewModel.ConnectCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+  </StackPanel>
+</Page>

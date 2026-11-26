@@ -1,0 +1,314 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using WorkshopOS.Client.Models;
+
+namespace WorkshopOS.Client.Services;
+
+public sealed class ApiClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    private readonly IAppSettingsStore _settings;
+    private readonly OfflineQueueStore _offline;
+    private readonly AuthSession _session;
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+    public ApiClient(IAppSettingsStore settings, OfflineQueueStore offline, AuthSession session)
+    {
+        _settings = settings;
+        _offline = offline;
+        _session = session;
+    }
+
+    public bool IsOnline { get; private set; }
+    public string? LastError { get; private set; }
+    public int PendingOffline => _offline.Count;
+    public event Action? Changed;
+
+    private string BaseUrl => (_settings.ServerUrl ?? ClientBrand.DefaultServerUrl).TrimEnd('/');
+
+    public async Task<bool> PingAsync()
+    {
+        try
+        {
+            using var response = await _http.GetAsync($"{BaseUrl}/health");
+            IsOnline = response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            IsOnline = false;
+        }
+        Changed?.Invoke();
+        return IsOnline;
+    }
+
+    public async Task FlushOfflineAsync()
+    {
+        if (!await PingAsync()) return;
+        foreach (var item in _offline.Peek().ToList())
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(new HttpMethod(item.Method), $"{BaseUrl}{item.Path}");
+                ApplyAuth(request);
+                if (item.BodyJson is not null)
+                    request.Content = new StringContent(item.BodyJson, Encoding.UTF8, "application/json");
+                request.Headers.TryAddWithoutValidation("idempotency-key", item.ClientMutationId.ToString());
+                using var response = await _http.SendAsync(request);
+                if (!response.IsSuccessStatusCode)
+                {
+                    LastError = await ReadErrorAsync(response);
+                    break;
+                }
+                _offline.Remove(item.ClientMutationId);
+                LastError = null;
+            }
+            catch (Exception ex)
+            {
+                LastError = ex.Message;
+                break;
+            }
+        }
+        Changed?.Invoke();
+    }
+
+    public Task<SetupStatusDto> GetSetupAsync() => GetAsync<SetupStatusDto>("/api/setup");
+
+    public Task SetupOwnerAsync(string name, string email, string password) =>
+        PostAsync("/api/setup", new { name, email, password });
+
+    public async Task<LoginResponseDto> LoginAsync(string email, string password)
+    {
+        var result = await PostAsync<LoginResponseDto>("/api/auth/login", new { email, password });
+        _settings.AccessToken = result.Token;
+        _session.SetUser(result.User);
+        if (_settings.RememberEmail) _settings.RememberedEmail = email;
+        await FlushOfflineAsync();
+        return result;
+    }
+
+    public async Task LogoutAsync()
+    {
+        try { await PostAsync("/api/auth/logout", new { }); } catch { /* local clear still happens */ }
+        _settings.ClearTokens();
+        _session.Clear();
+    }
+
+    public async Task<UserDto> MeAsync()
+    {
+        var me = await GetAsync<MeResponseDto>("/api/auth/me");
+        _session.SetUser(me.User);
+        return me.User;
+    }
+
+    public Task<JobsResponseDto> GetJobsAsync(string? q = null, string? filter = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        if (!string.IsNullOrWhiteSpace(filter)) qs.Add($"filter={Uri.EscapeDataString(filter)}");
+        var path = "/api/jobs" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
+        return GetAsync<JobsResponseDto>(path);
+    }
+
+    public Task<JobBundleDto> GetJobAsync(string id) => GetAsync<JobBundleDto>($"/api/jobs/{Uri.EscapeDataString(id)}");
+
+    public Task<CreateJobResponseDto> CreateJobAsync(object body) => PostAsync<CreateJobResponseDto>("/api/jobs", body);
+
+    public Task AddNoteAsync(string jobId, string body) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/notes", new { body }, queueIfOffline: true);
+
+    public Task MoveTrayAsync(string jobId, string location) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/tray", new { location }, queueIfOffline: true);
+
+    public Task DeliverTermsAsync(string jobId) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/terms", new { method = "in_person" });
+
+    public Task ScanQuoteAsync(string jobId, string barcode, string? presetId = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/scan", new { barcode, presetId });
+
+    public Task IssueQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/issue", new { }, idempotent: true);
+    public Task ApproveQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/approve", new { }, idempotent: true);
+    public Task DeclineQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/decline", new { });
+
+    public Task DiagnosticPayAsync(string jobId, long amountCents) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/payments/diagnostic", new { amountCents, method = "cash" }, idempotent: true);
+
+    public Task<TerminalCheckoutDto> TerminalPayAsync(string invoiceId) =>
+        PostAsync<TerminalCheckoutDto>($"/api/invoices/{Uri.EscapeDataString(invoiceId)}/terminal", new { }, idempotent: true);
+
+    public Task ConfirmSandboxAsync(string checkoutId) =>
+        PostAsync("/api/square/sandbox/confirm", new { checkoutId });
+
+    public Task RecordCheckAsync(string jobId, string checkId, string result) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/checks", new { itemId = checkId, result }, queueIfOffline: true);
+
+    public Task MarkReadyAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/ready", new { });
+
+    public Task HandoverAsync(string jobId, string collectorName, bool balanceAcknowledged = false) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/handover", new { collectorName, accessories = "", discrepancies = "", balanceAcknowledged });
+
+    public Task FitPartAsync(string jobId, string partId, int qty = 1) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/fit", new { partId, qty });
+
+    public Task<SigningLinkDto> SigningLinkAsync(string jobId, string document = "intake") =>
+        PostAsync<SigningLinkDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/signing-links", new { document });
+
+    public Task<CustomersResponseDto> GetCustomersAsync(string? q = null)
+    {
+        var path = string.IsNullOrWhiteSpace(q) ? "/api/customers" : $"/api/customers?q={Uri.EscapeDataString(q)}";
+        return GetAsync<CustomersResponseDto>(path);
+    }
+
+    public Task<CustomerDto> CreateCustomerAsync(string name, string phone, string? email = null) =>
+        PostAsync<CustomerDto>("/api/customers", new { name, phone, email = email ?? "" });
+
+    public Task<PartsResponseDto> GetPartsAsync(string? q = null)
+    {
+        var path = string.IsNullOrWhiteSpace(q) ? "/api/parts" : $"/api/parts?q={Uri.EscapeDataString(q)}";
+        return GetAsync<PartsResponseDto>(path);
+    }
+
+    public async Task<PosSaleDto> PosScanAsync(string barcode, string? saleId = null, string? presetId = null)
+    {
+        var scanned = await PostAsync<PosScanResponseDto>("/api/pos/scan", new { barcode, saleId, presetId });
+        return await GetAsync<PosSaleDto>($"/api/pos/{Uri.EscapeDataString(scanned.SaleId)}");
+    }
+
+    public Task PosPayAsync(string saleId, string method = "cash") =>
+        PostAsync($"/api/pos/{Uri.EscapeDataString(saleId)}/pay", new { method }, idempotent: true);
+
+    public Task<SettingsPayloadDto> GetSettingsAsync() => GetAsync<SettingsPayloadDto>("/api/settings");
+
+    public Task SaveShopAsync(object shop) => PutAsync("/api/settings/shop", shop);
+
+    public Task SaveTermsDraftAsync(string body) => PutAsync("/api/terms/draft", new { body });
+
+    public Task PublishTermsAsync(bool legalReviewConfirmed) =>
+        PostAsync("/api/terms/publish", new { legalReviewConfirmed });
+
+    private async Task<T> GetAsync<T>(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");
+        ApplyAuth(request);
+        try
+        {
+            using var response = await _http.SendAsync(request);
+            IsOnline = true;
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));
+            var json = await response.Content.ReadAsStringAsync();
+            CacheWrite(path, json);
+            return JsonSerializer.Deserialize<T>(json, JsonOptions)!;
+        }
+        catch (HttpRequestException)
+        {
+            IsOnline = false;
+            Changed?.Invoke();
+            var cached = CacheRead(path);
+            if (cached is not null) return JsonSerializer.Deserialize<T>(cached, JsonOptions)!;
+            throw new InvalidOperationException("The workshop server did not respond.");
+        }
+        catch (TaskCanceledException)
+        {
+            IsOnline = false;
+            Changed?.Invoke();
+            var cached = CacheRead(path);
+            if (cached is not null) return JsonSerializer.Deserialize<T>(cached, JsonOptions)!;
+            throw new InvalidOperationException("The workshop server did not respond.");
+        }
+    }
+
+    private Task PostAsync(string path, object body, bool queueIfOffline = false, bool idempotent = false) =>
+        PostAsync<object>(path, body, queueIfOffline, idempotent);
+
+    private async Task<T> PostAsync<T>(string path, object body, bool queueIfOffline = false, bool idempotent = false)
+    {
+        var json = JsonSerializer.Serialize(body, JsonOptions);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}{path}")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        ApplyAuth(request);
+        if (idempotent) request.Headers.TryAddWithoutValidation("idempotency-key", Guid.NewGuid().ToString());
+        try
+        {
+            using var response = await _http.SendAsync(request);
+            IsOnline = true;
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));
+            if (typeof(T) == typeof(object) || response.StatusCode == System.Net.HttpStatusCode.NoContent)
+                return default!;
+            var text = await response.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(text)) return default!;
+            return JsonSerializer.Deserialize<T>(text, JsonOptions)!;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            IsOnline = false;
+            if (queueIfOffline && OfflineQueueStore.CanQueue("POST", path))
+            {
+                _offline.Enqueue("POST", path, json);
+                Changed?.Invoke();
+                return default!;
+            }
+            Changed?.Invoke();
+            throw new InvalidOperationException("The workshop server did not respond. This action was not saved.");
+        }
+    }
+
+    private async Task PutAsync(string path, object body)
+    {
+        var json = JsonSerializer.Serialize(body, JsonOptions);
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"{BaseUrl}{path}")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        ApplyAuth(request);
+        using var response = await _http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));
+    }
+
+    private void ApplyAuth(HttpRequestMessage request)
+    {
+        var token = _settings.AccessToken;
+        if (!string.IsNullOrWhiteSpace(token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    }
+
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var dto = await response.Content.ReadFromJsonAsync<ApiErrorDto>(JsonOptions);
+            if (!string.IsNullOrWhiteSpace(dto?.Error)) return dto.Error!;
+        }
+        catch { /* fall through */ }
+        return $"The server rejected that ({(int)response.StatusCode}).";
+    }
+
+    private string CacheDir => Path.Combine(AppSettingsStore.SettingsDirectory, "cache");
+
+    private void CacheWrite(string path, string json)
+    {
+        try
+        {
+            Directory.CreateDirectory(CacheDir);
+            var file = Path.Combine(CacheDir, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(path))) + ".json");
+            File.WriteAllText(file, json);
+        }
+        catch { /* cache is best-effort */ }
+    }
+
+    private string? CacheRead(string path)
+    {
+        try
+        {
+            var file = Path.Combine(CacheDir, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(path))) + ".json");
+            return File.Exists(file) ? File.ReadAllText(file) : null;
+        }
+        catch { return null; }
+    }
+}

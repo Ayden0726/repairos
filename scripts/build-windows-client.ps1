@@ -1,34 +1,21 @@
-# Build the Workshop OS Windows 11 x64 client installer.
-# Run from the repo root in PowerShell:
+# Build the native WinUI 3 Workshop OS Windows client.
+# Run from the repo root in PowerShell on Windows 11:
 #   .\scripts\build-windows-client.ps1
 #
-# Needs Node.js 22+. The installed app works offline from cached data and
-# queues safe changes until the workshop server is reachable again.
+# Needs: Visual Studio 2022 with .NET desktop + Windows App SDK workloads, .NET 8.
+# Optional: Inno Setup 6 for WorkshopOS-Setup-2.0.0.exe
 
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-Write-Host "Installing dependencies..."
-npm install
-
-Write-Host "Building WorkshopOS-Setup.exe..."
-npm run pack:win
-
-$installer = Join-Path (Get-Location) "desktop\release\WorkshopOS-Setup.exe"
-if (-not (Test-Path $installer)) {
-  throw "Installer was not created at $installer"
-}
+Write-Host "Building native WinUI Workshop OS client..."
+powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1
 
 Write-Host ""
-Write-Host "Installer ready:"
-Write-Host "  $installer"
+Write-Host "Artifacts:"
+Write-Host "  packaging\out\client\WorkshopOS.Client.exe"
+Write-Host "  packaging\dist\WorkshopOS-Client-win-x64-v2.0.0.zip"
+Write-Host "  packaging\dist\WorkshopOS-Setup-2.0.0.exe  (if Inno Setup is installed)"
 Write-Host ""
-Write-Host "Next steps:"
-Write-Host "  1. Run WorkshopOS-Setup.exe on each counter and bench PC."
-Write-Host "  2. Start the workshop server (npm run dev, or docker compose up -d --build)."
-Write-Host "  3. Open Workshop OS from the Start menu and set the server address if needed."
-Write-Host "  4. Create the owner account (no default password)."
-Write-Host ""
-Write-Host "The client keeps a local cache and an outbox. Notes, tray moves, checks, and"
-Write-Host "timer actions taken offline sync automatically when the server answers again."
-Write-Host "Payments, Square, SMS, quotes, and POS need a live server."
+Write-Host "Start the API with: npm run dev   or   docker compose up -d --build"
+Write-Host "Then open the client, set the server address, and create the owner account."

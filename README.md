@@ -4,11 +4,19 @@ Workshop OS is the counter, bench, inventory, and point-of-sale application for 
 
 The public website, the public repair estimator, and the public phone-selling estimator are not part of this project.
 
-## Why this is an Electron app
+## Native Windows client (WinUI 3)
 
-The approved counter layout is a web interface. This project did not already contain a Windows desktop client. Electron with TypeScript reuses that interface in its own window, with context isolation, a sandboxed renderer, and no Node.js in the page. Printing and the saved sign-in are the only native actions exposed.
+The staff app for counter and bench PCs is a native **WinUI 3** Windows 11 x64 app under `apps/windows-client`. It talks to the shared workshop API. It is not a browser and not Electron.
 
-An older Workshop OS client written with WinUI exists in a separate project. It was not used here. It cannot be built on this environment, and its navigation and custom PC-build work are outside this brief.
+Build it on a Windows 11 PC with Visual Studio 2022 (.NET desktop + Windows App SDK) and .NET 8:
+
+```powershell
+.\scripts\build-windows-client.ps1
+```
+
+That publishes `packaging\out\client\WorkshopOS.Client.exe`, a zip under `packaging\dist\`, and `WorkshopOS-Setup-2.0.0.exe` when Inno Setup 6 is installed.
+
+An Electron shell under `desktop/` remains as an optional web-based preview. Prefer the WinUI client for shop PCs.
 
 ## Money and time
 
@@ -22,45 +30,16 @@ There is no default password. The first person to open the app creates the owner
 
 ## Install on Windows (counter and bench PCs)
 
-Workshop OS is a real Windows 11 x64 desktop app. Staff open it from the Start menu. It is not a browser bookmark.
-
-### Build the client
-
-On a Windows 11 PC with Node.js 22, from the repo root in PowerShell:
-
-```powershell
-.\scripts\build-windows-client.ps1
-```
-
-That installs dependencies and writes `desktop\release\WorkshopOS-Setup.exe`.
-
-Same thing as a one-liner:
-
-```powershell
-npm install; npm run pack:win
-```
-
-### Install and first sign-in
-
 1. Run a workshop server once (see below). Every PC points at that same address.
-2. Copy `desktop\release\WorkshopOS-Setup.exe` to each counter and bench PC.
-3. Run the installer. A **Workshop OS** Start menu shortcut and desktop shortcut are created.
-4. Open Workshop OS. If the server is not on this PC, enter its address on the sign-in screen (for example `http://192.168.1.10:4781`), then create the owner account or sign in.
-5. Sign-in is stored with Windows protected storage (`safeStorage`). Upgrade by running a newer installer. Uninstall from Windows Settings → Apps.
-
-The build is not code-signed yet, so SmartScreen will warn the first time. Choose More info → Run anyway until a signing certificate is added.
+2. On a Windows 11 build PC: `.\scripts\build-windows-client.ps1`
+3. Copy `packaging\dist\WorkshopOS-Setup-2.0.0.exe` (or the zip) to each counter and bench PC and install.
+4. Open **Workshop OS**, enter the server address (for example `http://192.168.1.10:4781`), then create the owner account or sign in.
 
 ### Offline cache and auto-sync
 
-The installed client does not need the public internet. It talks to your workshop server on the LAN.
+The WinUI client talks to your workshop server on the LAN. It does not need the public internet.
 
-If that server (or the network) drops:
-
-- Jobs, customers, and other screens you already opened are shown from a local cache on that PC.
-- Notes, tray moves, checks, and timer actions are saved into a local outbox.
-- When the server answers again, the outbox is sent automatically. The banner shows Offline, Syncing, or any sync error.
-
-Payments, Square, SMS, quotes, POS, fitting parts, and handover still need a live server so stock and money stay correct.
+If the server drops: recent screens come from a local cache; notes, tray moves, and checks queue locally and sync when the server answers again. Payments, Square, SMS, quotes, POS, and handover need a live server.
 
 ## Run the workshop server
 
@@ -75,13 +54,7 @@ npm run dev
 
 The API listens on port 4781. Without `DATABASE_URL` it stores data in a local Postgres-compatible file under `data/`.
 
-For development of the UI itself (not the installed app), in another terminal:
-
-```bash
-npm run dev:desktop
-```
-
-That opens the same interface in an Electron window, or you can use http://127.0.0.1:4782 in a browser. Browser preview does not use Windows protected storage.
+Open `WorkshopOS.sln` in Visual Studio on Windows to run the WinUI client against that API.
 
 ### Shared server on Linux
 

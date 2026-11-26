@@ -7,8 +7,15 @@ desktop/release/
 desktop/dist/
 desktop/dist-electron/
 desktop/electron/dist/
+desktop/build/icon-*.png
+packaging/out/
+packaging/dist/
+apps/windows-client/**/bin/
+apps/windows-client/**/obj/
 .DS_Store
 *.tsbuildinfo
 coverage/
+*.user
+*.suo
 
 desktop/build/icon-*.png

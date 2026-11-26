@@ -1,0 +1,80 @@
+<Page x:Class="WorkshopOS.Client.Views.JobDetailPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:models="using:WorkshopOS.Client.Models"
+      Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <ScrollViewer Padding="16">
+    <StackPanel Spacing="12">
+      <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.MoneyText, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+      <Grid ColumnSpacing="12" RowSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Device / customer / tray" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.CustomerName, Mode=OneWay}" />
+            <TextBlock Text="{x:Bind ViewModel.CustomerPhone, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <TextBlock Text="{x:Bind ViewModel.FaultText, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBox Header="Tray" Text="{x:Bind ViewModel.TrayLocation, Mode=TwoWay}" />
+            <Button Content="Move tray" Command="{x:Bind ViewModel.MoveTrayCommand}" />
+            <Button Content="Terms given in person" Command="{x:Bind ViewModel.DeliverTermsCommand}" />
+            <Button Content="Customer signing link" Command="{x:Bind ViewModel.SigningLinkCommand}" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Notes / checks" FontWeight="SemiBold" />
+            <TextBox Header="Bench note" Text="{x:Bind ViewModel.NoteText, Mode=TwoWay}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" />
+            <Button Content="Add note" Command="{x:Bind ViewModel.SaveNoteCommand}" Style="{StaticResource AccentButtonStyle}" />
+            <ListView ItemsSource="{x:Bind ViewModel.Checks, Mode=OneWay}" Height="220">
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:CheckDto">
+                  <Grid ColumnSpacing="8" Padding="0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="pass" Tag="{x:Bind Id}" Click="CheckPass_Click" Padding="8,2" />
+                    <Button Grid.Column="2" Content="fail" Tag="{x:Bind Id}" Click="CheckFail_Click" Padding="8,2" />
+                    <Button Grid.Column="3" Content="na" Tag="{x:Bind Id}" Click="CheckNa_Click" Padding="8,2" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+            <Button Content="Ready for pickup" Command="{x:Bind ViewModel.ReadyCommand}" Style="{StaticResource AccentButtonStyle}" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Quote / payments / handover" FontWeight="SemiBold" />
+            <TextBox Header="Scan a part" Text="{x:Bind ViewModel.ScanBarcode, Mode=TwoWay}" />
+            <Button Content="Add part" Command="{x:Bind ViewModel.ScanPartCommand}" />
+            <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" Height="140" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Issue" Command="{x:Bind ViewModel.IssueQuoteCommand}" />
+              <Button Content="Approve" Command="{x:Bind ViewModel.ApproveQuoteCommand}" Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
+            <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}" />
+            <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}" Style="{StaticResource AccentButtonStyle}" />
+            <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" Height="100" />
+            <TextBox Header="Collected by" Text="{x:Bind ViewModel.CollectorName, Mode=TwoWay}" />
+            <Button Content="Handover" Command="{x:Bind ViewModel.HandoverCommand}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</Page>
