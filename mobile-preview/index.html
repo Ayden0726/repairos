@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Workshop OS · phone preview</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Sample preview · not live shop data</p>
+      <h1>Workshop OS</h1>
+      <p class="sub">How TechBench NQ screens feel on a phone. The real staff app is native Windows; this is a look-and-feel preview.</p>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="staff" type="button">Staff</button>
+    <button class="tab" data-tab="board" type="button">TV board</button>
+    <button class="tab" data-tab="status" type="button">Customer</button>
+  </nav>
+
+  <main>
+    <section id="staff" class="panel active">
+      <div class="phone">
+        <div class="phone-chrome">
+          <div class="status-bar">Workshop OS · TechBench NQ</div>
+          <div class="who">
+            <strong>Who’s next</strong>
+            <p>Walk-in Sam · iPhone 14</p>
+            <p>Ready TB-1042 · Mia Chen · tray A3</p>
+          </div>
+          <div class="health">sandbox · SMS simulated · Backup 2h · print 0</div>
+          <div class="search">Search phone, job, or scan…</div>
+          <div class="bell-row">
+            <span>Jobs</span>
+            <span class="bell">🔔 <i>2</i></span>
+          </div>
+          <article class="card job">
+            <div>
+              <strong>TB-1042</strong>
+              <span class="pill ready">ready</span>
+            </div>
+            <p>iPhone 13 · cracked OLED</p>
+            <p class="muted">Mia Chen · 0412 000 111 · due A$108.00</p>
+          </article>
+          <article class="card job">
+            <div>
+              <strong>TB-1041</strong>
+              <span class="pill bench">in repair</span>
+            </div>
+            <p>Galaxy S21 · battery</p>
+            <p class="muted">Parts ETA Fri · tray B2</p>
+          </article>
+          <article class="card job">
+            <div>
+              <strong>TB-1039</strong>
+              <span class="pill wait">waiting parts</span>
+            </div>
+            <p>iPhone 14 · charge port</p>
+            <p class="muted">OLED ordered Tue</p>
+          </article>
+          <div class="toast">
+            <strong>Ready · TB-1042</strong>
+            <p>Mia Chen · iPhone 13</p>
+          </div>
+          <nav class="bottom-nav">
+            <span>New</span><span class="on">Jobs</span><span>POS</span><span>Shift</span>
+          </nav>
+        </div>
+      </div>
+      <p class="caption">Staff shell: who’s next, health, jobs, bell toasts. On Windows this is WinUI 3, not a browser.</p>
+    </section>
+
+    <section id="board" class="panel">
+      <div class="phone board-phone">
+        <header class="board-head">
+          <h2>TechBench NQ</h2>
+          <p>Live board · refreshes every 20s</p>
+        </header>
+        <div class="board-grid">
+          <section>
+            <h3>Ready for pickup</h3>
+            <ul>
+              <li><strong>TB-1042</strong> iPhone 13 · tray A3</li>
+              <li><strong>TB-1037</strong> Pixel 7 · tray C1</li>
+            </ul>
+          </section>
+          <section>
+            <h3>On the bench</h3>
+            <ul>
+              <li><strong>TB-1041</strong> Galaxy S21 · tray B2</li>
+            </ul>
+          </section>
+          <section>
+            <h3>Waiting on parts</h3>
+            <ul>
+              <li><strong>TB-1039</strong> iPhone 14 · parts Fri</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <p class="caption">Waiting board for a TV or tablet. Real URL on your server: <code>/board</code> (no login).</p>
+    </section>
+
+    <section id="status" class="panel">
+      <div class="phone status-phone">
+        <p class="shop">TechBench NQ</p>
+        <span class="badge">Ready for pickup</span>
+        <h2>TB-1042</h2>
+        <p class="device">Apple iPhone 13</p>
+        <div class="card dark">
+          <p><strong>Next step</strong><br>Collect at the counter</p>
+          <p><strong>Promised</strong><br>26/11/2026</p>
+        </div>
+        <figure>
+          <div class="photo intake">Intake photo</div>
+          <figcaption>intake</figcaption>
+        </figure>
+        <figure>
+          <div class="photo ready">Ready photo</div>
+          <figcaption>ready</figcaption>
+        </figure>
+        <p class="fine">Updates every minute. This page never shows prices or payments.</p>
+      </div>
+      <p class="caption">Customer status link from the ticket. Real path: <code>/s/…</code> — shareable on a phone, no staff login.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Open this page on your phone after you publish. Pick <strong>public</strong> in the publish dialog if you want the link without signing into Cursor on the phone.</p>
+  </footer>
+  <script src="./app.js"></script>
+</body>
+</html>
