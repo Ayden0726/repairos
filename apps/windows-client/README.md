@@ -16,8 +16,8 @@ Or open `WorkshopOS.sln` in Visual Studio 2022 and run `WorkshopOS.Client` (x64)
 
 1. Start the API: `npm run dev` or `docker compose up -d --build`
 2. Launch Workshop OS
-3. Enter the server URL
-4. Create the owner account (no default password)
+3. The client tries the last server, scans Wi‑Fi, or you tap **Use this PC** / **Find on this Wi‑Fi**. Typing a URL is optional.
+4. Create the owner account (no default password). Later launches reconnect and sign you back in when the token is still valid.
 
 ## Screens
 

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Client.Views;
+using Visibility = Microsoft.UI.Xaml.Visibility;
 
 namespace WorkshopOS.Client.ViewModels;
 
@@ -19,37 +20,233 @@ public partial class ServerConnectViewModel : ObservableObject
         _settings = settings;
         _api = api;
         ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
+        HasSavedServer = settings.HasServerUrl;
+        SavedServerLabel = settings.HasServerUrl
+            ? $"{settings.LastShopName ?? "Workshop server"} · {settings.ServerUrl}"
+            : "";
+        foreach (var url in settings.RecentServers) RecentServers.Add(url);
+        HasRecentServers = RecentServers.Count > 0;
     }
+
+    public ObservableCollection<string> FoundServers { get; } = new();
+    public ObservableCollection<string> RecentServers { get; } = new();
 
     [ObservableProperty] private string serverUrl = "";
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string? statusText;
     [ObservableProperty] private bool busy;
+    [ObservableProperty] private bool hasSavedServer;
+    [ObservableProperty] private string savedServerLabel = "";
+    [ObservableProperty] private bool showAdvanced;
+    [ObservableProperty] private bool hasFoundServers;
+    [ObservableProperty] private bool hasRecentServers;
+    [ObservableProperty] private string primaryActionLabel = "Continue";
+
+    public Visibility SavedServerVisibility => HasSavedServer ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FoundServersVisibility => HasFoundServers ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RecentServersVisibility => HasRecentServers ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility AdvancedVisibility => ShowAdvanced ? Visibility.Visible : Visibility.Collapsed;
+
+    public async Task BootstrapAsync()
+    {
+        StatusText = "Checking for your workshop…";
+        Error = null;
+
+        if (_settings.HasServerUrl)
+        {
+            Busy = true;
+            try
+            {
+                var saved = ServerDiscovery.NormalizeUrl(_settings.ServerUrl);
+                var probe = await ServerDiscovery.ProbeAsync(saved, TimeSpan.FromSeconds(1.5));
+                if (probe is not null)
+                {
+                    StatusText = $"Reconnecting to {probe.ShopName}…";
+                    await ConnectToUrlAsync(probe.Url, quiet: true);
+                    return;
+                }
+                StatusText = "Last server did not answer. Choose another option below.";
+            }
+            catch
+            {
+                StatusText = "Last server did not answer. Choose another option below.";
+            }
+            finally { Busy = false; }
+        }
+
+        _ = QuietScanAsync();
+    }
+
+    public async Task QuietScanAsync()
+    {
+        try
+        {
+            StatusText = "Looking for Workshop OS on this Wi‑Fi…";
+            FoundServers.Clear();
+            var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(4));
+            foreach (var server in found) FoundServers.Add($"{server.ShopName} · {server.Url}");
+            HasFoundServers = FoundServers.Count > 0;
+
+            if (found.Count == 1 && !_settings.HasServerUrl)
+            {
+                ServerUrl = found[0].Url;
+                StatusText = $"Found {found[0].ShopName}. Connecting…";
+                await ConnectToUrlAsync(found[0].Url, quiet: true);
+                return;
+            }
+
+            if (found.Count == 1)
+            {
+                ServerUrl = found[0].Url;
+                StatusText = $"Found {found[0].ShopName} on this network.";
+                PrimaryActionLabel = $"Connect to {found[0].ShopName}";
+            }
+            else if (found.Count > 1)
+            {
+                StatusText = $"Found {found.Count} workshops. Tap one, or use This PC.";
+            }
+            else
+            {
+                StatusText = "No workshop found yet. Use This PC if the server runs here, or enter the address.";
+            }
+        }
+        catch
+        {
+            StatusText = "Ready when you are.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UseThisPcAsync()
+    {
+        ServerUrl = ClientBrand.DefaultServerUrl;
+        await ConnectAsync();
+    }
+
+    [RelayCommand]
+    private async Task UseSavedAsync()
+    {
+        if (!_settings.HasServerUrl) return;
+        ServerUrl = _settings.ServerUrl!;
+        await ConnectAsync();
+    }
+
+    [RelayCommand]
+    private async Task FindOnWifiAsync()
+    {
+        Busy = true; Error = null;
+        StatusText = "Scanning this Wi‑Fi for Workshop OS…";
+            FoundServers.Clear();
+            HasFoundServers = false;
+        try
+        {
+            var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(8));
+            foreach (var server in found) FoundServers.Add($"{server.ShopName} · {server.Url}");
+            HasFoundServers = FoundServers.Count > 0;
+            if (found.Count == 0)
+            {
+                Error = "No Workshop OS server answered on this Wi‑Fi. Start the API, or enter the address.";
+                StatusText = null;
+                return;
+            }
+            ServerUrl = found[0].Url;
+            if (found.Count == 1)
+            {
+                StatusText = $"Found {found[0].ShopName}. Connecting…";
+                await ConnectToUrlAsync(found[0].Url);
+                return;
+            }
+            StatusText = $"Found {found.Count} workshops. Tap the one you want.";
+            PrimaryActionLabel = "Connect";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private void ToggleAdvanced()
+    {
+        ShowAdvanced = !ShowAdvanced;
+        OnPropertyChanged(nameof(AdvancedVisibility));
+    }
+
+    partial void OnHasSavedServerChanged(bool value) => OnPropertyChanged(nameof(SavedServerVisibility));
+    partial void OnHasFoundServersChanged(bool value) => OnPropertyChanged(nameof(FoundServersVisibility));
+    partial void OnHasRecentServersChanged(bool value) => OnPropertyChanged(nameof(RecentServersVisibility));
+    partial void OnShowAdvancedChanged(bool value) => OnPropertyChanged(nameof(AdvancedVisibility));
 
     [RelayCommand]
     private async Task ConnectAsync()
     {
-        Busy = true; Error = null;
+        await ConnectToUrlAsync(ServerUrl);
+    }
+
+    public async Task ConnectToFoundAsync(string labelOrUrl)
+    {
+        var url = labelOrUrl.Contains(" · ", StringComparison.Ordinal)
+            ? labelOrUrl.Split(" · ", 2)[^1]
+            : labelOrUrl;
+        ServerUrl = url;
+        await ConnectToUrlAsync(url);
+    }
+
+    public async Task ConnectToRecentAsync(string url)
+    {
+        ServerUrl = url;
+        await ConnectToUrlAsync(url);
+    }
+
+    private async Task ConnectToUrlAsync(string rawUrl, bool quiet = false)
+    {
+        Busy = true;
+        if (!quiet) Error = null;
         try
         {
-            _settings.ServerUrl = ServerUrl.Trim().TrimEnd('/');
-            if (!await _api.PingAsync())
-                throw new InvalidOperationException("That address did not answer. Check the workshop server is running.");
-            var setup = await _api.GetSetupAsync();
+            var url = ServerDiscovery.NormalizeUrl(rawUrl);
+            ServerUrl = url;
+            StatusText = quiet ? StatusText : "Connecting…";
+            var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(2.5));
+            if (probe is null)
+                throw new InvalidOperationException("That address did not answer. Check the workshop server is running, and that this PC is on the same network.");
+
+            _settings.RememberServer(probe.Url, probe.ShopName);
+            HasSavedServer = true;
+            SavedServerLabel = $"{probe.ShopName} · {probe.Url}";
+            await _api.PingAsync();
+
             var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
             if (frame is null) return;
-            if (setup.Needed) frame.Navigate(typeof(SetupPage));
-            else if (!string.IsNullOrWhiteSpace(_settings.AccessToken))
+
+            if (probe.SetupNeeded)
+            {
+                StatusText = $"{probe.ShopName} is ready — create the owner account.";
+                frame.Navigate(typeof(SetupPage));
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_settings.AccessToken))
             {
                 try
                 {
                     await _api.MeAsync();
+                    StatusText = $"Signed in to {probe.ShopName}.";
                     frame.Navigate(typeof(ShellPage));
+                    return;
                 }
-                catch { frame.Navigate(typeof(LoginPage)); }
+                catch
+                {
+                    /* fall through to login */
+                }
             }
-            else frame.Navigate(typeof(LoginPage));
+
+            StatusText = $"Connected to {probe.ShopName}. Sign in to continue.";
+            frame.Navigate(typeof(LoginPage));
         }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            StatusText = null;
+        }
         finally { Busy = false; }
     }
 }
@@ -91,8 +288,12 @@ public partial class LoginViewModel : ObservableObject
         _api = api;
         Email = settings.RememberedEmail ?? "";
         RememberEmail = settings.RememberEmail;
+        ConnectedLabel = string.IsNullOrWhiteSpace(settings.LastShopName)
+            ? $"Sign in · {settings.ServerUrl ?? ClientBrand.DefaultServerUrl}"
+            : $"Connected to {settings.LastShopName}. Sign in to continue.";
     }
 
+    [ObservableProperty] private string connectedLabel = "";
     [ObservableProperty] private string email = "";
     [ObservableProperty] private string password = "";
     [ObservableProperty] private bool rememberEmail = true;

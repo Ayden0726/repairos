@@ -179,7 +179,19 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return Array.isArray(value) ? value[0] : value;
   }
 
-  app.get("/health", async () => ({ ok: true, time: nowIso(), zone: "Australia/Brisbane" }));
+  app.get("/health", async () => {
+    const shop = await setting(db, "shop", DEFAULT_SHOP);
+    const owner = await one(db, `SELECT id FROM users WHERE role = 'owner' LIMIT 1`);
+    return {
+      ok: true,
+      time: nowIso(),
+      zone: "Australia/Brisbane",
+      service: "workshop-os",
+      shopName: shop.name || "TechBench NQ",
+      setupNeeded: !owner,
+      port: Number(process.env.PORT ?? 4781),
+    };
+  });
 
   app.get("/api/setup", async () => {
     const count = await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM users`);

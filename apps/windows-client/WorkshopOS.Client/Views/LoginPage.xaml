@@ -4,7 +4,7 @@
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <StackPanel MaxWidth="440" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Padding="24">
     <TextBlock Text="Workshop OS" FontSize="28" FontWeight="SemiBold" Foreground="{ThemeResource WorkshopAccentBrush}" />
-    <TextBlock Text="Sign in to TechBench NQ" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+    <TextBlock Text="{x:Bind ViewModel.ConnectedLabel, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
     <TextBox Header="Email" Text="{x:Bind ViewModel.Email, Mode=TwoWay}" />
     <PasswordBox x:Name="PasswordBox" Header="Password" PasswordChanged="Password_PasswordChanged" />
     <CheckBox Content="Remember email on this PC" IsChecked="{x:Bind ViewModel.RememberEmail, Mode=TwoWay}" />

@@ -9,7 +9,10 @@ public interface IAppSettingsStore
     string? AccessToken { get; set; }
     string? RememberedEmail { get; set; }
     bool RememberEmail { get; set; }
+    string? LastShopName { get; set; }
+    IReadOnlyList<string> RecentServers { get; }
     bool HasServerUrl { get; }
+    void RememberServer(string url, string? shopName = null);
     void ClearTokens();
     void ClearConnection();
 }
@@ -29,6 +32,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public string? AccessToken { get; set; }
         public string? RememberedEmail { get; set; }
         public bool RememberEmail { get; set; } = true;
+        public string? LastShopName { get; set; }
+        public List<string> RecentServers { get; set; } = new();
     }
 
     public static string SettingsDirectory =>
@@ -64,9 +69,36 @@ public sealed class AppSettingsStore : IAppSettingsStore
         set { lock (Gate) { _data.RememberEmail = value; Save(); } }
     }
 
+    public string? LastShopName
+    {
+        get { lock (Gate) return _data.LastShopName; }
+        set { lock (Gate) { _data.LastShopName = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); } }
+    }
+
+    public IReadOnlyList<string> RecentServers
+    {
+        get { lock (Gate) return _data.RecentServers.ToList(); }
+    }
+
     public bool HasServerUrl
     {
         get { lock (Gate) return !string.IsNullOrWhiteSpace(_data.ServerUrl); }
+    }
+
+    public void RememberServer(string url, string? shopName = null)
+    {
+        url = ServerDiscovery.NormalizeUrl(url);
+        lock (Gate)
+        {
+            _data.ServerUrl = url;
+            if (!string.IsNullOrWhiteSpace(shopName)) _data.LastShopName = shopName.Trim();
+            _data.RecentServers = _data.RecentServers
+                .Where(s => !string.Equals(s, url, StringComparison.OrdinalIgnoreCase))
+                .Prepend(url)
+                .Take(5)
+                .ToList();
+            Save();
+        }
     }
 
     public void ClearTokens()
@@ -84,7 +116,13 @@ public sealed class AppSettingsStore : IAppSettingsStore
         {
             var email = _data.RememberEmail ? _data.RememberedEmail : null;
             var remember = _data.RememberEmail;
-            _data = new SettingsDto { RememberedEmail = email, RememberEmail = remember };
+            var recent = _data.RecentServers;
+            _data = new SettingsDto
+            {
+                RememberedEmail = email,
+                RememberEmail = remember,
+                RecentServers = recent,
+            };
             Save();
         }
     }
