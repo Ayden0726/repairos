@@ -8,6 +8,21 @@ The public website, the public repair estimator, and the public phone-selling es
 
 The staff app for counter and bench PCs is a native **WinUI 3** Windows 11 x64 app under `apps/windows-client`. It talks to the shared workshop API. It is not a browser and not Electron.
 
+### Notifications
+
+The WinUI client shows a **bell** with unread count, animated in-app toasts, and a tray tip. When the Workshop OS window is not the focused / full-screen foreground app, it also raises a Windows toast for ready jobs, walk-ins, low stock, and server offline.
+
+### Shop features in the client
+
+- Waiting board (also at `/board` on the server for a TV)
+- Walk-in queue → convert to job
+- Customer lookup by phone from the top search box
+- Ready-for-pickup SMS with balance owing
+- Trade-in / buy phone on POS
+- Parts ETA on the ticket, fault presets, bay/tray map
+- Owner hub: cash-up, dead stock, tech throughput, uncollected calendar, CSV price-book import
+- Warranty claim from a job, Brother label print via the system printer, barcode wedge scanning
+
 Build it on a Windows 11 PC with Visual Studio 2022 (.NET desktop + Windows App SDK) and .NET 8:
 
 ```powershell

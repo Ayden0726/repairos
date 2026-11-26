@@ -1540,9 +1540,14 @@ export async function sendJobSms(db: Db, actor: Actor, jobId: string, template: 
   const existing = await one(db, `SELECT * FROM sms_messages WHERE dedupe_key = $1`, [dedupe]);
   if (existing) return { id: str(existing.id), status: str(existing.status), duplicate: true };
   const shop = await setting(db, "shop", DEFAULT_SHOP);
+  let readyExtra = "";
+  if (template === "ready") {
+    const { readyBalanceText } = await import("./shop-features.js");
+    readyExtra = await readyBalanceText(db, str(job.id));
+  }
   const body =
     template === "ready"
-      ? `${shop.name}: your ${str(job.brand)} ${str(job.model)} is ready to collect. Quote ${str(job.number)}.`
+      ? `${shop.name}: your ${str(job.brand)} ${str(job.model)} is ready to collect. Quote ${str(job.number)}.${readyExtra}`
       : template === "parts_delay"
         ? `${shop.name}: a part for ${str(job.number)} is still on the way${order?.eta ? ` (ETA ${str(order.eta)})` : ""}.`
         : `${shop.name}: please review the quote for ${str(job.number)}.`;
@@ -1607,7 +1612,7 @@ export async function markReady(db: Db, actor: Actor, jobId: string, exceptionRe
       actor.id,
       str(job.status),
     ]);
-    return { status: "ready_for_pickup" };
+    return { status: "ready_for_pickup", jobId: str(job.id), number: str(job.number), brand: str(job.brand), model: str(job.model) };
   });
 }
 

@@ -90,6 +90,30 @@ import { customerPage } from "./public-page.js";
 import { LABEL_JOB, LABEL_REFURB, LABEL_TEST, documentPdf, labelPdf } from "./pdf.js";
 import { jobBundle, linesFor, pricePart, type PartRow } from "./readmodel.js";
 import {
+  cashUp,
+  createTradeIn,
+  createWalkIn,
+  createWarrantyFromJob,
+  deadStock,
+  dismissWalkIn,
+  getWalkIn,
+  importPartsCsv,
+  listNotifications,
+  listPresets,
+  listTradeIns,
+  listWalkIns,
+  markWalkInConverted,
+  pushNotification,
+  setPartsEta,
+  snapshotInbox,
+  techThroughput,
+  trayMap,
+  uncollectedCalendar,
+  upsertPreset,
+  waitingBoard,
+  waitingBoardHtml,
+} from "./shop-features.js";
+import {
   DEFAULT_DIAGNOSTIC,
   DEFAULT_NOTICES,
   DEFAULT_PRICING,
@@ -968,7 +992,15 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ exceptionReason: z.string().optional() }).parse(request.body ?? {});
-    return markReady(db, user, params.id, body.exceptionReason);
+    const result = await markReady(db, user, params.id, body.exceptionReason);
+    await pushNotification(db, {
+      kind: "ready",
+      title: `Ready · ${result.number}`,
+      body: `${result.brand} ${result.model}`.trim(),
+      href: `job:${result.jobId}`,
+      dedupeKey: `ready:${result.jobId}:${result.number}`,
+    });
+    return result;
   });
 
   app.post("/api/jobs/:id/timers", async (request) => {
@@ -1254,6 +1286,148 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!unit) throw new HttpError(404, "Handset not found.");
     const bytes = await labelPdf({ ...LABEL_REFURB, title: str(unit.model), code: str(unit.id).slice(0, 12), lines: [str(unit.storage), str(unit.condition)] });
     return sendPdf(reply, bytes, `refurb.pdf`);
+  });
+
+  app.get("/board", async (_request, reply) => {
+    const board = await waitingBoard(db);
+    return reply.type("text/html").send(waitingBoardHtml(board));
+  });
+
+  app.get("/api/board", async () => waitingBoard(db));
+
+  app.get("/api/inbox", async (request) => {
+    await actor(request);
+    return snapshotInbox(db);
+  });
+
+  app.get("/api/notifications", async (request) => {
+    await actor(request);
+    const since = str((request.query as { since?: string }).since ?? "");
+    return listNotifications(db, since || undefined);
+  });
+
+  app.get("/api/walk-ins", async (request) => {
+    await actor(request);
+    return listWalkIns(db);
+  });
+
+  app.post("/api/walk-ins", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ name: z.string().min(1), phone: z.string().optional(), device: z.string().optional(), note: z.string().optional() }).parse(request.body);
+    return createWalkIn(db, user, body);
+  });
+
+  app.post("/api/walk-ins/:id/convert", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const walkIn = await getWalkIn(db, params.id);
+    const job = await createJob(db, user, {
+      customer: { name: str(walkIn.name), phone: str(walkIn.phone) },
+      deviceType: "phone",
+      brand: "Unknown",
+      model: str(walkIn.device) || "Device",
+      fault: str(walkIn.note) || "Walk-in",
+      intakeMode: "assessment",
+    });
+    await markWalkInConverted(db, params.id, job.id);
+    return job;
+  });
+
+  app.post("/api/walk-ins/:id/dismiss", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return dismissWalkIn(db, params.id);
+  });
+
+  app.get("/api/trade-ins", async (request) => {
+    await actor(request);
+    return listTradeIns(db);
+  });
+
+  app.post("/api/trade-ins", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        customerName: z.string().min(1),
+        customerPhone: z.string().optional(),
+        model: z.string().min(1),
+        imei: z.string().optional(),
+        grade: z.string().min(1),
+        payoutCents: z.number().int(),
+        note: z.string().optional(),
+      })
+      .parse(request.body);
+    return createTradeIn(db, user, body);
+  });
+
+  app.put("/api/jobs/:id/parts-eta", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ eta: z.string().min(1), note: z.string().optional() }).parse(request.body);
+    return setPartsEta(db, user, params.id, body.eta, body.note);
+  });
+
+  app.get("/api/presets", async (request) => {
+    await actor(request);
+    const model = str((request.query as { model?: string }).model ?? "");
+    return listPresets(db, model || undefined);
+  });
+
+  app.post("/api/presets", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        id: z.string().optional(),
+        deviceModel: z.string().min(1),
+        repairType: z.string().min(1),
+        partGrade: z.string().optional(),
+        labourCents: z.number().int().nonnegative(),
+        estimatedMinutes: z.number().int().nonnegative(),
+      })
+      .parse(request.body);
+    return upsertPreset(db, user, body);
+  });
+
+  app.get("/api/reports/cash-up", async (request) => {
+    const user = await actor(request);
+    const day = str((request.query as { day?: string }).day ?? brisbaneToday());
+    return cashUp(db, user, day);
+  });
+
+  app.get("/api/reports/dead-stock", async (request) => {
+    const user = await actor(request);
+    const days = Number((request.query as { days?: string }).days ?? "90");
+    return deadStock(db, user, Number.isFinite(days) ? days : 90);
+  });
+
+  app.get("/api/reports/tech-throughput", async (request) => {
+    const user = await actor(request);
+    const days = Number((request.query as { days?: string }).days ?? "7");
+    return techThroughput(db, user, Number.isFinite(days) ? days : 7);
+  });
+
+  app.post("/api/parts/import", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ csv: z.string().min(1) }).parse(request.body);
+    return importPartsCsv(db, user, body.csv);
+  });
+
+  app.get("/api/trays", async (request) => {
+    await actor(request);
+    return trayMap(db);
+  });
+
+  app.get("/api/uncollected/calendar", async (request) => {
+    const user = await actor(request);
+    await refreshQldTasks(db);
+    return uncollectedCalendar(db, user);
+  });
+
+  app.post("/api/jobs/:id/warranty", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ issue: z.string().min(1) }).parse(request.body);
+    return createWarrantyFromJob(db, user, params.id, body.issue);
   });
 
   if (staffUi) {

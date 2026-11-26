@@ -326,25 +326,31 @@ public partial class ShellViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly AuthSession _session;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly NotificationCenter _notifications;
+    private readonly TrayIconService _tray;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private bool _started;
+    private int _lastReadyCount = -1;
 
-    public ShellViewModel(ApiClient api, AuthSession session)
+    public ShellViewModel(ApiClient api, AuthSession session, NotificationCenter notifications, TrayIconService tray)
     {
         _api = api;
         _session = session;
+        _notifications = notifications;
+        _tray = tray;
         UserDisplay = session.User is null ? "" : $"{session.User.Name} · {session.User.Role}";
         BrandTitle = ClientBrand.AppName;
         BusinessName = ClientBrand.BusinessName;
         _api.Changed += RefreshBanner;
-        _timer.Tick += async (_, _) =>
-        {
-            var up = await _api.PingAsync();
-            if (up) await _api.FlushOfflineAsync();
-            RefreshBanner();
-        };
-        _timer.Start();
+        _notifications.Changed += RefreshUnread;
+        _notifications.Raised += item => LiveToast?.Invoke(item);
         RefreshBanner();
+        RefreshUnread();
     }
+
+    public ObservableCollection<AppNotificationItem> Notifications => _notifications.Items;
+    public event Action<AppNotificationItem>? LiveToast;
+    public event Action<string?>? OpenHref;
 
     [ObservableProperty] private string brandTitle = "";
     [ObservableProperty] private string businessName = "";
@@ -353,6 +359,84 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool isBannerOpen;
     [ObservableProperty] private string bannerTitle = "";
     [ObservableProperty] private string bannerMessage = "";
+    [ObservableProperty] private string unreadText = "";
+    [ObservableProperty] private Visibility badgeVisibility = Visibility.Collapsed;
+
+    public async Task StartAsync()
+    {
+        if (_started) return;
+        _started = true;
+        WindowsNotify.EnsureIdentity();
+        if (App.MainWindowInstance is MainWindow window)
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            _tray.Attach(hwnd);
+        }
+        _timer.Tick += async (_, _) => await PollAsync();
+        _timer.Start();
+        await PollAsync();
+    }
+
+    public void Stop()
+    {
+        _timer.Stop();
+        _tray.Dispose();
+    }
+
+    private async Task PollAsync()
+    {
+        var up = await _api.PingAsync();
+        if (up) await _api.FlushOfflineAsync();
+        RefreshBanner();
+        if (!up)
+        {
+            _notifications.IngestInbox(new InboxSnapshotDto(), false);
+            _tray.UpdateTip("Workshop OS · offline");
+            return;
+        }
+        try
+        {
+            var inbox = await _api.GetInboxAsync();
+            _notifications.IngestInbox(inbox, true);
+            var notes = await _api.GetNotificationsAsync(_notifications.Since);
+            _notifications.IngestServer(notes.Notifications);
+            _tray.UpdateTip($"Workshop OS · {inbox.ReadyCount} ready · {inbox.LowStockCount} low · {inbox.WalkInCount} waiting");
+            if (inbox.ReadyCount > _lastReadyCount && _lastReadyCount >= 0)
+                _tray.Balloon("Ready for pickup", $"{inbox.ReadyCount} job(s) waiting at the counter");
+            _lastReadyCount = inbox.ReadyCount;
+        }
+        catch
+        {
+            /* keep last known */
+        }
+        RefreshUnread();
+    }
+
+    public async Task<List<JobRowDto>> FindJobsAsync(string q)
+    {
+        var result = await _api.GetJobsAsync(q);
+        return result.Jobs;
+    }
+
+    public void RefreshUnread()
+    {
+        var count = _notifications.UnreadCount;
+        UnreadText = count > 9 ? "9+" : count.ToString();
+        BadgeVisibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void MarkAllRead()
+    {
+        _notifications.MarkAllRead();
+        RefreshUnread();
+    }
+
+    public void MarkRead(AppNotificationItem item)
+    {
+        _notifications.MarkRead(item);
+        RefreshUnread();
+        OpenHref?.Invoke(item.Href);
+    }
 
     private void RefreshBanner()
     {
@@ -385,7 +469,7 @@ public partial class ShellViewModel : ObservableObject
     [RelayCommand]
     private async Task LogoutAsync()
     {
-        _timer.Stop();
+        Stop();
         await _api.LogoutAsync();
         if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(LoginPage));
     }
@@ -475,12 +559,17 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string customerPhone = "";
     [ObservableProperty] private string faultText = "";
     [ObservableProperty] private string moneyText = "";
+    [ObservableProperty] private string partsEta = "";
+    [ObservableProperty] private string partsEtaNote = "";
+    [ObservableProperty] private string warrantyIssue = "";
+    [ObservableProperty] private string? selectedPresetId;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     public ObservableCollection<string> QuoteLines { get; } = new();
     public ObservableCollection<string> Payments { get; } = new();
     public ObservableCollection<CheckDto> Checks { get; } = new();
+    public ObservableCollection<PresetDto> Presets { get; } = new();
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -496,6 +585,8 @@ public partial class JobDetailViewModel : ObservableObject
             FaultText = Bundle.Job.Fault ?? "";
             MoneyText = $"Parts {Money.Aud(Bundle.Money.PartsCents)} · Labour {Money.Aud(Bundle.Money.LabourCents)} · Total {Money.Aud(Bundle.Money.TotalCents)} · Due {Money.Aud(Bundle.Money.RepairDueCents + Bundle.Money.DiagnosticDueCents)}";
             TrayLocation = Bundle.Job.Tray ?? "";
+            PartsEta = Bundle.Job.PartsEta ?? "";
+            PartsEtaNote = Bundle.Job.PartsEtaNote ?? "";
             QuoteLines.Clear();
             foreach (var line in Bundle.Quote?.Lines ?? [])
                 QuoteLines.Add($"{line.Description} · {line.Qty} · {Money.Aud(line.UnitCents * line.Qty)}");
@@ -504,6 +595,9 @@ public partial class JobDetailViewModel : ObservableObject
                 Payments.Add($"{p.Kind} · {Money.Aud(p.AmountCents)} · {p.Status} · {p.Method}" + (p.Sandbox == 1 ? " · sandbox" : ""));
             Checks.Clear();
             foreach (var c in Bundle.Checks) Checks.Add(c);
+            var presets = await _api.GetPresetsAsync(Bundle.Job.Model);
+            Presets.Clear();
+            foreach (var p in presets.Presets) Presets.Add(p);
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
@@ -571,6 +665,65 @@ public partial class JobDetailViewModel : ObservableObject
     [RelayCommand] private async Task ReadyAsync()
     {
         try { await _api.MarkReadyAsync(JobId); Info = "Ready for pickup."; await LoadAsync(); }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SmsReadyAsync()
+    {
+        try
+        {
+            try { await _api.MarkReadyAsync(JobId); } catch { /* already ready is fine for SMS */ }
+            var sms = await _api.SendJobSmsAsync(JobId, "ready");
+            Info = sms.Duplicate ? "Ready SMS already sent." : $"SMS {sms.Status}: {sms.Body}";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SavePartsEtaAsync()
+    {
+        try
+        {
+            await _api.SetPartsEtaAsync(JobId, PartsEta.Trim(), PartsEtaNote.Trim());
+            Info = "Parts ETA saved on the ticket.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task WarrantyAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(WarrantyIssue)) throw new InvalidOperationException("Describe the warranty issue.");
+            await _api.CreateWarrantyAsync(JobId, WarrantyIssue.Trim());
+            WarrantyIssue = "";
+            Info = "Warranty claim opened from this job.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task PrintLabelAsync()
+    {
+        try
+        {
+            await LabelPrint.PrintPdfAsync(_api, $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", $"{JobId}-label.pdf");
+            Info = "Label sent to the printer.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task ApplyPresetAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedPresetId)) throw new InvalidOperationException("Pick a fault preset.");
+            if (string.IsNullOrWhiteSpace(ScanBarcode)) throw new InvalidOperationException("Scan the part for that repair.");
+            await _api.ScanQuoteWithPresetAsync(JobId, ScanBarcode.Trim(), SelectedPresetId);
+            ScanBarcode = "";
+            Info = "Preset labour and part added.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
 
@@ -658,11 +811,31 @@ public partial class PosViewModel : ObservableObject
     private readonly ApiClient _api;
     public PosViewModel(ApiClient api) => _api = api;
     public ObservableCollection<string> Lines { get; } = new();
+    public ObservableCollection<string> TradeIns { get; } = new();
     [ObservableProperty] private string barcode = "";
     [ObservableProperty] private string? saleId;
     [ObservableProperty] private string totalText = "Total A$0.00";
+    [ObservableProperty] private string tradeName = "";
+    [ObservableProperty] private string tradePhone = "";
+    [ObservableProperty] private string tradeModel = "";
+    [ObservableProperty] private string tradeImei = "";
+    [ObservableProperty] private string tradeGrade = "B";
+    [ObservableProperty] private string tradePayout = "0";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadTradeInsAsync()
+    {
+        try
+        {
+            var result = await _api.GetTradeInsAsync();
+            TradeIns.Clear();
+            foreach (var row in result.TradeIns.Take(12))
+                TradeIns.Add($"{row.CustomerName} · {row.Model} · {row.Grade} · {Money.Aud(row.PayoutCents)}");
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 
     [RelayCommand]
     private async Task ScanAsync()
@@ -694,6 +867,30 @@ public partial class PosViewModel : ObservableObject
             await _api.PosPayAsync(SaleId);
             Info = "Sale paid.";
             SaleId = null; Lines.Clear(); TotalText = "Total A$0.00";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveTradeInAsync()
+    {
+        try
+        {
+            if (!decimal.TryParse(TradePayout, out var dollars)) throw new InvalidOperationException("Enter a payout amount.");
+            var cents = (long)Math.Round(dollars * 100m);
+            await _api.CreateTradeInAsync(new
+            {
+                customerName = TradeName.Trim(),
+                customerPhone = TradePhone.Trim(),
+                model = TradeModel.Trim(),
+                imei = TradeImei.Trim(),
+                grade = TradeGrade.Trim(),
+                payoutCents = cents,
+            });
+            Info = "Trade-in saved.";
+            TradeName = TradePhone = TradeModel = TradeImei = "";
+            TradePayout = "0";
+            await LoadTradeInsAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -816,4 +1013,159 @@ public partial class SettingsViewModel : ObservableObject
 
     private static string BuildConnectionSummary(string? shop, string? url) =>
         $"{(string.IsNullOrWhiteSpace(shop) ? "Workshop OS" : shop)} · {url ?? ClientBrand.DefaultServerUrl}";
+}
+
+public partial class QueueViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public QueueViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<WalkInDto> WalkIns { get; } = new();
+    [ObservableProperty] private string name = "";
+    [ObservableProperty] private string phone = "";
+    [ObservableProperty] private string device = "";
+    [ObservableProperty] private string note = "";
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var result = await _api.GetWalkInsAsync();
+            WalkIns.Clear();
+            foreach (var row in result.WalkIns) WalkIns.Add(row);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AddAsync()
+    {
+        try
+        {
+            await _api.CreateWalkInAsync(Name.Trim(), Phone.Trim(), Device.Trim(), Note.Trim());
+            Name = Phone = Device = Note = "";
+            Info = "Added to the waiting queue.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task ConvertAsync(string id)
+    {
+        try
+        {
+            var job = await _api.ConvertWalkInAsync(id);
+            Info = $"Opened job {job.Number}.";
+            await LoadAsync();
+            Converted?.Invoke(job.Id);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DismissAsync(string id)
+    {
+        try { await _api.DismissWalkInAsync(id); await LoadAsync(); }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public Action<string>? Converted { get; set; }
+}
+
+public partial class BoardViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public BoardViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<BoardJobDto> Jobs { get; } = new();
+    [ObservableProperty] private string shopName = "";
+    [ObservableProperty] private string boardUrl = "";
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        try
+        {
+            BoardUrl = _api.BoardUrl;
+            var board = await _api.GetBoardAsync();
+            ShopName = board.ShopName;
+            Jobs.Clear();
+            foreach (var job in board.Jobs) Jobs.Add(job);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class BayMapViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public BayMapViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<TrayCellDto> Trays { get; } = new();
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var result = await _api.GetTraysAsync();
+            Trays.Clear();
+            foreach (var tray in result.Trays) Trays.Add(tray);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class OwnerHubViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public OwnerHubViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<string> Lines { get; } = new();
+    public ObservableCollection<UncollectedReviewDto> Reviews { get; } = new();
+    [ObservableProperty] private string csvText = "sku,name,cost\nSCR-IP15,iPhone 15 screen,45.00";
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null; Lines.Clear();
+        try
+        {
+            var cash = await _api.GetCashUpAsync();
+            Lines.Add($"Cash-up {cash.Day}: {Money.Aud(cash.TotalCents)} · {cash.JobsClosed} jobs closed · store credit {Money.Aud(cash.StoreCreditCents)}");
+            foreach (var kv in cash.ByMethod)
+                Lines.Add($"  {kv.Key}: {Money.Aud(kv.Value)}");
+
+            var dead = await _api.GetDeadStockAsync();
+            Lines.Add($"Dead stock: {dead.Parts.Count} part(s) not fitted recently");
+            foreach (var part in dead.Parts.Take(8))
+                Lines.Add($"  {part.Sku} · {part.Name} · on hand {part.OnHand}");
+
+            var tech = await _api.GetTechThroughputAsync();
+            Lines.Add($"Tech throughput ({tech.Days}d)");
+            foreach (var row in tech.Completed)
+                Lines.Add($"  {(row.Name ?? "Unassigned")}: {row.Jobs} job(s)");
+            foreach (var row in tech.Timers)
+                Lines.Add($"  {row.Name}: {row.Seconds / 60} bench min");
+
+            var cal = await _api.GetUncollectedCalendarAsync();
+            Reviews.Clear();
+            foreach (var review in cal.Reviews) Reviews.Add(review);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ImportCsvAsync()
+    {
+        try
+        {
+            await _api.ImportPartsCsvAsync(CsvText);
+            Info = "Price book imported.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 }

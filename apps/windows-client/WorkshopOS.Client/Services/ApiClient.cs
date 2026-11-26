@@ -191,6 +191,80 @@ public sealed class ApiClient
     public Task PublishTermsAsync(bool legalReviewConfirmed) =>
         PostAsync("/api/terms/publish", new { legalReviewConfirmed });
 
+    public Task<InboxSnapshotDto> GetInboxAsync() => GetAsync<InboxSnapshotDto>("/api/inbox");
+
+    public Task<NotificationsResponseDto> GetNotificationsAsync(string? since = null)
+    {
+        var path = string.IsNullOrWhiteSpace(since)
+            ? "/api/notifications"
+            : $"/api/notifications?since={Uri.EscapeDataString(since)}";
+        return GetAsync<NotificationsResponseDto>(path);
+    }
+
+    public Task<WalkInsResponseDto> GetWalkInsAsync() => GetAsync<WalkInsResponseDto>("/api/walk-ins");
+
+    public Task CreateWalkInAsync(string name, string? phone, string? device, string? note) =>
+        PostAsync("/api/walk-ins", new { name, phone, device, note });
+
+    public Task<CreateJobResponseDto> ConvertWalkInAsync(string id) =>
+        PostAsync<CreateJobResponseDto>($"/api/walk-ins/{Uri.EscapeDataString(id)}/convert", new { });
+
+    public Task DismissWalkInAsync(string id) =>
+        PostAsync($"/api/walk-ins/{Uri.EscapeDataString(id)}/dismiss", new { });
+
+    public Task CreateTradeInAsync(object body) => PostAsync("/api/trade-ins", body);
+
+    public Task<TradeInsResponseDto> GetTradeInsAsync() => GetAsync<TradeInsResponseDto>("/api/trade-ins");
+
+    public Task SetPartsEtaAsync(string jobId, string eta, string? note = null) =>
+        PutAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/parts-eta", new { eta, note });
+
+    public Task<PresetsResponseDto> GetPresetsAsync(string? model = null)
+    {
+        var path = string.IsNullOrWhiteSpace(model) ? "/api/presets" : $"/api/presets?model={Uri.EscapeDataString(model)}";
+        return GetAsync<PresetsResponseDto>(path);
+    }
+
+    public Task SavePresetAsync(object body) => PostAsync("/api/presets", body);
+
+    public Task ScanQuoteWithPresetAsync(string jobId, string barcode, string presetId) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/scan", new { barcode, presetId });
+
+    public Task<CashUpDto> GetCashUpAsync(string? day = null)
+    {
+        var path = string.IsNullOrWhiteSpace(day) ? "/api/reports/cash-up" : $"/api/reports/cash-up?day={Uri.EscapeDataString(day)}";
+        return GetAsync<CashUpDto>(path);
+    }
+
+    public Task<DeadStockResponseDto> GetDeadStockAsync() => GetAsync<DeadStockResponseDto>("/api/reports/dead-stock");
+
+    public Task<TechThroughputDto> GetTechThroughputAsync() => GetAsync<TechThroughputDto>("/api/reports/tech-throughput");
+
+    public Task ImportPartsCsvAsync(string csv) => PostAsync("/api/parts/import", new { csv });
+
+    public Task<TrayMapResponseDto> GetTraysAsync() => GetAsync<TrayMapResponseDto>("/api/trays");
+
+    public Task<UncollectedCalendarDto> GetUncollectedCalendarAsync() => GetAsync<UncollectedCalendarDto>("/api/uncollected/calendar");
+
+    public Task CreateWarrantyAsync(string jobId, string issue) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/warranty", new { issue });
+
+    public Task<SmsResultDto> SendJobSmsAsync(string jobId, string template) =>
+        PostAsync<SmsResultDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/messages", new { template });
+
+    public Task<BoardResponseDto> GetBoardAsync() => GetAsync<BoardResponseDto>("/api/board");
+
+    public string BoardUrl => $"{BaseUrl}/board";
+
+    public async Task<byte[]> DownloadBytesAsync(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");
+        ApplyAuth(request);
+        using var response = await _http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));
+        return await response.Content.ReadAsByteArrayAsync();
+    }
+
     private async Task<T> GetAsync<T>(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");

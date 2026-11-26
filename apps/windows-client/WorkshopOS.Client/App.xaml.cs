@@ -13,10 +13,13 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        WindowsNotify.EnsureIdentity();
         var sc = new ServiceCollection();
         sc.AddSingleton<IAppSettingsStore, AppSettingsStore>();
         sc.AddSingleton<OfflineQueueStore>();
         sc.AddSingleton<AuthSession>();
+        sc.AddSingleton<NotificationCenter>();
+        sc.AddSingleton<TrayIconService>();
         sc.AddSingleton<ApiClient>();
         sc.AddTransient<ServerConnectViewModel>();
         sc.AddTransient<SetupViewModel>();
@@ -29,6 +32,10 @@ public partial class App : Application
         sc.AddTransient<InventoryViewModel>();
         sc.AddTransient<PosViewModel>();
         sc.AddTransient<SettingsViewModel>();
+        sc.AddTransient<QueueViewModel>();
+        sc.AddTransient<BoardViewModel>();
+        sc.AddTransient<BayMapViewModel>();
+        sc.AddTransient<OwnerHubViewModel>();
         sc.AddTransient<ServerConnectPage>();
         sc.AddTransient<SetupPage>();
         sc.AddTransient<LoginPage>();
@@ -40,6 +47,10 @@ public partial class App : Application
         sc.AddTransient<InventoryPage>();
         sc.AddTransient<PosPage>();
         sc.AddTransient<SettingsPage>();
+        sc.AddTransient<QueuePage>();
+        sc.AddTransient<BoardPage>();
+        sc.AddTransient<BayMapPage>();
+        sc.AddTransient<OwnerHubPage>();
         Services = sc.BuildServiceProvider();
     }
 

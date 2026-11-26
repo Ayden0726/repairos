@@ -15,6 +15,8 @@ export async function migrate(db: Db): Promise<void> {
   await db.exec(`UPDATE parts AS p SET reserved = p.reserved - r.qty FROM (SELECT part_id, SUM(qty)::int AS qty FROM reservations WHERE status = 'reserved' AND job_id IN (SELECT id FROM jobs WHERE status IN ('collected','cancelled')) GROUP BY part_id) AS r WHERE p.id = r.part_id`);
   await db.exec(`UPDATE reservations SET status = 'released' WHERE status = 'reserved' AND job_id IN (SELECT id FROM jobs WHERE status IN ('collected','cancelled'))`);
   await db.exec(`INSERT INTO sequences(name, value) VALUES ('job', 0) ON CONFLICT (name) DO NOTHING`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta TEXT`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta_note TEXT NOT NULL DEFAULT ''`);
 }
 
 type PgQueryable = {

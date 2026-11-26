@@ -10,5 +10,6 @@ public sealed partial class PosPage : Page
     {
         ViewModel = App.Services.GetRequiredService<PosViewModel>();
         InitializeComponent();
+        Loaded += async (_, _) => await ViewModel.LoadTradeInsCommand.ExecuteAsync(null);
     }
 }

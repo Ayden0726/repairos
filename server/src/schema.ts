@@ -499,4 +499,38 @@ CREATE TABLE IF NOT EXISTS backups (
   sha256 TEXT NOT NULL,
   path TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS walk_ins (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  job_id TEXT,
+  created_at TEXT NOT NULL,
+  converted_at TEXT,
+  created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS trade_ins (
+  id TEXT PRIMARY KEY,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL,
+  imei TEXT NOT NULL DEFAULT '',
+  grade TEXT NOT NULL,
+  payout_cents INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  actor_id TEXT
+);
+CREATE TABLE IF NOT EXISTS staff_notifications (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  href TEXT,
+  dedupe_key TEXT UNIQUE,
+  created_at TEXT NOT NULL
+);
 `;

@@ -114,6 +114,8 @@ public sealed class JobDetailDto
     [JsonPropertyName("intake_mode")] public string? IntakeMode { get; set; }
     [JsonPropertyName("next_action")] public string? NextAction { get; set; }
     [JsonPropertyName("promised_on")] public string? PromisedOn { get; set; }
+    [JsonPropertyName("parts_eta")] public string? PartsEta { get; set; }
+    [JsonPropertyName("parts_eta_note")] public string? PartsEtaNote { get; set; }
 }
 
 public sealed class JobMoneyDto
@@ -274,4 +276,184 @@ public sealed class SigningLinkDto
 {
     [JsonPropertyName("url")] public string Url { get; set; } = "";
     [JsonPropertyName("localOnly")] public bool LocalOnly { get; set; }
+}
+
+public sealed class NotificationDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("href")] public string? Href { get; set; }
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+}
+
+public sealed class NotificationsResponseDto
+{
+    [JsonPropertyName("notifications")] public List<NotificationDto> Notifications { get; set; } = new();
+}
+
+public sealed class InboxSnapshotDto
+{
+    [JsonPropertyName("readyCount")] public int ReadyCount { get; set; }
+    [JsonPropertyName("lowStockCount")] public int LowStockCount { get; set; }
+    [JsonPropertyName("walkInCount")] public int WalkInCount { get; set; }
+    [JsonPropertyName("ready")] public List<InboxReadyDto> Ready { get; set; } = new();
+    [JsonPropertyName("lowStock")] public List<InboxStockDto> LowStock { get; set; } = new();
+    [JsonPropertyName("walkIns")] public List<WalkInDto> WalkIns { get; set; } = new();
+}
+
+public sealed class InboxReadyDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+}
+
+public sealed class InboxStockDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("available")] public int Available { get; set; }
+    [JsonPropertyName("reorderPoint")] public int ReorderPoint { get; set; }
+}
+
+public sealed class WalkInDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("phone")] public string? Phone { get; set; }
+    [JsonPropertyName("device")] public string? Device { get; set; }
+    [JsonPropertyName("note")] public string? Note { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("createdAt")] public string? CreatedAtCamel { get; set; }
+}
+
+public sealed class WalkInsResponseDto
+{
+    [JsonPropertyName("walkIns")] public List<WalkInDto> WalkIns { get; set; } = new();
+}
+
+public sealed class TradeInDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("customer_name")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("grade")] public string Grade { get; set; } = "";
+    [JsonPropertyName("payout_cents")] public long PayoutCents { get; set; }
+}
+
+public sealed class TradeInsResponseDto
+{
+    [JsonPropertyName("tradeIns")] public List<TradeInDto> TradeIns { get; set; } = new();
+}
+
+public sealed class PresetDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("device_model")] public string DeviceModel { get; set; } = "";
+    [JsonPropertyName("repair_type")] public string RepairType { get; set; } = "";
+    [JsonPropertyName("labour_cents")] public long LabourCents { get; set; }
+    [JsonPropertyName("estimated_minutes")] public int EstimatedMinutes { get; set; }
+}
+
+public sealed class PresetsResponseDto
+{
+    [JsonPropertyName("presets")] public List<PresetDto> Presets { get; set; } = new();
+}
+
+public sealed class CashUpDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
+    [JsonPropertyName("jobsClosed")] public int JobsClosed { get; set; }
+    [JsonPropertyName("storeCreditCents")] public long StoreCreditCents { get; set; }
+    [JsonPropertyName("byMethod")] public Dictionary<string, long> ByMethod { get; set; } = new();
+}
+
+public sealed class DeadStockResponseDto
+{
+    [JsonPropertyName("parts")] public List<DeadStockPartDto> Parts { get; set; } = new();
+}
+
+public sealed class DeadStockPartDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("onHand")] public int OnHand { get; set; }
+    [JsonPropertyName("lastFitted")] public string? LastFitted { get; set; }
+}
+
+public sealed class TechThroughputDto
+{
+    [JsonPropertyName("days")] public int Days { get; set; }
+    [JsonPropertyName("completed")] public List<TechCountDto> Completed { get; set; } = new();
+    [JsonPropertyName("timers")] public List<TechTimerDto> Timers { get; set; } = new();
+}
+
+public sealed class TechCountDto
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("jobs")] public int Jobs { get; set; }
+}
+
+public sealed class TechTimerDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("seconds")] public int Seconds { get; set; }
+}
+
+public sealed class TrayMapResponseDto
+{
+    [JsonPropertyName("trays")] public List<TrayCellDto> Trays { get; set; } = new();
+}
+
+public sealed class TrayCellDto
+{
+    [JsonPropertyName("tray")] public string Tray { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("partsEta")] public string? PartsEta { get; set; }
+}
+
+public sealed class UncollectedCalendarDto
+{
+    [JsonPropertyName("reviews")] public List<UncollectedReviewDto> Reviews { get; set; } = new();
+}
+
+public sealed class UncollectedReviewDto
+{
+    [JsonPropertyName("jobId")] public string JobId { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("reviewOn")] public string ReviewOn { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("customerPhone")] public string CustomerPhone { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+}
+
+public sealed class BoardResponseDto
+{
+    [JsonPropertyName("shopName")] public string ShopName { get; set; } = "";
+    [JsonPropertyName("jobs")] public List<BoardJobDto> Jobs { get; set; } = new();
+}
+
+public sealed class BoardJobDto
+{
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("partsEta")] public string? PartsEta { get; set; }
+}
+
+public sealed class SmsResultDto
+{
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("body")] public string? Body { get; set; }
+    [JsonPropertyName("duplicate")] public bool Duplicate { get; set; }
 }

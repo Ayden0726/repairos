@@ -1,0 +1,75 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { createApp } from "../src/create-app.js";
+import { openMemory } from "../src/db.js";
+
+let app: FastifyInstance;
+let token: string;
+
+async function api(method: string, url: string, body?: unknown) {
+  const response = await app.inject({
+    method: method as "GET",
+    url,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      authorization: `Bearer ${token}`,
+    },
+    payload: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null, raw: response.body };
+}
+
+beforeAll(async () => {
+  app = await createApp(await openMemory(), { dataDir: "/tmp/wos-features" });
+  await app.ready();
+  await api("POST", "/api/setup", { name: "Owner", email: "owner@techbench.nq", password: "password1234" });
+  const login = await api("POST", "/api/auth/login", { email: "owner@techbench.nq", password: "password1234" });
+  token = login.json.token;
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe("shop features", () => {
+  it("walk-ins, board, inbox, trade-ins, cash-up", async () => {
+    const walk = await api("POST", "/api/walk-ins", { name: "Sam", phone: "0400111222", device: "iPhone 14" });
+    expect(walk.status).toBe(200);
+    expect(walk.json.id).toBeTruthy();
+
+    const board = await app.inject({ method: "GET", url: "/api/board" });
+    expect(board.statusCode).toBe(200);
+
+    const html = await app.inject({ method: "GET", url: "/board" });
+    expect(html.statusCode).toBe(200);
+    expect(html.body).toContain("Ready for pickup");
+
+    const inbox = await api("GET", "/api/inbox");
+    expect(inbox.json.walkInCount).toBeGreaterThanOrEqual(1);
+
+    const notes = await api("GET", "/api/notifications");
+    expect(notes.json.notifications.length).toBeGreaterThanOrEqual(1);
+
+    const trade = await api("POST", "/api/trade-ins", {
+      customerName: "Alex",
+      model: "iPhone 12",
+      grade: "B",
+      payoutCents: 15000,
+    });
+    expect(trade.status).toBe(200);
+
+    const cash = await api("GET", "/api/reports/cash-up");
+    expect(cash.status).toBe(200);
+    expect(cash.json.day).toBeTruthy();
+
+    const dead = await api("GET", "/api/reports/dead-stock");
+    expect(dead.status).toBe(200);
+
+    const convert = await api("POST", `/api/walk-ins/${walk.json.id}/convert`, {});
+    expect(convert.status).toBe(200);
+    expect(convert.json.number).toBeTruthy();
+
+    const eta = await api("PUT", `/api/jobs/${convert.json.id}/parts-eta`, { eta: "Fri", note: "OLED ordered" });
+    expect(eta.status).toBe(200);
+  });
+});
