@@ -79,6 +79,8 @@ public sealed class ApiClient
 
     public Task<SetupStatusDto> GetSetupAsync() => GetAsync<SetupStatusDto>("/api/setup");
 
+    public Task ResetLocalSetupAsync() => PostAsync("/api/setup/reset-local", new { });
+
     public Task SetupOwnerAsync(string name, string email, string password, string? pin = null, string? shopName = null, string? shopPhone = null) =>
         PostAsync("/api/setup", new { name, email, password, pin, shopName, shopPhone });
 

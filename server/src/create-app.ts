@@ -51,6 +51,7 @@ import {
   loginWithPin,
   logout,
   manualPayment,
+  resetLocalSetup,
   setOwnPin,
   markReady,
   moveTray,
@@ -258,6 +259,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const count = await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM users`);
     return { needed: num(count?.n) === 0 };
   });
+
+  app.post("/api/setup/reset-local", async () => resetLocalSetup(db));
 
   app.post("/api/setup", async (request) => {
     const body = z

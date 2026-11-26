@@ -157,6 +157,17 @@ export async function seedCatalogue(db: Db) {
   }
 }
 
+export async function resetLocalSetup(db: Db) {
+  if (process.env.DATABASE_URL && process.env.ALLOW_LOCAL_RESET !== "1") {
+    throw new HttpError(403, "Local reset is only for single-PC installs (no Postgres DATABASE_URL).");
+  }
+  await db.tx(async (tx) => {
+    await tx.query(`DELETE FROM sessions`);
+    await tx.query(`DELETE FROM users`);
+  });
+  return { ok: true, setupNeeded: true };
+}
+
 export async function setupOwner(
   db: Db,
   input: { name: string; email: string; password: string; pin?: string; shopName?: string; shopPhone?: string },

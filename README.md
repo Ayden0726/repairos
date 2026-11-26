@@ -47,7 +47,9 @@ Labour on a repair quote is added once per repair task and is always the last li
 
 ## First account and sign-in
 
-There is no default password. On a brand-new server the Windows app opens a **setup wizard**: shop name → owner email/password → optional PIN → light/dark theme. That owner publishes repair terms, changes pricing, and opens reports. After the first account exists, setup is closed.
+There is **no shipped account and no default password**. A brand-new server has zero users. **Use this PC** connects to `http://127.0.0.1:4781` and opens the **setup wizard** (shop → owner email/password → optional PIN → theme). That owner publishes repair terms, changes pricing, and opens reports. After the first account exists, setup is closed.
+
+If this PC already has leftover local accounts from testing, **Use this PC** offers **Erase local accounts and open setup wizard** (single-PC / PGlite only — not Docker Postgres unless `ALLOW_LOCAL_RESET=1`).
 
 Sign-in supports:
 

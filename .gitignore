@@ -3,6 +3,7 @@ dist/
 *.log
 .env
 data/
+server/data/
 desktop/release/
 desktop/dist/
 desktop/dist-electron/

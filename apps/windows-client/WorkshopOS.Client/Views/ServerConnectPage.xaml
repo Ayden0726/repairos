@@ -35,7 +35,17 @@
                   Command="{x:Bind ViewModel.UseThisPcCommand}"
                   Style="{StaticResource AccentButtonStyle}"
                   HorizontalAlignment="Stretch"
-                  ToolTipService.ToolTip="Connect to http://127.0.0.1:4781 when the API runs on this machine" />
+                  ToolTipService.ToolTip="Connect to http://127.0.0.1:4781 and open the owner setup wizard when no account exists" />
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.LocalResetVisibility, Mode=OneWay}">
+            <Button Content="Erase local accounts and open setup wizard"
+                    Command="{x:Bind ViewModel.ResetLocalAndSetupCommand}"
+                    Style="{StaticResource AccentButtonStyle}"
+                    HorizontalAlignment="Stretch" />
+            <Button Content="Sign in instead"
+                    Command="{x:Bind ViewModel.SignInOnThisPcCommand}"
+                    HorizontalAlignment="Stretch" />
+          </StackPanel>
 
           <Button Content="Find on this Wi‑Fi"
                   Command="{x:Bind ViewModel.FindOnWifiCommand}"

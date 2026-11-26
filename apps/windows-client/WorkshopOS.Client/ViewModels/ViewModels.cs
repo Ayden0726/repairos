@@ -41,11 +41,13 @@ public partial class ServerConnectViewModel : ObservableObject
     [ObservableProperty] private bool hasFoundServers;
     [ObservableProperty] private bool hasRecentServers;
     [ObservableProperty] private string primaryActionLabel = "Continue";
+    [ObservableProperty] private bool showLocalReset;
 
     public Visibility SavedServerVisibility => HasSavedServer ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FoundServersVisibility => HasFoundServers ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RecentServersVisibility => HasRecentServers ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AdvancedVisibility => ShowAdvanced ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LocalResetVisibility => ShowLocalReset ? Visibility.Visible : Visibility.Collapsed;
 
     public async Task BootstrapAsync()
     {
@@ -116,11 +118,75 @@ public partial class ServerConnectViewModel : ObservableObject
         }
     }
 
+    partial void OnShowLocalResetChanged(bool value) => OnPropertyChanged(nameof(LocalResetVisibility));
+
     [RelayCommand]
     private async Task UseThisPcAsync()
     {
-        ServerUrl = ClientBrand.DefaultServerUrl;
-        await ConnectAsync();
+        Busy = true;
+        Error = null;
+        ShowLocalReset = false;
+        StatusText = "Opening this PC for first-time setup…";
+        try
+        {
+            var url = ClientBrand.DefaultServerUrl;
+            ServerUrl = url;
+            var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(2.5));
+            if (probe is null)
+                throw new InvalidOperationException("Nothing answered on this PC at http://127.0.0.1:4781. Start the workshop server first (npm run dev or docker compose), then try again.");
+
+            _settings.RememberServer(probe.Url, probe.ShopName);
+            _settings.ClearTokens();
+            HasSavedServer = true;
+            SavedServerLabel = $"{probe.ShopName} · {probe.Url}";
+            await _api.PingAsync();
+
+            var setup = await _api.GetSetupAsync();
+            var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
+            if (frame is null) return;
+
+            if (setup.Needed || probe.SetupNeeded)
+            {
+                StatusText = "No owner account yet — create one in the setup wizard.";
+                frame.Navigate(typeof(SetupPage));
+                return;
+            }
+
+            // Local DB already has people from an earlier run — never invent an account, but offer a clean wizard.
+            ShowLocalReset = true;
+            StatusText = "This PC already has a workshop. Sign in, or erase local accounts and run the setup wizard.";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            StatusText = null;
+        }
+        finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ResetLocalAndSetupAsync()
+    {
+        Busy = true; Error = null;
+        try
+        {
+            await _api.ResetLocalSetupAsync();
+            _settings.ClearTokens();
+            ShowLocalReset = false;
+            StatusText = "Local accounts cleared. Create the owner account.";
+            if (App.MainWindowInstance is MainWindow w)
+                w.AppRootFrame.Navigate(typeof(SetupPage));
+        }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private void SignInOnThisPc()
+    {
+        ShowLocalReset = false;
+        if (App.MainWindowInstance is MainWindow w)
+            w.AppRootFrame.Navigate(typeof(LoginPage));
     }
 
     [RelayCommand]
@@ -217,8 +283,10 @@ public partial class ServerConnectViewModel : ObservableObject
             var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
             if (frame is null) return;
 
-            if (probe.SetupNeeded)
+            var setup = await _api.GetSetupAsync();
+            if (setup.Needed || probe.SetupNeeded)
             {
+                _settings.ClearTokens();
                 StatusText = $"{probe.ShopName} is ready — create the owner account.";
                 frame.Navigate(typeof(SetupPage));
                 return;
