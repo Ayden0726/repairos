@@ -177,7 +177,13 @@ public partial class ServerConnectViewModel : ObservableObject
             if (App.MainWindowInstance is MainWindow w)
                 w.AppRootFrame.Navigate(typeof(SetupPage));
         }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (Exception ex)
+        {
+            var message = ex.Message ?? "";
+            Error = message.Contains("Not found", StringComparison.OrdinalIgnoreCase)
+                ? "The server on this PC is out of date (missing erase). In workshop-os run git pull, restart the API, then try again. Or stop the API, delete the data\\pglite folder, start the API, and press Use this PC."
+                : message;
+        }
         finally { Busy = false; }
     }
 
