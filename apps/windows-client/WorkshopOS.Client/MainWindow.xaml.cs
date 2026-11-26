@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Client.Views;
 
