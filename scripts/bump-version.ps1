@@ -1,4 +1,4 @@
-# Bump Workshop OS to a new named release and sync pins.
+﻿# Bump Workshop OS to a new named release and sync pins.
 #   powershell -ExecutionPolicy Bypass -File .\scripts\bump-version.ps1 -Version 2.0.2 -Codename "Counter Calm"
 #
 # Updates VERSION.json, package.json pins, WinUI ClientBrand + csproj, Inno default,
@@ -44,7 +44,7 @@ $csproj = Join-Path $Root "apps\windows-client\WorkshopOS.Client\WorkshopOS.Clie
 if (Test-Path $csproj) {
     $text = Get-Content $csproj -Raw
     $text = [regex]::Replace($text, '<Version>[^<]+</Version>', "<Version>$Version</Version>")
-    $text = [regex]::Replace($text, '<InformationalVersion>[^<]+</InformationalVersion>', "<InformationalVersion>$Version — $Codename</InformationalVersion>")
+    $text = [regex]::Replace($text, '<InformationalVersion>[^<]+</InformationalVersion>', "<InformationalVersion>$Version - $Codename</InformationalVersion>")
     Set-Content $csproj $text -Encoding UTF8 -NoNewline
 }
 
@@ -58,17 +58,17 @@ if (Test-Path $iss) {
 $safe = ($Codename -replace '[^\w\-]+', '-')
 $rebuild = Join-Path $Root "scripts\rebuild-client-$Version.ps1"
 @"
-# Named release build: Workshop OS $Version — $Codename
+# Named release build: Workshop OS $Version - $Codename
 `$ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent `$PSScriptRoot)
-Write-Host "Building Workshop OS $Version — $Codename (client)" -ForegroundColor Cyan
+Write-Host "Building Workshop OS $Version - $Codename (client)" -ForegroundColor Cyan
 powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1 -Configuration Release -Version $Version -Codename "$Codename"
 Write-Host "Also pack the server: powershell -ExecutionPolicy Bypass -File .\scripts\publish-server.ps1"
 "@ | Set-Content $rebuild -Encoding UTF8
 
 $changelog = Join-Path $Root "CHANGELOG.md"
 $stub = @"
-## $Version — $Codename ($Released)
+## $Version - $Codename ($Released)
 
 - Describe the changes in this named release.
 - API / client version ``$Version``.
@@ -76,7 +76,7 @@ $stub = @"
 "@
 if (Test-Path $changelog) {
     $existing = Get-Content $changelog -Raw
-    if ($existing -notmatch [regex]::Escape("## $Version —")) {
+    if ($existing -notmatch [regex]::Escape("## $Version -")) {
         if ($existing -match '^# Changelog\s*\r?\n') {
             $updated = $existing -replace '(# Changelog\s*\r?\n)', "`$1`n$stub"
         } else {
@@ -88,7 +88,7 @@ if (Test-Path $changelog) {
     Set-Content $changelog "# Changelog`n`n$stub" -Encoding UTF8
 }
 
-Write-Host "Bumped to $Version — $Codename" -ForegroundColor Green
+Write-Host "Bumped to $Version - $Codename" -ForegroundColor Green
 Write-Host "Build client: powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-$Version.ps1"
 Write-Host "Pack server:  powershell -ExecutionPolicy Bypass -File .\scripts\publish-server.ps1"
 Write-Host "Tag release:  git tag v$Version && git push origin v$Version"

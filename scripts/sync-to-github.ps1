@@ -1,4 +1,4 @@
-# Push Workshop OS v2 to GitHub (Ayden0726/repairos).
+﻿# Push Workshop OS v2 to GitHub (Ayden0726/repairos).
 # Run on YOUR machine with GitHub auth (gh auth login or Git Credential Manager).
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1
@@ -22,19 +22,19 @@ if (-not $Tag -and (Test-Path .\VERSION.json)) {
     $meta = Get-Content .\VERSION.json -Raw | ConvertFrom-Json
     $Tag = "v$($meta.version)"
     if (-not $Message) {
-        $Message = "Workshop OS $($meta.version) — $($meta.codename): functional v2 client/server for TechBench NQ"
+        $Message = "Workshop OS $($meta.version) - $($meta.codename): functional v2 client/server for TechBench NQ"
     }
 }
 if (-not $Message) { $Message = "Workshop OS v2 sync" }
 
 Write-Host ""
-Write-Host "Workshop OS v2 → GitHub" -ForegroundColor Cyan
+Write-Host "Workshop OS v2 -> GitHub" -ForegroundColor Cyan
 Write-Host "  Remote: $RemoteUrl"
 Write-Host "  Branch: $Branch"
 Write-Host "  Tag:    $Tag"
 Write-Host ""
 
-$remotes = git remote
+$remotes = @(git remote)
 if ($remotes -notcontains "github") {
     git remote add github $RemoteUrl
 } else {
@@ -56,6 +56,7 @@ if ($DryRun) { exit 0 }
 if ($ForceMain) {
     Write-Host "WARNING: force-pushing HEAD to github/$Branch" -ForegroundColor Yellow
     git push -u github "HEAD:$Branch" --force
+    if ($LASTEXITCODE -ne 0) { throw "git push to github failed (exit $LASTEXITCODE)" }
 } else {
     git push -u github "HEAD:$Branch"
     if ($LASTEXITCODE -ne 0) {
@@ -67,6 +68,7 @@ if ($ForceMain) {
 if (-not $SkipTag -and $Tag) {
     git tag -f $Tag
     git push -f github $Tag
+    if ($LASTEXITCODE -ne 0) { throw "git push tag failed (exit $LASTEXITCODE)" }
     Write-Host "Release workflow: https://github.com/Ayden0726/repairos/actions"
 }
 

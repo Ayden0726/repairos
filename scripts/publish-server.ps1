@@ -1,4 +1,4 @@
-# Pack Workshop OS v2 server bundle on Windows (uses tar if available, else zip).
+﻿# Pack Workshop OS v2 server bundle on Windows (uses tar if available, else zip).
 #   powershell -ExecutionPolicy Bypass -File .\scripts\publish-server.ps1
 
 param(
@@ -40,7 +40,7 @@ foreach ($item in $copy) {
 }
 
 $notes = @"
-Workshop OS Server v$Version — $Codename
+Workshop OS Server v$Version - $Codename
 
 Single PC:  powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
 Docker:     copy .env.example .env ; docker compose up -d --build

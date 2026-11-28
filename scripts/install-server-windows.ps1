@@ -1,4 +1,4 @@
-# One-shot Windows server install for Workshop OS v2 (Node + deps). Does not start Docker.
+﻿# One-shot Windows server install for Workshop OS v2 (Node + deps). Does not start Docker.
 # Prefer scripts\start-server-windows.ps1 for day-to-day use.
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\install-server-windows.ps1
@@ -15,7 +15,7 @@ function Refresh-Path {
 
 Refresh-Path
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-    Write-Host "Installing Node.js LTS…" -ForegroundColor Yellow
+    Write-Host "Installing Node.js LTS..." -ForegroundColor Yellow
     winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements
     Refresh-Path
 }

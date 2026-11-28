@@ -1,4 +1,4 @@
-# Build the native WinUI 3 Workshop OS Windows client for the current VERSION.json.
+﻿# Build the native WinUI 3 Workshop OS Windows client for the current VERSION.json.
 # Run from the repo root in PowerShell on Windows 11:
 #   .\scripts\build-windows-client.ps1
 #
@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
 $meta = Get-Content .\VERSION.json -Raw | ConvertFrom-Json
-Write-Host "Building native WinUI Workshop OS $($meta.version) — $($meta.codename)..."
+Write-Host "Building native WinUI Workshop OS $($meta.version) - $($meta.codename)..."
 powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1 -Version $meta.version -Codename $meta.codename
 
 Write-Host ""

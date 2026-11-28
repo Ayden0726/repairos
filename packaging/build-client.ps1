@@ -1,4 +1,4 @@
-# Build the native WinUI 3 Workshop OS Windows client (unpackaged win-x64).
+﻿# Build the native WinUI 3 Workshop OS Windows client (unpackaged win-x64).
 # Run on Windows 11 with Visual Studio 2022 + Windows App SDK / .NET 8 Desktop workload.
 #
 #   powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1
@@ -34,7 +34,7 @@ $PublishLog = Join-Path $LogDir "publish-last.log"
 New-Item -ItemType Directory -Force -Path $PublishDir, $DistDir, $LogDir | Out-Null
 if (Test-Path $PublishDir) { Get-ChildItem $PublishDir -Force | Remove-Item -Recurse -Force }
 
-$Label = "$Version — $Codename"
+$Label = "$Version - $Codename"
 Write-Host "Workshop OS WinUI client $Label" -ForegroundColor Cyan
 Write-Host "  Project: $Proj"
 Write-Host "  Output:  $PublishDir"

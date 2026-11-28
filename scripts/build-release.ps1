@@ -1,4 +1,4 @@
-# Build Workshop OS v2 named release artifacts (client + server notes).
+﻿# Build Workshop OS v2 named release artifacts (client + server notes).
 # Run on Windows 11 with VS 2022 + .NET 8 (Inno Setup 6 optional).
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
@@ -26,7 +26,7 @@ if (-not $Codename) { $Codename = "Shop Ready" }
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Workshop OS $Version — $Codename  (release build)"
+Write-Host "  Workshop OS $Version - $Codename  (release build)"
 Write-Host "============================================================"
 Write-Host ""
 
