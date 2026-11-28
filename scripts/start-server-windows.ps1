@@ -1,7 +1,9 @@
 ﻿# Start Workshop OS API on this Windows PC (single-PC / PGlite mode).
-# Installs Node.js LTS via winget when npm is missing, then npm install + npm run dev.
+# Installs Node.js LTS via winget when npm is missing, then npm install + start.
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
+#
+# Leave this window open. Pairing code prints when the API is ready.
 
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -45,13 +47,21 @@ if (Test-Path $versionFile) {
 }
 
 Write-Host ""
-Write-Host $label -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "  $label"
+Write-Host "============================================================"
 Write-Host "Installing dependencies (first run can take a few minutes)..."
 npm install
 
 Write-Host ""
-Write-Host "Starting API on http://127.0.0.1:4781  (leave this window open)" -ForegroundColor Green
-Write-Host "In Workshop OS, tap Use this PC. Create the owner account if this is a fresh database."
+Write-Host "Starting API on http://127.0.0.1:4781" -ForegroundColor Green
+Write-Host "Leave this window open."
+Write-Host "When ready, this window prints the pairing code (WOS-XXXX)."
+Write-Host "Or open: http://127.0.0.1:4781/connect"
+Write-Host ""
+Write-Host "Windows app: Use this PC, or enter the pairing code."
+Write-Host "To wipe a stuck local DB: stop this window (Ctrl+C), delete data\pglite, start again."
 Write-Host ""
 
-npm run dev
+# Use start (not watch) so shop PCs get a stable process and the pairing banner prints once.
+npm run start

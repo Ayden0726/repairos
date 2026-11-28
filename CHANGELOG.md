@@ -2,6 +2,13 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.4 — Clean Start (2026-11-28)
+
+- **Pairing on install/start:** API startup banner and Linux `get-workshopos.sh` print the `WOS-XXXX` pairing code; `/health` exposes `pairingCode` + `features.erase`.
+- **Erase without “API too old”:** client tries `/api/setup/erase` (and legacy paths); if the local API is outdated, it wipes `data\pglite` instead of failing with a red “too old” message.
+- **Stable Windows start:** `start-server-windows.ps1` uses `npm run start` and tells you where the pairing code appears.
+- API / client version `2.0.4`.
+
 ## 2.0.3 — Open Floor (2026-11-28)
 
 - **Erase from client:** `POST /api/setup/erase` (and legacy reset paths) wipe accounts so the setup wizard can run; owner can also erase from Settings. Fixes the “missing erase / Not found” connect-screen error when the API is current.

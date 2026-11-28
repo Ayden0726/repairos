@@ -24,7 +24,7 @@ API_PORT="${API_PORT:-4781}"
 BRANCH="${WORKSHOPOS_BRANCH:-main}"
 SKIP_DEPS=0
 DO_UPDATE=0
-PRODUCT_VERSION="2.0.2+"
+PRODUCT_VERSION="2.0.4+"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -280,15 +280,41 @@ sync_repo() {
 print_success() {
   local primary_ip="$1"
   local health_json="${2:-}"
+  local pairing_code=""
+  local shop_name=""
+  local version_label=""
+  local setup_needed=""
 
-  banner "Workshop OS is running (${PRODUCT_VERSION})"
+  if [[ -n "$health_json" ]]; then
+    pairing_code="$(printf '%s' "$health_json" | sed -n 's/.*"pairingCode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    shop_name="$(printf '%s' "$health_json" | sed -n 's/.*"shopName"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    version_label="$(printf '%s' "$health_json" | sed -n 's/.*"versionLabel"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    setup_needed="$(printf '%s' "$health_json" | sed -n 's/.*"setupNeeded"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' | head -1)"
+  fi
+
+  banner "Workshop OS is running (${version_label:-$PRODUCT_VERSION})"
+  echo "  API:"
+  echo "    http://127.0.0.1:${API_PORT}"
   echo "  Health:"
   echo "    http://127.0.0.1:${API_PORT}/health"
   if [[ -n "$primary_ip" ]]; then
     echo "    http://${primary_ip}:${API_PORT}/health"
   fi
-  if [[ -n "$health_json" ]]; then
-    echo "    $health_json"
+  echo "  Pairing page:"
+  echo "    http://127.0.0.1:${API_PORT}/connect"
+  if [[ -n "$pairing_code" ]]; then
+    echo ""
+    echo "  **********************************************************"
+    echo "  PAIRING CODE:  ${pairing_code}"
+    if [[ -n "$shop_name" ]]; then
+      echo "  Shop name:     ${shop_name}"
+    fi
+    if [[ "$setup_needed" == "true" ]]; then
+      echo "  Setup needed:  yes (create owner in the Windows app)"
+    elif [[ "$setup_needed" == "false" ]]; then
+      echo "  Setup needed:  no (sign in)"
+    fi
+    echo "  **********************************************************"
   fi
   echo ""
   echo "  Waiting board (TV):  http://127.0.0.1:${API_PORT}/board"
@@ -298,11 +324,17 @@ print_success() {
   echo "  1. Download WorkshopOS-Setup-x.y.z.exe from:"
   echo "       https://github.com/Ayden0726/repairos/releases"
   echo "  2. Install on each counter / bench PC (Windows 11 x64)."
-  echo "  3. Open Workshop OS → Use this PC or enter:"
-  if [[ -n "$primary_ip" ]]; then
-    echo "       http://${primary_ip}:${API_PORT}"
+  echo "  3. Open Workshop OS and either:"
+  echo "       - Use this PC / Find on Wi-Fi, or"
+  if [[ -n "$pairing_code" ]]; then
+    echo "       - Enter pairing code ${pairing_code}"
   else
-    echo "       http://<this-server-lan-ip>:${API_PORT}"
+    echo "       - Enter pairing code shown above (WOS-XXXX)"
+  fi
+  if [[ -n "$primary_ip" ]]; then
+    echo "       - Or address http://${primary_ip}:${API_PORT}"
+  else
+    echo "       - Or address http://<this-server-lan-ip>:${API_PORT}"
   fi
   echo "  4. First empty server: finish the owner setup wizard (no default password)."
   echo "  5. Other PCs: sign in (PIN or email). Add staff in Settings → People."

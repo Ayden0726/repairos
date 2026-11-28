@@ -2,7 +2,7 @@
 
 Native Windows 11 x64 staff app. Connects to the workshop API on port **4781**.
 
-Current pin: see root `VERSION.json` (e.g. **2.0.3 - Open Floor**).
+Current pin: see root `VERSION.json` (e.g. **2.0.4 - Clean Start**).
 
 ## Build Setup.exe
 

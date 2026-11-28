@@ -197,27 +197,38 @@ public partial class ServerConnectViewModel : ObservableObject
         Busy = true; Error = null;
         try
         {
-            await _api.ResetLocalSetupAsync();
+            try
+            {
+                await _api.ResetLocalSetupAsync();
+            }
+            catch (Exception apiEx) when (LocalServerWipe.IsLocalUrl(_settings.ServerUrl ?? ServerUrl))
+            {
+                // Old API without erase routes: wipe the local PGlite folder instead.
+                StatusText = "API erase unavailable - wiping local database folder...";
+                var (wiped, detail) = LocalServerWipe.TryWipePglite();
+                if (!wiped) throw new InvalidOperationException(detail, apiEx);
+                StatusText = detail;
+                _settings.ClearTokens();
+                _settings.LastShopName = null;
+                ShowLocalReset = false;
+                LocalPairingHint = null;
+                Error = null;
+                // Stay on connect so the user can restart the API and tap Use this PC.
+                return;
+            }
+
             _settings.ClearTokens();
             _settings.LastShopName = null;
             ShowLocalReset = false;
             LocalPairingHint = null;
-            StatusText = "Accounts erased on this server. Create the owner account.";
+            StatusText = "Accounts erased. Create the owner account.";
             if (App.MainWindowInstance is MainWindow w)
                 w.AppRootFrame.Navigate(typeof(SetupPage));
         }
         catch (Exception ex)
         {
-            var message = ex.Message ?? "";
-            if (message.Contains("Not found", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("rejected that (404)", StringComparison.OrdinalIgnoreCase))
-            {
-                Error = "This API build is too old for erase. Stop the API, run git pull, then: powershell -ExecutionPolicy Bypass -File .\\scripts\\start-server-windows.ps1  Or delete the data\\pglite folder and restart.";
-            }
-            else
-            {
-                Error = message;
-            }
+            Error = ex.Message;
+            StatusText = null;
         }
         finally { Busy = false; }
     }
@@ -1681,7 +1692,22 @@ public partial class SettingsViewModel : ObservableObject
         Info = null; Error = null;
         try
         {
-            await _api.ResetLocalSetupAsync();
+            try
+            {
+                await _api.ResetLocalSetupAsync();
+            }
+            catch (Exception apiEx) when (LocalServerWipe.IsLocalUrl(_settings.ServerUrl))
+            {
+                var (wiped, detail) = LocalServerWipe.TryWipePglite();
+                if (!wiped) throw new InvalidOperationException(detail, apiEx);
+                _settings.ClearTokens();
+                _settings.LastShopName = null;
+                Info = detail;
+                if (App.MainWindowInstance is MainWindow w0)
+                    w0.AppRootFrame.Navigate(typeof(ServerConnectPage));
+                return;
+            }
+
             _settings.ClearTokens();
             _settings.LastShopName = null;
             Info = "Server accounts erased. Create the owner again.";

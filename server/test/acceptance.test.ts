@@ -87,6 +87,9 @@ beforeAll(async () => {
   expect(health.status).toBe(200);
   expect(health.json.version).toBeTruthy();
   expect(health.json.codename).toBeTruthy();
+  expect(health.json.pairingCode).toMatch(/^WOS-[A-Z2-9]{4}$/);
+  expect(health.json.features?.erase).toBe(true);
+  expect(health.json.features?.pairing).toBe(true);
   const techAgain = await api("POST", "/api/users", owner, {
     name: "Taylor Tech",
     email: "tech@techbench.test",

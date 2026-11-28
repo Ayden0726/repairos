@@ -268,6 +268,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       pairingCode,
       setupNeeded: !owner,
       port: Number(process.env.PORT ?? 4781),
+      features: { erase: true, pairing: true, discovery: true },
+      connectUrl: `http://127.0.0.1:${Number(process.env.PORT ?? 4781)}/connect`,
     };
   });
 

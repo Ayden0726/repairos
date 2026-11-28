@@ -81,18 +81,30 @@ public sealed class ApiClient
 
     public async Task ResetLocalSetupAsync()
     {
-        // Prefer /erase (confirm body); fall back to legacy path names for older servers.
-        try
+        var paths = new[]
         {
-            await PostAsync("/api/setup/erase", new { confirm = "ERASE" });
-            return;
-        }
-        catch (InvalidOperationException ex) when (
-            ex.Message.Contains("Not found", StringComparison.OrdinalIgnoreCase)
-            || ex.Message.Contains("rejected that (404)", StringComparison.OrdinalIgnoreCase))
+            "/api/setup/erase",
+            "/api/setup/reset",
+            "/api/setup/reset-local",
+        };
+        Exception? last = null;
+        foreach (var path in paths)
         {
-            await PostAsync("/api/setup/reset-local", new { confirm = "ERASE" });
+            try
+            {
+                await PostAsync(path, new { confirm = "ERASE" });
+                return;
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+                var msg = ex.Message ?? "";
+                var missing = msg.Contains("Not found", StringComparison.OrdinalIgnoreCase)
+                    || msg.Contains("(404)", StringComparison.OrdinalIgnoreCase);
+                if (!missing) throw;
+            }
         }
+        throw last ?? new InvalidOperationException("Erase is not available on this server.");
     }
 
     public Task<DiscoveryDto> GetDiscoveryAsync() => GetAsync<DiscoveryDto>("/api/discovery");
