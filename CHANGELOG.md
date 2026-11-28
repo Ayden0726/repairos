@@ -2,6 +2,13 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.10 — Board Pair (2026-11-28)
+
+- **Waiting board pairing:** `/board` shows `WB-XXXX` until staff enter the code in the client; then the Pi shows wait times for open jobs.
+- **Wait labels:** Ready now, Due today/tomorrow, ~N days, Parts ETA, On the bench, Awaiting approval.
+- **API:** board display table + pair/revoke/session endpoints; staff `/api/board` requires sign-in.
+- API / client version `2.0.10`.
+
 ## 2.0.9 — Floor Board (2026-11-28)
 
 - **Quotes side tab** on WinUI and Electron: deck of draft/issued/approved quotes; open a ticket to edit.

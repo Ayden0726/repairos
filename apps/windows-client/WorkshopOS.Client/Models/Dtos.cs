@@ -727,6 +727,28 @@ public sealed class BoardJobDto
     [JsonPropertyName("partsEta")] public string? PartsEta { get; set; }
     [JsonPropertyName("promisedOn")] public string? PromisedOn { get; set; }
     [JsonPropertyName("partsEtaNote")] public string? PartsEtaNote { get; set; }
+    [JsonPropertyName("waitLabel")] public string WaitLabel { get; set; } = "";
+}
+
+public sealed class BoardDisplaysDto
+{
+    [JsonPropertyName("displays")] public List<BoardDisplayDto> Displays { get; set; } = new();
+}
+
+public sealed class BoardDisplayDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("code")] public string Code { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("paired")] public bool Paired { get; set; }
+    [JsonPropertyName("pairedAt")] public string? PairedAt { get; set; }
+    [JsonPropertyName("lastSeenAt")] public string? LastSeenAt { get; set; }
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+
+    public string DisplayLine =>
+        Paired
+            ? $"{Name} · paired · {Code}"
+            : $"{Code} · waiting for pair";
 }
 
 public sealed class QuotesDeckDto

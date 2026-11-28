@@ -1,50 +1,36 @@
 # Waiting board (TV / Raspberry Pi)
 
-Public shop-floor display at **`/board`** on the workshop API (port **4781**). No login. No prices. Shows job number, device, tray, promise date, and parts ETA. Auto-refreshes every 15 seconds.
+Public shop-floor display at **`/board`** on the workshop API (port **4781**). No prices. Shows job number, device, and **wait times** for open jobs after you pair it.
 
-Staff can also open **Waiting board** in the Windows client (shows the same jobs plus the URL to copy).
+## Pairing flow
 
-## Open on a TV browser
+1. Open `http://SERVER:4781/board` on the Pi / TV (or install the kiosk script below).
+2. The board shows a pairing code like **`WB-XXXX`**.
+3. On a staff PC, open **Waiting board** in Workshop OS.
+4. Enter the code → **Pair board**.
+5. The Pi unlocks within a few seconds and shows wait times (Ready now, Due today, ~2 days, Parts Fri, On the bench, …).
 
-1. Put the workshop server on the LAN (`http://SERVER:4781`).
-2. On the TV or second screen, open `http://SERVER:4781/board`.
-3. Use fullscreen / kiosk mode in the browser if available.
+Unpair from the same Waiting board page if you need a fresh code.
 
 ## Raspberry Pi (Ubuntu) — auto-start after install
-
-On the Pi (Ubuntu Desktop or Raspberry Pi OS with a desktop):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/install-waiting-board-pi.sh | bash
 ```
 
-When prompted, enter your board URL, for example:
+When prompted, enter:
 
 ```text
 http://192.168.1.50:4781/board
 ```
 
-Or pass it directly:
+Or:
 
 ```bash
 bash install-waiting-board-pi.sh --url http://192.168.1.50:4781/board
 ```
 
-What the script does:
-
-1. Installs Chromium
-2. Writes `/opt/workshopos/waiting-board-kiosk.sh`
-3. Adds a desktop autostart entry so Chromium opens `/board` in kiosk mode after login
-4. Enables graphical auto-login when GDM or LightDM is present
-5. Disables screen blanking where possible
-
-Then reboot:
-
-```bash
-sudo reboot
-```
-
-The Pi should land on the waiting board with ready / bench / parts / in-progress columns and ETAs — same idea as the original Repair OS TV board.
+Then reboot. The Pi opens Chromium kiosk on `/board`, shows **WB-XXXX**, and waits for you to pair it from the client.
 
 ## Firewall
 

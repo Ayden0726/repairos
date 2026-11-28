@@ -570,4 +570,15 @@ CREATE TABLE IF NOT EXISTS shift_logs (
   note TEXT NOT NULL DEFAULT '',
   at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS board_displays (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  secret_hash TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT 'Waiting board',
+  paired_at TEXT,
+  paired_by TEXT,
+  last_seen_at TEXT,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
 `;

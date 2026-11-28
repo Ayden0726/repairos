@@ -136,7 +136,16 @@ import {
   upsertPreset,
   waitingBoard,
   waitingBoardHtml,
+  waitingBoardPairHtml,
 } from "./shop-features.js";
+import {
+  BOARD_COOKIE,
+  boardSessionFromCookie,
+  claimBoardDisplay,
+  listBoardDisplays,
+  pairBoardDisplay,
+  revokeBoardDisplay,
+} from "./board-pairing.js";
 import {
   integrationsPublicStatus,
   lookupImei,
@@ -262,9 +271,22 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       url === "/api/discovery" ||
       url === "/connect" ||
       url === "/health" ||
-      url === "/board";
+      url === "/board" ||
+      url === "/api/board/session";
     if (!allowed) return reply.code(404).send({ error: "Not found." });
   });
+
+  function cookieValue(header: string | string[] | undefined, name: string): string | undefined {
+    const raw = Array.isArray(header) ? header.join(";") : header;
+    if (!raw) return undefined;
+    for (const part of raw.split(";")) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf("=");
+      if (eq < 0) continue;
+      if (trimmed.slice(0, eq) === name) return decodeURIComponent(trimmed.slice(eq + 1));
+    }
+    return undefined;
+  }
 
   async function actor(request: FastifyRequest): Promise<Actor> {
     const header = request.headers.authorization;
@@ -1609,12 +1631,50 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return sendPdf(reply, bytes, `refurb.pdf`);
   });
 
-  app.get("/board", async (_request, reply) => {
+  app.get("/board", async (request, reply) => {
+    const existing = cookieValue(request.headers.cookie, BOARD_COOKIE);
+    const claim = await claimBoardDisplay(db, existing);
+    reply.header(
+      "Set-Cookie",
+      `${BOARD_COOKIE}=${encodeURIComponent(claim.cookie)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`,
+    );
+    if (!claim.display.paired) {
+      const shop = await setting(db, "shop", DEFAULT_SHOP);
+      return reply
+        .type("text/html")
+        .send(waitingBoardPairHtml({ shopName: (shop.name || "").trim() || "Workshop", code: claim.display.code }));
+    }
     const board = await waitingBoard(db);
     return reply.type("text/html").send(waitingBoardHtml(board));
   });
 
-  app.get("/api/board", async () => waitingBoard(db));
+  app.get("/api/board/session", async (request) => {
+    const session = await boardSessionFromCookie(db, cookieValue(request.headers.cookie, BOARD_COOKIE));
+    if (!session) return { paired: false, code: null };
+    return { paired: session.paired, code: session.code, name: session.name, id: session.id };
+  });
+
+  app.get("/api/board", async (request) => {
+    await actor(request);
+    return waitingBoard(db);
+  });
+
+  app.get("/api/board/displays", async (request) => {
+    await actor(request);
+    return listBoardDisplays(db);
+  });
+
+  app.post("/api/board/pair", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ code: z.string().min(4), name: z.string().optional() }).parse(request.body);
+    return pairBoardDisplay(db, user, body.code, body.name);
+  });
+
+  app.post("/api/board/displays/:id/revoke", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return revokeBoardDisplay(db, user, params.id);
+  });
 
   app.get("/api/inbox", async (request) => {
     await actor(request);

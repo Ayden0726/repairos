@@ -66,7 +66,7 @@ On a Pi that should boot straight into the shop waiting board:
 curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/install-waiting-board-pi.sh | bash
 ```
 
-Enter `http://SERVER:4781/board`, then `sudo reboot`. Full notes: [WAITING_BOARD.md](WAITING_BOARD.md).
+Enter `http://SERVER:4781/board`, then `sudo reboot`. The Pi shows a **WB-XXXX** code — enter it under **Waiting board** in the Windows client to unlock wait times. Full notes: [WAITING_BOARD.md](WAITING_BOARD.md).
 
 ---
 

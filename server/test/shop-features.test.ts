@@ -37,14 +37,31 @@ describe("shop features", () => {
     expect(walk.status).toBe(200);
     expect(walk.json.id).toBeTruthy();
 
-    const board = await app.inject({ method: "GET", url: "/api/board" });
-    expect(board.statusCode).toBe(200);
+    const board = await api("GET", "/api/board");
+    expect(board.status).toBe(200);
 
     const html = await app.inject({ method: "GET", url: "/board" });
     expect(html.statusCode).toBe(200);
-    expect(html.body).toContain("Ready for pickup");
-    expect(html.body).toContain("Waiting on parts");
-    expect(html.body).toContain("auto-refresh");
+    expect(html.body).toMatch(/WB-[A-Z0-9]{4}/);
+    expect(html.body).toContain("Pair this waiting board");
+    const codeMatch = html.body.match(/WB-[A-Z0-9]{4}/);
+    expect(codeMatch?.[0]).toBeTruthy();
+    const setCookie = html.headers["set-cookie"];
+    const cookie = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+    expect(cookie).toContain("wos_board=");
+
+    const pair = await api("POST", "/api/board/pair", { code: codeMatch![0], name: "Front TV" });
+    expect(pair.status).toBe(200);
+    expect(pair.json.paired).toBe(true);
+
+    const pairedHtml = await app.inject({
+      method: "GET",
+      url: "/board",
+      headers: { cookie: String(cookie).split(";")[0] },
+    });
+    expect(pairedHtml.statusCode).toBe(200);
+    expect(pairedHtml.body).toContain("Ready for pickup");
+    expect(pairedHtml.body).toContain("wait times");
 
     const roles = await api("GET", "/api/roles");
     expect(roles.status).toBe(200);

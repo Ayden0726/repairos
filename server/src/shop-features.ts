@@ -366,37 +366,94 @@ export async function importPartsCsv(db: Db, actor: Actor, csv: string) {
 }
 
 export async function waitingBoard(db: Db) {
+  const { waitTimeLabel } = await import("./board-pairing.js");
   const shop = await setting(db, "shop", DEFAULT_SHOP);
   const rows = await many(
     db,
-    `SELECT number, status, brand, model, tray, next_action, promised_on, parts_eta, parts_eta_note
+    `SELECT number, status, brand, model, tray, next_action, promised_on, parts_eta, parts_eta_note, estimate_minutes
      FROM jobs
-     WHERE status IN ('intake','diagnosis','quoted','waiting_parts','in_repair','ready_for_pickup')
+     WHERE status IN (
+       'checked_in','diagnosing','awaiting_approval','awaiting_parts',
+       'in_repair','testing','ready_for_pickup'
+     )
      ORDER BY
        CASE status
          WHEN 'ready_for_pickup' THEN 0
          WHEN 'in_repair' THEN 1
-         WHEN 'waiting_parts' THEN 2
-         WHEN 'quoted' THEN 3
-         WHEN 'diagnosis' THEN 4
+         WHEN 'testing' THEN 1
+         WHEN 'awaiting_parts' THEN 2
+         WHEN 'awaiting_approval' THEN 3
+         WHEN 'diagnosing' THEN 4
          ELSE 5
        END,
+       CASE WHEN promised_on IS NULL OR promised_on = '' THEN 1 ELSE 0 END,
+       promised_on,
        created_at`,
   );
   return {
     shopName: (shop.name || "").trim() || "Workshop",
     updatedAt: nowIso(),
-    jobs: rows.map((row) => ({
-      number: str(row.number),
-      status: str(row.status),
-      device: `${str(row.brand)} ${str(row.model)}`.trim(),
-      tray: row.tray ? str(row.tray) : null,
-      nextAction: str(row.next_action),
-      promisedOn: row.promised_on ? str(row.promised_on) : null,
-      partsEta: row.parts_eta ? str(row.parts_eta) : null,
-      partsEtaNote: row.parts_eta_note ? str(row.parts_eta_note) : null,
-    })),
+    jobs: rows.map((row) => {
+      const status = str(row.status);
+      const promisedOn = row.promised_on ? str(row.promised_on) : null;
+      const partsEta = row.parts_eta ? str(row.parts_eta) : null;
+      const estimateMinutes = row.estimate_minutes == null ? null : Number(row.estimate_minutes);
+      return {
+        number: str(row.number),
+        status,
+        device: `${str(row.brand)} ${str(row.model)}`.trim(),
+        tray: row.tray ? str(row.tray) : null,
+        nextAction: str(row.next_action),
+        promisedOn,
+        partsEta,
+        partsEtaNote: row.parts_eta_note ? str(row.parts_eta_note) : null,
+        waitLabel: waitTimeLabel({ status, promisedOn, partsEta, estimateMinutes }),
+      };
+    }),
   };
+}
+
+export function waitingBoardPairHtml(opts: { shopName: string; code: string }): string {
+  const shop = escapeBoardHtml(opts.shopName);
+  const code = escapeBoardHtml(opts.code);
+  return `<!doctype html><html><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${shop} · Pair waiting board</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{font-family:"Segoe UI",system-ui,sans-serif;background:#0b1016;color:#f4f6f8;
+    display:flex;align-items:center;justify-content:center}
+  main{text-align:center;padding:32px;max-width:36rem}
+  h1{margin:0 0 8px;font-size:clamp(28px,5vw,48px);font-weight:650}
+  .sub{opacity:.7;margin:0 0 28px;font-size:clamp(16px,2vw,22px)}
+  .code{font-size:clamp(42px,10vw,96px);letter-spacing:.14em;font-weight:700;
+    background:#141c24;border:1px solid #2a5f9e;border-radius:20px;padding:28px 36px;margin:0 auto 24px}
+  ol{text-align:left;margin:0 auto;max-width:28rem;font-size:clamp(15px,1.8vw,20px);line-height:1.55;opacity:.9}
+  .status{margin-top:28px;opacity:.55;font-size:16px}
+</style></head><body><main>
+  <h1>${shop}</h1>
+  <p class="sub">Pair this waiting board in Workshop OS</p>
+  <div class="code">${code}</div>
+  <ol>
+    <li>Open <strong>Waiting board</strong> on a staff PC.</li>
+    <li>Enter this code and tap <strong>Pair board</strong>.</li>
+    <li>This screen unlocks with open-job wait times.</li>
+  </ol>
+  <p class="status" id="st">Waiting for pairing…</p>
+</main>
+<script>
+async function tick(){
+  try{
+    const r = await fetch('/api/board/session',{credentials:'same-origin'});
+    if(!r.ok) return;
+    const j = await r.json();
+    if(j.paired){ location.reload(); return; }
+    document.getElementById('st').textContent = 'Waiting for pairing… code ' + (j.code||'');
+  }catch(e){}
+}
+setInterval(tick, 3000);
+tick();
+</script></body></html>`;
 }
 
 export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>): string {
@@ -409,19 +466,22 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
   for (const job of board.jobs) {
     if (job.status === "ready_for_pickup") groups.ready_for_pickup!.push(job);
     else if (job.status === "in_repair" || job.status === "testing") groups.in_repair!.push(job);
-    else if (job.status === "waiting_parts") groups.waiting_parts!.push(job);
+    else if (job.status === "awaiting_parts") groups.waiting_parts!.push(job);
     else groups.other!.push(job);
   }
   const card = (j: (typeof board.jobs)[number]) => {
-    const etaBits = [
-      j.promisedOn ? `Promise ${j.promisedOn}` : "",
-      j.partsEta ? `Parts ${j.partsEta}` : "",
-      j.tray ? `Tray ${j.tray}` : "",
+    const bits = [
+      j.tray ? `Tray ${escapeBoardHtml(j.tray)}` : "",
+      j.promisedOn ? `Promise ${escapeBoardHtml(j.promisedOn.slice(0, 10))}` : "",
+      j.partsEta ? `Parts ${escapeBoardHtml(j.partsEta)}` : "",
     ].filter(Boolean);
     return `<li>
-      <div class="job"><span class="num">${j.number}</span><span class="dev">${j.device}</span></div>
-      ${etaBits.length ? `<div class="eta">${etaBits.join(" · ")}</div>` : ""}
-      ${j.partsEtaNote ? `<div class="note">${j.partsEtaNote}</div>` : ""}
+      <div class="row">
+        <div class="job"><span class="num">${escapeBoardHtml(j.number)}</span><span class="dev">${escapeBoardHtml(j.device)}</span></div>
+        <div class="wait">${escapeBoardHtml(j.waitLabel)}</div>
+      </div>
+      ${bits.length ? `<div class="eta">${bits.join(" · ")}</div>` : ""}
+      ${j.partsEtaNote ? `<div class="note">${escapeBoardHtml(j.partsEtaNote)}</div>` : ""}
     </li>`;
   };
   const section = (title: string, jobs: typeof board.jobs, tone: string) =>
@@ -429,9 +489,10 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
       jobs.length ? jobs.map(card).join("") : "<li class=\"empty\">Nothing here</li>"
     }</ul></section>`;
   const updated = board.updatedAt.slice(11, 16);
+  const shop = escapeBoardHtml(board.shopName);
   return `<!doctype html><html><head><meta charset="utf-8"/><meta http-equiv="refresh" content="15"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>${board.shopName} · Waiting board</title>
+<title>${shop} · Waiting board</title>
 <style>
   html,body{height:100%;margin:0}
   body{font-family:"Segoe UI",system-ui,sans-serif;background:#0b1016;color:#f4f6f8;overflow:hidden}
@@ -448,17 +509,19 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
   .ready h2{color:#6ddea8}.bench h2{color:#7eb6ff}.parts h2{color:#f0c674}.other h2{color:#a9b4c0}
   .count{font-size:.8em;opacity:.7;background:#0b1016;border-radius:999px;padding:2px 10px}
   ul{list-style:none;margin:0;padding:0}
-  li{padding:12px 4px;border-bottom:1px solid #243040}
+  li{padding:14px 4px;border-bottom:1px solid #243040}
   li:last-child{border:0}
+  .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
   .job{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:clamp(16px,1.7vw,24px)}
   .num{font-weight:700}
   .dev{opacity:.9}
-  .eta{margin-top:4px;color:#9ed0ff;font-size:clamp(13px,1.4vw,18px)}
+  .wait{font-weight:700;color:#9ed0ff;font-size:clamp(16px,1.8vw,26px);white-space:nowrap}
+  .eta{margin-top:4px;opacity:.75;font-size:clamp(13px,1.4vw,18px)}
   .note{margin-top:2px;opacity:.65;font-size:clamp(12px,1.2vw,16px)}
   .empty{opacity:.45;font-size:18px;border:0}
 </style></head><body>
 <header>
-  <div><h1>${board.shopName}</h1><div class="meta">Waiting board · no prices · auto-refresh</div></div>
+  <div><h1>${shop}</h1><div class="meta">Waiting board · wait times · no prices · auto-refresh</div></div>
   <div class="meta">Updated ${updated}</div>
 </header>
 <main>
@@ -467,6 +530,10 @@ ${section("On the bench", groups.in_repair!, "bench")}
 ${section("Waiting on parts", groups.waiting_parts!, "parts")}
 ${section("In progress", groups.other!, "other")}
 </main></body></html>`;
+}
+
+function escapeBoardHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }
 
 export async function listQuotesDeck(db: Db, statusFilter?: string) {

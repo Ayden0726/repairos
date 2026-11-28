@@ -2,7 +2,8 @@
 # Workshop OS — Raspberry Pi (Ubuntu) waiting-board kiosk
 #
 # Installs Chromium in kiosk mode and auto-opens the shop waiting board
-# (/board) on boot/login. Point it at your workshop API (mini PC or LAN server).
+# (/board) on boot/login. The board shows a WB-XXXX pairing code until you
+# enter that code under Waiting board in the Windows client.
 #
 #   curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/install-waiting-board-pi.sh | bash
 #
@@ -10,8 +11,7 @@
 #   bash install-waiting-board-pi.sh --url http://192.168.1.50:4781/board
 #   bash install-waiting-board-pi.sh --url http://workshop.local:4781/board --user pi
 #
-# Inspired by the original Repair OS TV waiting board: no prices, big type,
-# auto-refresh, boots straight into the board after install.
+# After reboot: note WB-XXXX on the Pi → Workshop OS → Waiting board → Pair.
 #
 set -euo pipefail
 

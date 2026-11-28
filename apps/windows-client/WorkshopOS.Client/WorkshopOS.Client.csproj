@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>2.0.9</Version>
-    <InformationalVersion>2.0.9 - Floor Board</InformationalVersion>
+    <Version>2.0.10</Version>
+    <InformationalVersion>2.0.10 - Board Pair</InformationalVersion>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>WorkshopOS.Client</RootNamespace>

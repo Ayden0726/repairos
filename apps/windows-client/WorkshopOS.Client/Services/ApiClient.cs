@@ -403,6 +403,14 @@ public sealed class ApiClient
 
     public Task<BoardResponseDto> GetBoardAsync() => GetAsync<BoardResponseDto>("/api/board");
 
+    public Task<BoardDisplaysDto> GetBoardDisplaysAsync() => GetAsync<BoardDisplaysDto>("/api/board/displays");
+
+    public Task<BoardDisplayDto> PairBoardAsync(string code, string? name = null) =>
+        PostAsync<BoardDisplayDto>("/api/board/pair", new { code, name });
+
+    public Task RevokeBoardAsync(string displayId) =>
+        PostAsync($"/api/board/displays/{Uri.EscapeDataString(displayId)}/revoke", new { });
+
     public string BoardUrl => $"{BaseUrl}/board";
 
     public Task<WhosNextDto> GetWhosNextAsync() => GetAsync<WhosNextDto>("/api/whos-next");

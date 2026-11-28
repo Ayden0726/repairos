@@ -8,6 +8,7 @@ See [`VERSION.json`](../VERSION.json) and [`CHANGELOG.md`](../CHANGELOG.md).
 
 | Version | Codename | Highlights |
 | --- | --- | --- |
+| 2.0.10 | Board Pair | Waiting board WB-XXXX pairing + open-job wait times |
 | 2.0.9 | Floor Board | Quotes side tab, people/roles, Pi waiting-board kiosk |
 | 2.0.8 | Shop Hardware | Square Terminal pairing, Print center |
 | 2.0.2 | Shop Ready | One-command Linux install, release build command, GitHub sync, Docker health |

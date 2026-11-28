@@ -4,25 +4,69 @@
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="20">
-    <StackPanel Spacing="16">
-      <TextBlock Text="{x:Bind ViewModel.ShopName, Mode=OneWay}" FontSize="26" FontWeight="SemiBold" />
-      <TextBlock Text="TV / second screen: open this URL on another display (no login, no prices)."
-                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-      <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.BoardUrl, Mode=OneWay}" />
+    <StackPanel Spacing="16" MaxWidth="720">
+      <StackPanel Spacing="4">
+        <TextBlock Text="{x:Bind ViewModel.ShopName, Mode=OneWay}" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Pair a Raspberry Pi / TV waiting board. The board shows a WB-XXXX code — enter it here to unlock open-job wait times (no prices)."
+                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Pair waiting board" FontWeight="SemiBold" />
+          <TextBox Header="Code from the Pi / TV" Text="{x:Bind ViewModel.PairCode, Mode=TwoWay}"
+                   PlaceholderText="WB-XXXX" />
+          <TextBox Header="Name (optional)" Text="{x:Bind ViewModel.PairName, Mode=TwoWay}"
+                   PlaceholderText="Front TV" />
+          <Button Content="Pair board" Command="{x:Bind ViewModel.PairCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
+          <Grid>
+            <TextBlock Text="Boards" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" HorizontalAlignment="Right" />
+          </Grid>
+          <ListView ItemsSource="{x:Bind ViewModel.Displays, Mode=OneWay}" SelectionMode="None" MinHeight="40">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:BoardDisplayDto">
+                <Grid ColumnSpacing="8" Padding="0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Content="Unpair" Tag="{x:Bind}" Click="Revoke_Click" Padding="8,2" />
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="10" Padding="14">
         <StackPanel Spacing="6">
-          <TextBlock Text="Raspberry Pi waiting board" FontWeight="SemiBold" />
-          <TextBlock Text="On Ubuntu on a Pi, install the kiosk so Chromium opens /board on every boot:"
+          <TextBlock Text="Board URL" FontWeight="SemiBold" />
+          <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.BoardUrl, Mode=OneWay}" />
+          <TextBlock Text="Pi install (Ubuntu) — after reboot it opens /board and shows a pairing code:"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           <TextBox IsReadOnly="True" TextWrapping="Wrap" FontSize="12"
                    Text="curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/install-waiting-board-pi.sh | bash" />
-          <TextBlock Text="When prompted, paste the board URL above (http://SERVER:4781/board). Then reboot the Pi."
-                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
         </StackPanel>
       </Border>
-      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" />
+
+      <TextBlock Text="Open jobs (preview)" FontWeight="SemiBold" />
       <ItemsControl ItemsSource="{x:Bind ViewModel.Jobs, Mode=OneWay}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="models:BoardJobDto">
@@ -30,14 +74,19 @@
                     Background="{ThemeResource WorkshopSurfaceBrush}"
                     BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
               <StackPanel Spacing="2">
-                <TextBlock FontWeight="SemiBold">
-                  <Run Text="{x:Bind Number}" />
-                  <Run Text=" · " />
+                <Grid>
+                  <TextBlock FontWeight="SemiBold" TextWrapping="Wrap">
+                    <Run Text="{x:Bind Number}" />
+                    <Run Text=" · " />
+                    <Run Text="{x:Bind Device}" />
+                  </TextBlock>
+                  <TextBlock HorizontalAlignment="Right" FontWeight="SemiBold"
+                             Foreground="{ThemeResource WorkshopAccentBrush}"
+                             Text="{x:Bind WaitLabel}" />
+                </Grid>
+                <TextBlock Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12">
                   <Run Text="{x:Bind Status}" />
-                </TextBlock>
-                <TextBlock Text="{x:Bind Device}" />
-                <TextBlock Foreground="{ThemeResource WorkshopTextSecondaryBrush}">
-                  <Run Text="Tray " />
+                  <Run Text=" · Tray " />
                   <Run Text="{x:Bind Tray}" />
                   <Run Text=" · Promise " />
                   <Run Text="{x:Bind PromisedOn}" />

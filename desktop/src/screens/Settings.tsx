@@ -45,6 +45,7 @@ export function Settings({ path }: { path: string }) {
           ["integrations", "API keys"],
           ["terms", "Repair terms"],
           ["people", "People"],
+          ["board", "Waiting board"],
           ["square", "Square"],
           ["printers", "Printers"],
           ["backup", "Backup"],
@@ -58,6 +59,7 @@ export function Settings({ path }: { path: string }) {
       {tab === "integrations" ? <Integrations /> : null}
       {tab === "terms" ? <Terms /> : null}
       {tab === "people" ? <People /> : null}
+      {tab === "board" ? <WaitingBoardPair /> : null}
       {tab === "square" ? <Square /> : null}
       {tab === "printers" ? <Printers /> : null}
       {tab === "backup" ? <Backup /> : null}
@@ -332,6 +334,75 @@ function Terms() {
       <h2 className="font-semibold">Published versions</h2>
       {data.terms.published.map((version) => <p key={version.version}>Version {version.version} · {formatDate(version.published_at)}</p>)}
       {data.terms.published.length === 0 ? <p>Nothing is published yet. Customers cannot be given terms until you publish.</p> : null}
+    </div>
+  );
+}
+
+function WaitingBoardPair() {
+  const session = useSession();
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("Front TV");
+  const [displays, setDisplays] = useState<{ id: string; code: string; name: string; paired: boolean }[]>([]);
+  const [jobs, setJobs] = useState<{ number: string; device: string; waitLabel: string; status: string }[]>([]);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const boardUrl = `${typeof window !== "undefined" ? (localStorage.getItem("workshop.apiBase") || window.location.origin.replace(/:\d+$/, ":4781")) : ""}/board`;
+
+  function load() {
+    void api<{ displays: typeof displays }>("/api/board/displays")
+      .then((result) => setDisplays(result.displays))
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Displays could not be loaded."));
+    void api<{ jobs: typeof jobs; shopName?: string }>("/api/board")
+      .then((result) => setJobs(result.jobs))
+      .catch(() => undefined);
+  }
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="max-w-xl grid gap-3">
+      <p className="text-sm text-[#526070]">
+        Open <code>{boardUrl}</code> on the Pi. It shows a <strong>WB-XXXX</strong> code — enter it here to unlock wait times.
+      </p>
+      {error ? <p className="text-[#9b2c2c]">{error}</p> : null}
+      {message ? <p className="text-[#2a5f9e]">{message}</p> : null}
+      <form
+        className="card grid gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void api("/api/board/pair", { method: "POST", body: JSON.stringify({ code: code.trim().toUpperCase(), name: name.trim() || undefined }) })
+            .then(() => {
+              setMessage("Board paired. The Pi unlocks in a few seconds.");
+              setCode("");
+              load();
+            })
+            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Pairing failed."));
+        }}
+      >
+        <h2 className="font-semibold">Pair waiting board</h2>
+        <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="WB-XXXX" required />
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Front TV" />
+        <Button type="submit" disabled={!session.online}>Pair board</Button>
+      </form>
+      {displays.map((display) => (
+        <div key={display.id} className="card flex flex-wrap items-center justify-between gap-2">
+          <span>{display.paired ? `${display.name} · paired · ${display.code}` : `${display.code} · waiting for pair`}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!session.online}
+            onClick={() => void api(`/api/board/displays/${display.id}/revoke`, { method: "POST", body: "{}" }).then(load)}
+          >
+            Unpair
+          </Button>
+        </div>
+      ))}
+      <div className="card grid gap-1">
+        <strong>Open jobs (preview)</strong>
+        {jobs.length === 0 ? <p className="text-sm text-[#526070]">No open jobs.</p> : null}
+        {jobs.map((job) => (
+          <p key={job.number} className="text-sm">{job.number} · {job.device} · <span className="text-[#2a5f9e]">{job.waitLabel}</span></p>
+        ))}
+      </div>
     </div>
   );
 }

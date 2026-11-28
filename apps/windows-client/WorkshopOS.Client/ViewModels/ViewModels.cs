@@ -2889,13 +2889,18 @@ public partial class BoardViewModel : ObservableObject
     private readonly ApiClient _api;
     public BoardViewModel(ApiClient api) => _api = api;
     public ObservableCollection<BoardJobDto> Jobs { get; } = new();
+    public ObservableCollection<BoardDisplayDto> Displays { get; } = new();
     [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string boardUrl = "";
+    [ObservableProperty] private string pairCode = "";
+    [ObservableProperty] private string pairName = "Front TV";
+    [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
     [RelayCommand]
     private async Task LoadAsync()
     {
+        Error = null;
         try
         {
             BoardUrl = _api.BoardUrl;
@@ -2903,6 +2908,42 @@ public partial class BoardViewModel : ObservableObject
             ShopName = board.ShopName;
             Jobs.Clear();
             foreach (var job in board.Jobs) Jobs.Add(job);
+            var displays = await _api.GetBoardDisplaysAsync();
+            Displays.Clear();
+            foreach (var display in displays.Displays) Displays.Add(display);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task PairAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var code = PairCode.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(code))
+                throw new InvalidOperationException("Enter the WB-XXXX code shown on the waiting board.");
+            var display = await _api.PairBoardAsync(code, string.IsNullOrWhiteSpace(PairName) ? null : PairName.Trim());
+            PairCode = "";
+            Info = display.Paired
+                ? $"{display.Name} paired. The Pi will unlock wait times in a few seconds."
+                : "Board response received.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RevokeAsync(BoardDisplayDto? display)
+    {
+        if (display is null) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.RevokeBoardAsync(display.Id);
+            Info = $"{display.Code} unpaired. Open /board on that screen to get a new code.";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

@@ -27,7 +27,7 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
 - **Handover** — Collector name + rehearsal checklist; clears tray.
 - **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.
-- **Waiting board** — Staff page plus TV URL `/board` with promise/parts ETAs (no prices). Raspberry Pi Ubuntu kiosk script auto-opens `/board` after install — see [WAITING_BOARD.md](WAITING_BOARD.md).
+- **Waiting board** — Pi/TV opens `/board`, shows `WB-XXXX`; staff pair the code in the client; board then shows wait times for open jobs (no prices). Raspberry Pi Ubuntu kiosk script auto-opens `/board` after install — see [WAITING_BOARD.md](WAITING_BOARD.md).
 - **Bay / tray map** — Open jobs that have a tray location.
 
 ## Customers
