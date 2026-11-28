@@ -833,7 +833,14 @@ public partial class ShellViewModel : ObservableObject
             WalkInId = next.WalkIn?.Id;
             var readyBit = next.Ready is null ? "No ready jobs" : $"Ready {next.Ready.Number} · {next.Ready.CustomerName}";
             var walkBit = next.WalkIn is null ? "No walk-ins" : $"Walk-in {next.WalkIn.Name}";
-            WhosNextText = $"Who’s next: {walkBit}  ·  {readyBit}";
+            var briefTip = "";
+            try
+            {
+                var brief = await _api.GetExperienceBriefAsync();
+                briefTip = string.IsNullOrWhiteSpace(brief.Tip) ? "" : $"  ·  {brief.Tip}";
+            }
+            catch { /* optional */ }
+            WhosNextText = $"Who’s next: {walkBit}  ·  {readyBit}{briefTip}";
 
             var health = await _api.GetHealthDetailAsync();
             var backup = health.BackupStale ? "Backup stale" : $"Backup {health.LastBackupAgeHours ?? 0}h";
@@ -1069,6 +1076,25 @@ public partial class NewJobViewModel : ObservableObject
 
     public void ApplyFaultChip(string chip) => Fault = string.IsNullOrWhiteSpace(Fault) ? chip : $"{Fault}; {chip}";
 
+    [RelayCommand]
+    private async Task LoadFaultChipsAsync()
+    {
+        try
+        {
+            var result = await _api.GetFaultChipsAsync();
+            FaultChips.Clear();
+            foreach (var chip in result.Chips) FaultChips.Add(chip);
+        }
+        catch
+        {
+            if (FaultChips.Count == 0)
+            {
+                foreach (var chip in new[] { "Screen", "Battery", "Charge port", "Camera", "Speaker", "Liquid", "No power", "Software" })
+                    FaultChips.Add(chip);
+            }
+        }
+    }
+
     public void SetPromisedDate(DateTimeOffset? date)
     {
         PromisedOn = date is null ? "" : date.Value.ToString("yyyy-MM-dd");
@@ -1174,6 +1200,11 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string partsEta = "";
     [ObservableProperty] private string partsEtaNote = "";
     [ObservableProperty] private string warrantyIssue = "";
+    [ObservableProperty] private string depositAmount = "50.00";
+    [ObservableProperty] private string depositMethod = "cash";
+    [ObservableProperty] private string partsOrderDescription = "";
+    [ObservableProperty] private string partsOrderSku = "";
+    [ObservableProperty] private string partsOrderEta = "";
     [ObservableProperty] private string promisedOn = "";
     [ObservableProperty] private string priority = "normal";
     [ObservableProperty] private string? selectedPresetId;
@@ -1181,6 +1212,8 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string marginText = "";
     [ObservableProperty] private string explainText = "";
     [ObservableProperty] private string statusLinkText = "";
+    [ObservableProperty] private string waitPageUrl = "";
+    [ObservableProperty] private string offlineHint = "";
     [ObservableProperty] private string conflictText = "";
     [ObservableProperty] private string quoteStatusText = "";
     [ObservableProperty] private string quoteSummaryText = "";
@@ -1281,6 +1314,10 @@ public partial class JobDetailViewModel : ObservableObject
             PhotoLabels.Clear();
             foreach (var a in Bundle.Attachments)
                 PhotoLabels.Add($"{a.Kind}: {a.Filename}");
+            WaitPageUrl = string.IsNullOrWhiteSpace(Bundle.Job.Number) ? "" : _api.PublicWaitUrl(Bundle.Job.Number);
+            OfflineHint = _api.PendingOffline > 0
+                ? $"{_api.PendingOffline} offline change(s) queued — notes, tray, and checks sync when the server answers."
+                : (_api.IsOnline ? "" : "Server offline — notes, tray moves, and checks can still be queued.");
             Notes.Clear();
             foreach (var n in Bundle.Notes.AsEnumerable().Reverse().Take(40)) Notes.Add(n);
             Timeline.Clear();
@@ -1307,7 +1344,24 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task SaveNoteAsync()
     {
-        try { await _api.AddNoteAsync(JobId, NoteText); NoteText = ""; Info = "Note saved."; await LoadAsync(); }
+        try
+        {
+            await _api.AddNoteAsync(JobId, NoteText);
+            NoteText = "";
+            Info = _api.IsOnline ? "Note saved." : "Note queued offline — it will sync when the server answers.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task UploadPhotoFromPathAsync(string path)
+    {
+        try
+        {
+            await _api.UploadJobPhotoAsync(JobId, path, "intake");
+            Info = "Intake photo attached.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
 
@@ -1611,6 +1665,79 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    [RelayCommand] private async Task ReopenWarrantyAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(WarrantyIssue)) throw new InvalidOperationException("Describe the warranty issue.");
+            var job = await _api.ReopenWarrantyAsync(JobId, WarrantyIssue.Trim());
+            WarrantyIssue = "";
+            Info = $"Warranty ticket {job.Number} opened.";
+            JobId = job.Id;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task TakeDepositAsync()
+    {
+        try
+        {
+            if (!decimal.TryParse(DepositAmount.Trim(), out var dollars) || dollars <= 0)
+                throw new InvalidOperationException("Enter a deposit amount in dollars.");
+            var cents = (long)Math.Round(dollars * 100m);
+            var method = DepositMethod is "card" or "transfer" or "square" ? DepositMethod : "cash";
+            await _api.TakeDepositAsync(JobId, cents, method);
+            Info = $"Deposit A${dollars:0.00} recorded ({method}).";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SmsEtaAsync()
+    {
+        try
+        {
+            var sms = await _api.SendJobSmsAsync(JobId, "eta_update");
+            Info = sms.Duplicate ? "ETA SMS already sent for this update." : $"SMS {sms.Status}: {sms.Body}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SmsPartsDelayAsync()
+    {
+        try
+        {
+            var sms = await _api.SendJobSmsAsync(JobId, "parts_delay");
+            Info = sms.Duplicate ? "Parts delay SMS already sent." : $"SMS {sms.Status}: {sms.Body}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task OrderPartsAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(PartsOrderDescription))
+                throw new InvalidOperationException("Describe the part to order.");
+            await _api.OrderPartsAsync(JobId, PartsOrderDescription.Trim(), string.IsNullOrWhiteSpace(PartsOrderSku) ? null : PartsOrderSku.Trim(), null, string.IsNullOrWhiteSpace(PartsOrderEta) ? null : PartsOrderEta.Trim());
+            PartsOrderDescription = "";
+            Info = "Parts order created and ticket moved to awaiting parts.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task PrintTrayLabelAsync()
+    {
+        try
+        {
+            await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", "Tray / job label", JobId);
+            Info = "Tray/job label queued.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     [RelayCommand] private async Task PrintLabelAsync()
     {
         try
@@ -1719,6 +1846,9 @@ public partial class CustomersViewModel : ObservableObject
     [ObservableProperty] private string query = "";
     [ObservableProperty] private string name = "";
     [ObservableProperty] private string phone = "";
+    [ObservableProperty] private string keepId = "";
+    [ObservableProperty] private string mergeId = "";
+    [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
     [RelayCommand]
@@ -1729,6 +1859,22 @@ public partial class CustomersViewModel : ObservableObject
             var result = await _api.GetCustomersAsync(string.IsNullOrWhiteSpace(Query) ? null : Query);
             Customers.Clear();
             foreach (var c in result.Customers) Customers.Add(c);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task MergeAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(KeepId) || string.IsNullOrWhiteSpace(MergeId))
+                throw new InvalidOperationException("Paste the keep and merge customer IDs from search.");
+            await _api.MergeCustomersAsync(KeepId.Trim(), MergeId.Trim());
+            Info = "Customers merged. Jobs and payments moved to the keep record.";
+            KeepId = MergeId = "";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2072,6 +2218,7 @@ public partial class SettingsViewModel : ObservableObject
             }
             await LoadSmsTemplatesAsync();
             await LoadPinStatusAsync();
+            if (CanManagePricing) await LoadFaultChipsAsync();
             if (CanManagePeople) await LoadPeopleAsync();
             if (CanManageSquare) await LoadSquareAsync();
         }
@@ -2379,6 +2526,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string smsQuote = "";
     [ObservableProperty] private string smsParts = "";
     [ObservableProperty] private string smsReady = "";
+    [ObservableProperty] private string smsEta = "";
     [ObservableProperty] private string markupPercent = "10";
     [ObservableProperty] private string defaultLabour = "50.00";
     [ObservableProperty] private bool gstRegistered = true;
@@ -2409,6 +2557,9 @@ public partial class SettingsViewModel : ObservableObject
             SmsQuote = templates.Quote;
             SmsParts = templates.PartsDelay;
             SmsReady = templates.Ready;
+            SmsEta = string.IsNullOrWhiteSpace(templates.EtaUpdate)
+                ? "{{shop}}: ETA update for {{number}} ({{device}}) — {{wait}}{{eta}}."
+                : templates.EtaUpdate;
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2418,8 +2569,34 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
-            await _api.SaveSmsTemplatesAsync(new { quote = SmsQuote, parts_delay = SmsParts, ready = SmsReady });
+            await _api.SaveSmsTemplatesAsync(new { quote = SmsQuote, parts_delay = SmsParts, ready = SmsReady, eta_update = SmsEta });
             Info = "SMS templates saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [ObservableProperty] private string faultChipsText = "";
+
+    [RelayCommand]
+    private async Task LoadFaultChipsAsync()
+    {
+        try
+        {
+            var chips = await _api.GetFaultChipsAsync();
+            FaultChipsText = string.Join(", ", chips.Chips);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveFaultChipsAsync()
+    {
+        try
+        {
+            var chips = FaultChipsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var saved = await _api.SaveFaultChipsAsync(chips);
+            FaultChipsText = string.Join(", ", saved.Chips);
+            Info = "Fault chips saved for New ticket.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2884,6 +3061,137 @@ public partial class QueueViewModel : ObservableObject
     public Action<string>? Converted { get; set; }
 }
 
+public partial class CalendarViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public CalendarViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<AppointmentDto> Appointments { get; } = new();
+    public ObservableCollection<AgendaJobDto> Jobs { get; } = new();
+    [ObservableProperty] private string day = DateTime.Now.ToString("yyyy-MM-dd");
+    [ObservableProperty] private string newName = "";
+    [ObservableProperty] private string newPhone = "";
+    [ObservableProperty] private string newDevice = "";
+    [ObservableProperty] private string newFault = "General check";
+    [ObservableProperty] private string newStartsAt = "";
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(NewStartsAt))
+                NewStartsAt = $"{Day}T09:00:00+10:00";
+            var agenda = await _api.GetAgendaAsync(Day.Trim());
+            Appointments.Clear();
+            foreach (var a in agenda.Appointments) Appointments.Add(a);
+            Jobs.Clear();
+            foreach (var j in agenda.Jobs) Jobs.Add(j);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task BookAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var device = NewDevice.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            await _api.CreateAppointmentAsync(new
+            {
+                customerName = NewName.Trim(),
+                customerPhone = NewPhone.Trim(),
+                deviceType = "phone",
+                brand = device.Length > 0 ? device[0] : "Unknown",
+                model = device.Length > 1 ? device[1] : (device.Length > 0 ? device[0] : "Device"),
+                fault = NewFault.Trim(),
+                startsAt = NewStartsAt.Trim(),
+                durationMinutes = 30,
+            });
+            Info = "Appointment booked.";
+            NewName = NewPhone = NewDevice = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ConvertAsync(AppointmentDto? appt)
+    {
+        if (appt is null) return;
+        try
+        {
+            await _api.ConvertAppointmentAsync(appt.Id);
+            Info = "Checked in — open Tickets for the new job.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CancelAsync(AppointmentDto? appt)
+    {
+        if (appt is null) return;
+        try
+        {
+            await _api.CancelAppointmentAsync(appt.Id);
+            Info = "Appointment cancelled.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class TechBoardViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public TechBoardViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<TechWorkloadDto> Techs { get; } = new();
+    public ObservableCollection<TechJobDto> Unassigned { get; } = new();
+    [ObservableProperty] private string assignJobId = "";
+    [ObservableProperty] private string? selectedTechId;
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var board = await _api.GetTechBoardAsync();
+            Techs.Clear();
+            foreach (var tech in board.Techs) Techs.Add(tech);
+            Unassigned.Clear();
+            foreach (var job in board.Unassigned) Unassigned.Add(job);
+            if (string.IsNullOrWhiteSpace(SelectedTechId) && Techs.Count > 0)
+                SelectedTechId = Techs[0].Id;
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AssignAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(AssignJobId))
+                throw new InvalidOperationException("Enter a job number or id to assign.");
+            if (string.IsNullOrWhiteSpace(SelectedTechId))
+                throw new InvalidOperationException("Pick a technician.");
+            await _api.AssignJobAsync(AssignJobId.Trim(), SelectedTechId);
+            Info = "Job assigned.";
+            AssignJobId = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
 public partial class BoardViewModel : ObservableObject
 {
     private readonly ApiClient _api;
@@ -2892,8 +3200,15 @@ public partial class BoardViewModel : ObservableObject
     public ObservableCollection<BoardDisplayDto> Displays { get; } = new();
     [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string boardUrl = "";
+    [ObservableProperty] private string pickupBoardUrl = "";
+    [ObservableProperty] private string benchBoardUrl = "";
     [ObservableProperty] private string pairCode = "";
     [ObservableProperty] private string pairName = "Front TV";
+    [ObservableProperty] private bool quietEnabled;
+    [ObservableProperty] private string quietStart = "18:00";
+    [ObservableProperty] private string quietEnd = "08:00";
+    [ObservableProperty] private string quietMessage = "Shop closed — pickups resume at opening.";
+    [ObservableProperty] private string quietStatus = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -2904,6 +3219,8 @@ public partial class BoardViewModel : ObservableObject
         try
         {
             BoardUrl = _api.BoardUrl;
+            PickupBoardUrl = _api.BoardLayoutUrl("pickup");
+            BenchBoardUrl = _api.BoardLayoutUrl("bench");
             var board = await _api.GetBoardAsync();
             ShopName = board.ShopName;
             Jobs.Clear();
@@ -2911,6 +3228,39 @@ public partial class BoardViewModel : ObservableObject
             var displays = await _api.GetBoardDisplaysAsync();
             Displays.Clear();
             foreach (var display in displays.Displays) Displays.Add(display);
+            try
+            {
+                var quiet = await _api.GetBoardQuietHoursAsync();
+                QuietEnabled = quiet.Enabled;
+                QuietStart = quiet.Start;
+                QuietEnd = quiet.End;
+                QuietMessage = quiet.Message;
+                QuietStatus = quiet.Active ? "Quiet hours are active now (ready-only board)." : "Quiet hours off or outside the window.";
+            }
+            catch { QuietStatus = ""; }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveQuietHoursAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var quiet = await _api.SaveBoardQuietHoursAsync(new
+            {
+                enabled = QuietEnabled,
+                start = QuietStart.Trim(),
+                end = QuietEnd.Trim(),
+                message = QuietMessage.Trim(),
+            });
+            QuietEnabled = quiet.Enabled;
+            QuietStart = quiet.Start;
+            QuietEnd = quiet.End;
+            QuietMessage = quiet.Message;
+            QuietStatus = quiet.Active ? "Quiet hours are active now (ready-only board)." : "Quiet hours saved.";
+            Info = "Waiting board quiet hours saved.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3028,6 +3378,22 @@ public partial class OwnerHubViewModel : ObservableObject
         {
             await _api.ExportFailoverAsync();
             Info = "Failover dump written on the server (copy that file to a USB stick for a second PC).";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [ObservableProperty] private string exportFrom = DateTime.Now.ToString("yyyy-MM-dd");
+    [ObservableProperty] private string exportTo = DateTime.Now.ToString("yyyy-MM-dd");
+    [ObservableProperty] private string accountingCsv = "";
+
+    [RelayCommand]
+    private async Task AccountingExportAsync()
+    {
+        try
+        {
+            var result = await _api.GetAccountingExportAsync(ExportFrom.Trim(), ExportTo.Trim());
+            AccountingCsv = result.Csv;
+            Info = $"Accounting CSV ready · {result.Rows} payment row(s) · {result.From} to {result.To}.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

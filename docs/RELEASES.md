@@ -8,6 +8,7 @@ See [`VERSION.json`](../VERSION.json) and [`CHANGELOG.md`](../CHANGELOG.md).
 
 | Version | Codename | Highlights |
 | --- | --- | --- |
+| 2.0.11 | Floor Flow | Deposits, calendar, tech board, board quiet hours, wait page, accounting CSV |
 | 2.0.10 | Board Pair | Waiting board WB-XXXX pairing + open-job wait times |
 | 2.0.9 | Floor Board | Quotes side tab, people/roles, Pi waiting-board kiosk |
 | 2.0.8 | Shop Hardware | Square Terminal pairing, Print center |

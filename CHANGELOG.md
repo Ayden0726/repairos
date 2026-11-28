@@ -2,6 +2,14 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.11 — Floor Flow (2026-11-28)
+
+- **Counter:** deposits (cash/card/transfer), ETA + parts-delay SMS, intake photo attach, appointment calendar, editable fault chips.
+- **Bench:** tech workload board with assign, parts reorder from the ticket, tray/job label print, warranty reopen from collected.
+- **Board:** layout URLs (full / pickup / bench), quiet hours (ready-only + banner), public wait page `/w/:number` for QR/SMS.
+- **Ops:** customer merge, accounting CSV export, shell experience brief tip, offline note queue clarity.
+- API / client version `2.0.11`.
+
 ## 2.0.10 — Board Pair (2026-11-28)
 
 - **Waiting board pairing:** `/board` shows `WB-XXXX` until staff enter the code in the client; then the Pi shows wait times for open jobs.

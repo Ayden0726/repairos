@@ -26,8 +26,9 @@ import { pushNotification } from "./shop-features.js";
 
 export const DEFAULT_SMS_TEMPLATES = {
   quote: "{{shop}}: please review the quote for {{number}}.",
-  parts_delay: "{{shop}}: a part for {{number}} is still on the way{{eta}}.",
+  parts_delay: "{{shop}}: update on {{number}} ({{device}}) — {{wait}}{{eta}}.",
   ready: "{{shop}}: your {{device}} is ready to collect. Quote {{number}}.{{balance}}",
+  eta_update: "{{shop}}: ETA update for {{number}} ({{device}}) — {{wait}}{{eta}}.",
 };
 
 export const DEFAULT_HANDOVER_SCRIPT = [
@@ -54,11 +55,26 @@ export const DEFAULT_SHIFT_CLOSE = [
   "Lock the till and power down unused benches",
 ];
 
-const FAULT_CHIPS = ["Screen", "Battery", "Charge port", "Camera", "Speaker", "Liquid", "No power", "Software"];
+const FAULT_CHIPS = [
+  "Screen",
+  "Battery",
+  "Charge port",
+  "Camera",
+  "Speaker",
+  "Liquid",
+  "No power",
+  "Software",
+  "Back glass",
+  "Buttons",
+  "Mic",
+  "Overheating",
+];
 
 export async function ensureStandoutDefaults(db: Db) {
   const sms = await setting(db, "sms_templates", null as unknown as typeof DEFAULT_SMS_TEMPLATES | null);
   if (!sms) await putSetting(db, "sms_templates", DEFAULT_SMS_TEMPLATES);
+  const chips = await setting(db, "fault_chips", null as unknown as string[] | null);
+  if (!chips) await putSetting(db, "fault_chips", FAULT_CHIPS);
   const handover = await setting(db, "handover_script", null as unknown as string[] | null);
   if (!handover) await putSetting(db, "handover_script", DEFAULT_HANDOVER_SCRIPT);
   const open = await setting(db, "shift_open", null as unknown as string[] | null);
@@ -198,6 +214,8 @@ export function parseIntakeScan(raw: string) {
 
 export async function lookupIntake(db: Db, raw: string) {
   const parsed = parseIntakeScan(raw);
+  const chips = await setting(db, "fault_chips", FAULT_CHIPS);
+  parsed.faultChips = Array.isArray(chips) && chips.length ? chips : FAULT_CHIPS;
   let customer: { id: string; name: string; phone: string } | null = null;
   if (parsed.imei) {
     const job = await one(
@@ -614,15 +632,16 @@ export async function saveSmsTemplates(db: Db, actor: Actor, templates: typeof D
 
 export async function renderSmsTemplate(
   db: Db,
-  template: "quote" | "parts_delay" | "ready",
-  vars: { shop: string; number: string; device: string; eta?: string; balance?: string },
+  template: "quote" | "parts_delay" | "ready" | "eta_update",
+  vars: { shop: string; number: string; device: string; eta?: string; balance?: string; wait?: string },
 ) {
   const templates = await getSmsTemplates(db);
-  const raw = templates[template] ?? DEFAULT_SMS_TEMPLATES[template];
+  const raw = (templates as Record<string, string>)[template] ?? DEFAULT_SMS_TEMPLATES[template];
   return raw
     .replaceAll("{{shop}}", vars.shop)
     .replaceAll("{{number}}", vars.number)
     .replaceAll("{{device}}", vars.device)
+    .replaceAll("{{wait}}", vars.wait ?? "")
     .replaceAll("{{eta}}", vars.eta ? ` (ETA ${vars.eta})` : "")
     .replaceAll("{{balance}}", vars.balance ?? "");
 }

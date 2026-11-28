@@ -911,6 +911,111 @@ public sealed class SmsTemplatesDto
     [JsonPropertyName("quote")] public string Quote { get; set; } = "";
     [JsonPropertyName("parts_delay")] public string PartsDelay { get; set; } = "";
     [JsonPropertyName("ready")] public string Ready { get; set; } = "";
+    [JsonPropertyName("eta_update")] public string EtaUpdate { get; set; } = "";
+}
+
+public sealed class AgendaDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("appointments")] public List<AppointmentDto> Appointments { get; set; } = new();
+    [JsonPropertyName("jobs")] public List<AgendaJobDto> Jobs { get; set; } = new();
+}
+
+public sealed class AppointmentDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("customerPhone")] public string CustomerPhone { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
+    [JsonPropertyName("startsAt")] public string StartsAt { get; set; } = "";
+    [JsonPropertyName("durationMinutes")] public int DurationMinutes { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+
+    public string DisplayLine =>
+        $"{StartsAt.Replace('T', ' ').SliceSafe(0, 16)} · {CustomerName} · {Device} · {Fault}";
+}
+
+public sealed class AgendaJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("waitLabel")] public string WaitLabel { get; set; } = "";
+
+    public string DisplayLine => $"{Number} · {CustomerName} · {Device} · {WaitLabel}";
+}
+
+public sealed class TechBoardDto
+{
+    [JsonPropertyName("techs")] public List<TechWorkloadDto> Techs { get; set; } = new();
+    [JsonPropertyName("unassigned")] public List<TechJobDto> Unassigned { get; set; } = new();
+    [JsonPropertyName("updatedAt")] public string UpdatedAt { get; set; } = "";
+}
+
+public sealed class TechWorkloadDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("count")] public int Count { get; set; }
+    [JsonPropertyName("jobs")] public List<TechJobDto> Jobs { get; set; } = new();
+}
+
+public sealed class TechJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("waitLabel")] public string WaitLabel { get; set; } = "";
+
+    public string DisplayLine => $"{Number} · {Device} · {WaitLabel}";
+}
+
+public sealed class FaultChipsDto
+{
+    [JsonPropertyName("chips")] public List<string> Chips { get; set; } = new();
+}
+
+public sealed class AccountingExportDto
+{
+    [JsonPropertyName("from")] public string From { get; set; } = "";
+    [JsonPropertyName("to")] public string To { get; set; } = "";
+    [JsonPropertyName("csv")] public string Csv { get; set; } = "";
+    [JsonPropertyName("rows")] public int Rows { get; set; }
+}
+
+public sealed class ExperienceBriefDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("appointmentCount")] public int AppointmentCount { get; set; }
+    [JsonPropertyName("readyCount")] public int ReadyCount { get; set; }
+    [JsonPropertyName("walkInCount")] public int WalkInCount { get; set; }
+    [JsonPropertyName("unassignedCount")] public int UnassignedCount { get; set; }
+    [JsonPropertyName("tip")] public string Tip { get; set; } = "";
+}
+
+public sealed class BoardQuietHoursDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("start")] public string Start { get; set; } = "18:00";
+    [JsonPropertyName("end")] public string End { get; set; } = "08:00";
+    [JsonPropertyName("message")] public string Message { get; set; } = "Shop closed — pickups resume at opening.";
+    [JsonPropertyName("active")] public bool Active { get; set; }
+}
+
+internal static class StringSliceExt
+{
+    public static string SliceSafe(this string value, int start, int length)
+    {
+        if (string.IsNullOrEmpty(value) || start >= value.Length) return value;
+        return value.Substring(start, Math.Min(length, value.Length - start));
+    }
 }
 
 public sealed class HandoverScriptDto

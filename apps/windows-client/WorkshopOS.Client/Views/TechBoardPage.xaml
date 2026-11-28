@@ -1,0 +1,69 @@
+<Page x:Class="WorkshopOS.Client.Views.TechBoardPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:models="using:WorkshopOS.Client.Models"
+      Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <ScrollViewer Padding="16">
+    <StackPanel Spacing="12">
+      <Grid>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Tech board" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Text="Who’s on what, unassigned bench work, and wait labels."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" HorizontalAlignment="Right"
+                Style="{StaticResource AccentButtonStyle}" />
+      </Grid>
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Assign job" FontWeight="SemiBold" />
+          <TextBox Header="Job number or id" Text="{x:Bind ViewModel.AssignJobId, Mode=TwoWay}" Width="220" HorizontalAlignment="Left" />
+          <ComboBox Header="Technician" ItemsSource="{x:Bind ViewModel.Techs, Mode=OneWay}"
+                    DisplayMemberPath="Name" SelectedValuePath="Id"
+                    SelectedValue="{x:Bind ViewModel.SelectedTechId, Mode=TwoWay}" Width="220" HorizontalAlignment="Left" />
+          <Button Content="Assign" Command="{x:Bind ViewModel.AssignCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="Unassigned" FontWeight="SemiBold" />
+      <ListView ItemsSource="{x:Bind ViewModel.Unassigned, Mode=OneWay}" IsItemClickEnabled="True" ItemClick="Job_Click">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="models:TechJobDto">
+            <TextBlock Text="{x:Bind DisplayLine}" Padding="0,6" TextWrapping="Wrap" />
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+
+      <ItemsControl ItemsSource="{x:Bind ViewModel.Techs, Mode=OneWay}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="models:TechWorkloadDto">
+            <Border Margin="0,0,0,12" Padding="12" CornerRadius="8"
+                    Background="{ThemeResource WorkshopSurfaceBrush}"
+                    BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1">
+              <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold">
+                  <Run Text="{x:Bind Name}" />
+                  <Run Text=" · " />
+                  <Run Text="{x:Bind Count}" />
+                  <Run Text=" jobs" />
+                </TextBlock>
+                <ItemsControl ItemsSource="{x:Bind Jobs}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:TechJobDto">
+                      <TextBlock Text="{x:Bind DisplayLine}" FontSize="12" Margin="0,2"
+                                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

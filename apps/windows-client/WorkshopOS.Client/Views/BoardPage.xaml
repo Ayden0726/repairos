@@ -57,12 +57,36 @@
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="10" Padding="14">
         <StackPanel Spacing="6">
-          <TextBlock Text="Board URL" FontWeight="SemiBold" />
+          <TextBlock Text="Board URL &amp; layouts" FontWeight="SemiBold" />
           <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.BoardUrl, Mode=OneWay}" />
+          <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.PickupBoardUrl, Mode=OneWay}" />
+          <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.BenchBoardUrl, Mode=OneWay}" />
+          <TextBlock Text="Layouts: full (default), pickup-only, or bench &amp; parts. Pairing still uses /board."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           <TextBlock Text="Pi install (Ubuntu) — after reboot it opens /board and shows a pairing code:"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           <TextBox IsReadOnly="True" TextWrapping="Wrap" FontSize="12"
                    Text="curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/install-waiting-board-pi.sh | bash" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Quiet hours" FontWeight="SemiBold" />
+          <TextBlock Text="After close, the board dims and only shows ready-for-pickup jobs."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <CheckBox Content="Enable quiet hours" IsChecked="{x:Bind ViewModel.QuietEnabled, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Start (HH:mm)" Width="120" Text="{x:Bind ViewModel.QuietStart, Mode=TwoWay}" />
+            <TextBox Header="End (HH:mm)" Width="120" Text="{x:Bind ViewModel.QuietEnd, Mode=TwoWay}" />
+          </StackPanel>
+          <TextBox Header="Message on the board" Text="{x:Bind ViewModel.QuietMessage, Mode=TwoWay}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.QuietStatus, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Button Content="Save quiet hours" Command="{x:Bind ViewModel.SaveQuietHoursCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 

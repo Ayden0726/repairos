@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.Storage.Pickers;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -20,6 +21,24 @@ public sealed partial class JobDetailPage : Page
         base.OnNavigatedTo(e);
         ViewModel.JobId = e.Parameter?.ToString() ?? "";
         await ViewModel.LoadCommand.ExecuteAsync(null);
+    }
+
+    private async void AttachPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add(".jpg");
+        picker.FileTypeFilter.Add(".jpeg");
+        picker.FileTypeFilter.Add(".png");
+        picker.FileTypeFilter.Add(".webp");
+        var window = App.MainWindowInstance;
+        if (window is not null)
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        }
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return;
+        await ViewModel.UploadPhotoFromPathAsync(file.Path);
     }
 
     private async void CheckPass_Click(object sender, RoutedEventArgs e)

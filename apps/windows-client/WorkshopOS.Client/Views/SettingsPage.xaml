@@ -176,9 +176,24 @@
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           <TextBox Header="Quote" Text="{x:Bind ViewModel.SmsQuote, Mode=TwoWay}" TextWrapping="Wrap" />
           <TextBox Header="Parts delay" Text="{x:Bind ViewModel.SmsParts, Mode=TwoWay}" TextWrapping="Wrap" />
+          <TextBox Header="ETA update" Text="{x:Bind ViewModel.SmsEta, Mode=TwoWay}" TextWrapping="Wrap" />
           <TextBox Header="Ready" Text="{x:Bind ViewModel.SmsReady, Mode=TwoWay}" TextWrapping="Wrap" />
           <Button Content="Save templates" Command="{x:Bind ViewModel.SaveSmsTemplatesCommand}"
                   HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Fault chips" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Comma-separated chips on New ticket. Keep them short for counter taps."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBox Text="{x:Bind ViewModel.FaultChipsText, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="80" />
+          <Button Content="Save fault chips" Command="{x:Bind ViewModel.SaveFaultChipsCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 

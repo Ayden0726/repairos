@@ -107,6 +107,7 @@ export async function jobMoney(db: Db, job: Record<string, unknown>) {
   };
   const diag = sumKind("diagnostic");
   const repair = sumKind("repair");
+  const deposit = sumKind("deposit");
   const active = repairApproved ? approved : null;
   const money: JobMoney = computeJobMoney({
     repairApproved,
@@ -115,7 +116,8 @@ export async function jobMoney(db: Db, job: Record<string, unknown>) {
     diagnosticChargeCents: num(job.diagnostic_cents),
     diagnosticPaidCents: diag.paid,
     diagnosticRefundedCents: diag.refunded,
-    repairPaidCents: Math.max(repair.paid - repair.refunded, 0),
+    // Deposits count toward the repair balance once a quote is approved.
+    repairPaidCents: Math.max(repair.paid + deposit.paid - repair.refunded - deposit.refunded, 0),
     policy: diagnostic.policy,
   });
   const quoteId = str((active ?? issued ?? quotes.at(-1))?.id ?? "") || null;

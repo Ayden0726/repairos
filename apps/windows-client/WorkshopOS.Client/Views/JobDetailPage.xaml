@@ -21,8 +21,11 @@
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Start diagnosing" Command="{x:Bind ViewModel.StartDiagnosingCommand}" Style="{StaticResource AccentButtonStyle}" />
             <Button Content="Ready + SMS" Command="{x:Bind ViewModel.SmsReadyCommand}" />
+            <Button Content="ETA SMS" Command="{x:Bind ViewModel.SmsEtaCommand}" />
+            <Button Content="Parts delay SMS" Command="{x:Bind ViewModel.SmsPartsDelayCommand}" />
             <Button Content="Mark ready" Command="{x:Bind ViewModel.ReadyCommand}" />
             <Button Content="Job label" Command="{x:Bind ViewModel.PrintLabelCommand}" />
+            <Button Content="Tray label" Command="{x:Bind ViewModel.PrintTrayLabelCommand}" />
             <Button Content="Test label" Command="{x:Bind ViewModel.PrintTestLabelCommand}" />
             <Button Content="Status link" Command="{x:Bind ViewModel.StatusLinkCommand}" />
           </StackPanel>
@@ -40,7 +43,10 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.StatusLinkText, Mode=OneWay}" PlaceholderText="Customer status URL" />
+          <TextBox IsReadOnly="True" Header="Private status link" Text="{x:Bind ViewModel.StatusLinkText, Mode=OneWay}" PlaceholderText="Customer status URL" />
+          <TextBox IsReadOnly="True" Header="Public wait page (QR / SMS)" Text="{x:Bind ViewModel.WaitPageUrl, Mode=OneWay}" />
+          <TextBlock Text="{x:Bind ViewModel.OfflineHint, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
 
@@ -77,8 +83,19 @@
             <Button Content="Terms given in person" Command="{x:Bind ViewModel.DeliverTermsCommand}" />
             <Button Content="Customer signing link" Command="{x:Bind ViewModel.SigningLinkCommand}" />
             <TextBox Header="Warranty issue" Text="{x:Bind ViewModel.WarrantyIssue, Mode=TwoWay}" />
-            <Button Content="Open warranty claim" Command="{x:Bind ViewModel.WarrantyCommand}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Open warranty claim" Command="{x:Bind ViewModel.WarrantyCommand}" />
+              <Button Content="Reopen as warranty ticket" Command="{x:Bind ViewModel.ReopenWarrantyCommand}" />
+            </StackPanel>
+            <TextBlock Text="Parts reorder" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBox Header="What to order" Text="{x:Bind ViewModel.PartsOrderDescription, Mode=TwoWay}" PlaceholderText="Soft OLED + frame" />
+            <TextBox Header="SKU (optional)" Text="{x:Bind ViewModel.PartsOrderSku, Mode=TwoWay}" />
+            <TextBox Header="ETA" Text="{x:Bind ViewModel.PartsOrderEta, Mode=TwoWay}" PlaceholderText="Fri" />
+            <Button Content="Order parts" Command="{x:Bind ViewModel.OrderPartsCommand}" />
             <TextBlock Text="Photos" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBlock Text="Intake photos stay on the ticket and customer status page — never on the waiting board."
+                       FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+            <Button Content="Attach intake photo" Click="AttachPhoto_Click" HorizontalAlignment="Left" />
             <ListView ItemsSource="{x:Bind ViewModel.PhotoLabels, Mode=OneWay}" MaxHeight="100" />
           </StackPanel>
         </Border>
@@ -205,6 +222,15 @@
 
             <TextBlock Text="Payments / handover" FontWeight="SemiBold" Margin="0,8,0,0" />
             <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Header="Deposit $" Width="120" Text="{x:Bind ViewModel.DepositAmount, Mode=TwoWay}" />
+              <ComboBox Header="Method" Width="120" SelectedValue="{x:Bind ViewModel.DepositMethod, Mode=TwoWay}" SelectedValuePath="Tag">
+                <ComboBoxItem Content="Cash" Tag="cash" IsSelected="True" />
+                <ComboBoxItem Content="Card" Tag="card" />
+                <ComboBoxItem Content="Transfer" Tag="transfer" />
+              </ComboBox>
+              <Button Content="Take deposit" Command="{x:Bind ViewModel.TakeDepositCommand}" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
             <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}" Style="{StaticResource AccentButtonStyle}" />
             <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" Height="80" />
             <TextBlock Text="Handover rehearsal" FontWeight="SemiBold" />

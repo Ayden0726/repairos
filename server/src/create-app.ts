@@ -147,6 +147,24 @@ import {
   revokeBoardDisplay,
 } from "./board-pairing.js";
 import {
+  accountingExport,
+  assignJob,
+  boardPublicPayload,
+  dayAgenda,
+  experienceBrief,
+  getBoardQuietHours,
+  getFaultChips,
+  listAppointments,
+  mergeCustomers,
+  publicWaitPage,
+  reopenWarrantyJob,
+  requestPartReorder,
+  saveBoardQuietHours,
+  saveFaultChips,
+  takeDeposit,
+  techWorkload,
+} from "./experience.js";
+import {
   integrationsPublicStatus,
   lookupImei,
   updateImeiIntegration,
@@ -272,6 +290,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       url === "/connect" ||
       url === "/health" ||
       url === "/board" ||
+      url.startsWith("/w/") ||
       url === "/api/board/session";
     if (!allowed) return reply.code(404).send({ error: "Not found." });
   });
@@ -783,11 +802,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   });
 
   app.post("/api/jobs/:id/assign", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ userId: z.string().nullable() }).parse(request.body);
-    await db.query(`UPDATE jobs SET assignee_id = $2, updated_at = $3 WHERE id = $1 OR number = $1`, [params.id, body.userId, nowIso()]);
-    return { ok: true };
+    const body = z
+      .object({
+        assigneeId: z.string().nullable().optional(),
+        userId: z.string().nullable().optional(),
+      })
+      .parse(request.body);
+    const assigneeId = body.assigneeId !== undefined ? body.assigneeId : (body.userId ?? null);
+    return assignJob(db, user, params.id, assigneeId);
   });
 
   app.post("/api/jobs/:id/terms", async (request) => {
@@ -1048,7 +1072,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/messages", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ template: z.enum(["quote", "parts_delay", "ready"]) }).parse(request.body);
+    const body = z.object({ template: z.enum(["quote", "parts_delay", "ready", "eta_update"]) }).parse(request.body);
     return sendJobSms(db, user, params.id, body.template);
   });
 
@@ -1644,8 +1668,27 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         .type("text/html")
         .send(waitingBoardPairHtml({ shopName: (shop.name || "").trim() || "Workshop", code: claim.display.code }));
     }
-    const board = await waitingBoard(db);
+    const layout = str((request.query as { layout?: string }).layout ?? "full");
+    const host = request.headers.host ? `${request.protocol}://${request.headers.host}` : `http://127.0.0.1:${process.env.PORT ?? 4781}`;
+    const board = await boardPublicPayload(db, layout, host);
     return reply.type("text/html").send(waitingBoardHtml(board));
+  });
+
+  app.get("/w/:number", async (request, reply) => {
+    const params = z.object({ number: z.string() }).parse(request.params);
+    const snap = await publicWaitPage(db, decodeURIComponent(params.number));
+    if (!snap) return reply.code(404).type("text/html").send("<!doctype html><p>Job not found.</p>");
+    return reply.type("text/html").send(`<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${snap.number} · wait</title>
+<style>body{font-family:Segoe UI,system-ui,sans-serif;background:#0b1016;color:#f4f6f8;margin:0;padding:32px}
+main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9ed0ff;margin:16px 0}
+.meta{opacity:.7}</style></head><body><main>
+<p class="meta">${snap.shopName}</p>
+<h1>${snap.number}</h1>
+<p>${snap.device}</p>
+<div class="wait">${snap.waitLabel}</div>
+<p class="meta">${snap.promisedOn ? `Promise ${snap.promisedOn}` : ""}${snap.partsEta ? ` · Parts ${snap.partsEta}` : ""}${snap.tray ? ` · Tray ${snap.tray}` : ""}</p>
+</main></body></html>`);
   });
 
   app.get("/api/board/session", async (request) => {
@@ -1674,6 +1717,108 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     return revokeBoardDisplay(db, user, params.id);
+  });
+
+  app.get("/api/appointments", async (request) => {
+    await actor(request);
+    const day = str((request.query as { day?: string }).day ?? "");
+    return listAppointments(db, day || undefined);
+  });
+
+  app.get("/api/agenda", async (request) => {
+    await actor(request);
+    const day = str((request.query as { day?: string }).day ?? "");
+    return dayAgenda(db, day || undefined);
+  });
+
+  app.get("/api/tech-board", async (request) => {
+    await actor(request);
+    return techWorkload(db);
+  });
+
+  app.post("/api/jobs/:id/deposit", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ amountCents: z.number().int().positive(), method: z.string().default("cash") }).parse(request.body);
+    return takeDeposit(db, user, params.id, body.amountCents, body.method, keyOf(request));
+  });
+
+  app.post("/api/jobs/:id/parts-order", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        sku: z.string().optional(),
+        description: z.string().min(1),
+        qty: z.number().int().positive().optional(),
+        supplier: z.string().optional(),
+        eta: z.string().optional(),
+      })
+      .parse(request.body);
+    return requestPartReorder(db, user, params.id, body);
+  });
+
+  app.post("/api/jobs/:id/warranty/reopen", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ issue: z.string().min(1) }).parse(request.body);
+    return reopenWarrantyJob(db, user, params.id, body.issue);
+  });
+
+  app.post("/api/customers/merge", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ keepId: z.string(), mergeId: z.string() }).parse(request.body);
+    return mergeCustomers(db, user, body.keepId, body.mergeId);
+  });
+
+  app.get("/api/fault-chips", async (request) => {
+    await actor(request);
+    return getFaultChips(db);
+  });
+
+  app.put("/api/fault-chips", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ chips: z.array(z.string()) }).parse(request.body);
+    return saveFaultChips(db, user, body.chips);
+  });
+
+  app.get("/api/board/quiet-hours", async (request) => {
+    await actor(request);
+    return getBoardQuietHours(db);
+  });
+
+  app.put("/api/board/quiet-hours", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        enabled: z.boolean(),
+        start: z.string().optional(),
+        end: z.string().optional(),
+        message: z.string().optional(),
+      })
+      .parse(request.body);
+    return saveBoardQuietHours(db, user, body);
+  });
+
+  app.get("/api/reports/accounting.csv", async (request, reply) => {
+    const user = await actor(request);
+    const q = request.query as { from?: string; to?: string };
+    const result = await accountingExport(db, user, q.from, q.to);
+    return reply
+      .header("content-type", "text/csv; charset=utf-8")
+      .header("content-disposition", `attachment; filename="workshop-accounting-${result.from}.csv"`)
+      .send(result.csv);
+  });
+
+  app.get("/api/reports/accounting", async (request) => {
+    const user = await actor(request);
+    const q = request.query as { from?: string; to?: string };
+    return accountingExport(db, user, q.from, q.to);
+  });
+
+  app.get("/api/experience/brief", async (request) => {
+    await actor(request);
+    return experienceBrief(db);
   });
 
   app.get("/api/inbox", async (request) => {
@@ -1933,8 +2078,21 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.put("/api/sms-templates", async (request) => {
     const user = await actor(request);
-    const body = z.object({ quote: z.string(), parts_delay: z.string(), ready: z.string() }).parse(request.body);
-    return saveSmsTemplates(db, user, body);
+    const body = z
+      .object({
+        quote: z.string(),
+        parts_delay: z.string(),
+        ready: z.string(),
+        eta_update: z.string().optional(),
+      })
+      .parse(request.body);
+    const current = await getSmsTemplates(db);
+    return saveSmsTemplates(db, user, {
+      quote: body.quote,
+      parts_delay: body.parts_delay,
+      ready: body.ready,
+      eta_update: body.eta_update ?? current.eta_update,
+    });
   });
 
   app.get("/api/handover-script", async (request) => {

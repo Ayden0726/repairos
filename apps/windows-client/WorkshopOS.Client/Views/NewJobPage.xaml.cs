@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
@@ -14,6 +15,12 @@ public sealed partial class NewJobPage : Page
         ViewModel = App.Services.GetRequiredService<NewJobViewModel>();
         InitializeComponent();
         ViewModel.Created = id => Frame?.Navigate(typeof(JobDetailPage), id);
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        await ViewModel.LoadFaultChipsCommand.ExecuteAsync(null);
     }
 
     private void FaultChip_Click(object sender, RoutedEventArgs e)

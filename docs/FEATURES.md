@@ -27,12 +27,17 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
 - **Handover** — Collector name + rehearsal checklist; clears tray.
 - **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.
-- **Waiting board** — Pi/TV opens `/board`, shows `WB-XXXX`; staff pair the code in the client; board then shows wait times for open jobs (no prices). Raspberry Pi Ubuntu kiosk script auto-opens `/board` after install — see [WAITING_BOARD.md](WAITING_BOARD.md).
+- **Waiting board** — Pi/TV opens `/board`, shows `WB-XXXX`; staff pair the code in the client; board then shows wait times for open jobs (no prices). Layouts: full, pickup-only, bench. Quiet hours dim the board and keep ready jobs only. See [WAITING_BOARD.md](WAITING_BOARD.md).
+- **Public wait page** — `/w/:number` for QR/SMS (wait label only — no prices or customer name).
+- **Calendar** — Day agenda of appointments + jobs due/ready; book, check in, cancel.
+- **Tech board** — Workload by technician, unassigned bench jobs, assign a job to a tech.
+- **Deposits / ETA SMS / photos / parts reorder / warranty reopen** — On the ticket workspace.
 - **Bay / tray map** — Open jobs that have a tray location.
 
 ## Customers
 
 - Search and add by name/phone from Customers (and shell phone search).
+- **Merge** duplicate customers (owner/admin) from Customers.
 - Full history (jobs, payments, credit, signatures) is on the API; WinUI focuses on lookup and intake.
 
 ## Inventory and parts
@@ -52,6 +57,7 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 ## Owner and reports
 
 - Cash-up, dead stock, tech throughput, uncollected-goods calendar.
+- Accounting CSV export (Xero/MYOB-friendly payment rows) from Owner hub.
 - Failover JSON export for a second PC / USB stick.
 - Cash drift alert and health strip (Square / SMS / backup / print queue).
 - Profit and expenses are API/owner-level; labour is revenue, not a cost line.
@@ -62,7 +68,8 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - People & roles (add staff, set role, activate/deactivate, role permission blurbs).
 - API keys for SMS and IMEI; Square Terminal pairing; services & prices.
 - Shop name/phone, repair terms draft/publish (Queensland legal-review checkbox; prescribed refurbished-goods notice is fixed by law).
-- Editable SMS templates (`{{shop}}`, etc.).
+- Editable SMS templates (`quote`, `parts_delay`, `eta_update`, `ready`) with `{{shop}}`, `{{wait}}`, etc.
+- Fault chips for New ticket (comma-separated list).
 
 ## Customer-facing links
 

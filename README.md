@@ -1,4 +1,4 @@
-# Workshop OS v2 — Board Pair (`2.0.10`)
+# Workshop OS v2 — Floor Flow (`2.0.11`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted **Linux/Docker API** for any repair workshop.
 
@@ -6,8 +6,8 @@ Each update is a **named release** (version + codename) with matching client and
 
 | | |
 | --- | --- |
-| Current | **2.0.10 — Board Pair** |
-| Client | `WorkshopOS-Setup-2.0.10.exe` |
+| Current | **2.0.11 — Floor Flow** |
+| Client | `WorkshopOS-Setup-2.0.11.exe` |
 | Server | one-command Linux install **or** release tarball |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Waiting board / Pi](docs/WAITING_BOARD.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) |

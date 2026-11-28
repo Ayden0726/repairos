@@ -22,14 +22,16 @@
         <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" IsSelected="True" />
         <NavigationViewItem Content="Quotes" Tag="quotes" Icon="Document" />
         <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
+        <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" />
         <NavigationViewItem Content="Customers" Tag="customers" Icon="People" />
         <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />
+        <NavigationViewItem Content="Tech board" Tag="tech" Icon="Contact" />
         <NavigationViewItem Content="Inventory" Tag="inventory" Icon="Shop" />
         <NavigationViewItem Content="POS" Tag="pos" Icon="Shop" />
         <NavigationViewItem Content="Waiting board" Tag="board" Icon="View" />
         <NavigationViewItem Content="Print" Tag="print" Icon="Print" />
         <NavigationViewItem Content="Owner hub" Tag="owner" Icon="Admin" />
-        <NavigationViewItem Content="Shift" Tag="shift" Icon="Calendar" />
+        <NavigationViewItem Content="Shift" Tag="shift" Icon="Clock" />
       </NavigationView.MenuItems>
       <NavigationView.PaneFooter>
         <StackPanel Padding="12,8" Spacing="6">

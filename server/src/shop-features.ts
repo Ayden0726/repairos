@@ -456,8 +456,26 @@ tick();
 </script></body></html>`;
 }
 
-export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>): string {
-  const groups: Record<string, typeof board.jobs> = {
+type BoardHtmlJob = {
+  number: string;
+  status: string;
+  device: string;
+  tray: string | null;
+  promisedOn: string | null;
+  partsEta: string | null;
+  partsEtaNote: string | null;
+  waitLabel: string;
+  statusUrl?: string | null;
+};
+
+export function waitingBoardHtml(board: {
+  shopName: string;
+  updatedAt: string;
+  layout?: string;
+  quietHours?: { active?: boolean; message?: string };
+  jobs: BoardHtmlJob[];
+}): string {
+  const groups: Record<string, BoardHtmlJob[]> = {
     ready_for_pickup: [],
     in_repair: [],
     waiting_parts: [],
@@ -469,12 +487,15 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
     else if (job.status === "awaiting_parts") groups.waiting_parts!.push(job);
     else groups.other!.push(job);
   }
-  const card = (j: (typeof board.jobs)[number]) => {
+  const card = (j: BoardHtmlJob) => {
     const bits = [
       j.tray ? `Tray ${escapeBoardHtml(j.tray)}` : "",
       j.promisedOn ? `Promise ${escapeBoardHtml(j.promisedOn.slice(0, 10))}` : "",
       j.partsEta ? `Parts ${escapeBoardHtml(j.partsEta)}` : "",
     ].filter(Boolean);
+    const qr = "statusUrl" in j && j.statusUrl
+      ? `<div class="qr">Scan status · ${escapeBoardHtml(String(j.statusUrl).split("/").pop() || j.number)}</div>`
+      : "";
     return `<li>
       <div class="row">
         <div class="job"><span class="num">${escapeBoardHtml(j.number)}</span><span class="dev">${escapeBoardHtml(j.device)}</span></div>
@@ -482,24 +503,39 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
       </div>
       ${bits.length ? `<div class="eta">${bits.join(" · ")}</div>` : ""}
       ${j.partsEtaNote ? `<div class="note">${escapeBoardHtml(j.partsEtaNote)}</div>` : ""}
+      ${qr}
     </li>`;
   };
-  const section = (title: string, jobs: typeof board.jobs, tone: string) =>
+  const section = (title: string, jobs: BoardHtmlJob[], tone: string) =>
     `<section class="${tone}"><h2>${title}<span class="count">${jobs.length}</span></h2><ul>${
       jobs.length ? jobs.map(card).join("") : "<li class=\"empty\">Nothing here</li>"
     }</ul></section>`;
   const updated = board.updatedAt.slice(11, 16);
   const shop = escapeBoardHtml(board.shopName);
+  const layout = "layout" in board ? String((board as { layout?: string }).layout || "full") : "full";
+  const quiet = "quietHours" in board ? (board as { quietHours?: { active?: boolean; message?: string } }).quietHours : null;
+  const quietActive = Boolean(quiet?.active) || layout === "quiet";
+  const layoutLabel = quietActive
+    ? "Quiet hours · ready only"
+    : layout === "pickup"
+      ? "Pickup only"
+      : layout === "bench"
+        ? "Bench & parts"
+        : "Full board";
+  const quietBanner = quietActive
+    ? `<div class="quiet">${escapeBoardHtml(quiet?.message || "Shop closed — pickups resume at opening.")}</div>`
+    : "";
   return `<!doctype html><html><head><meta charset="utf-8"/><meta http-equiv="refresh" content="15"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${shop} · Waiting board</title>
 <style>
   html,body{height:100%;margin:0}
-  body{font-family:"Segoe UI",system-ui,sans-serif;background:#0b1016;color:#f4f6f8;overflow:hidden}
+  body{font-family:"Segoe UI",system-ui,sans-serif;background:#0b1016;color:#f4f6f8;overflow:hidden${quietActive ? ";filter:saturate(.85) brightness(.92)" : ""}}
   header{display:flex;justify-content:space-between;align-items:flex-end;padding:28px 36px 18px;background:linear-gradient(180deg,#152029,#0b1016)}
   h1{margin:0;font-size:clamp(28px,4.5vw,56px);font-weight:650;letter-spacing:-.02em}
   .meta{opacity:.65;font-size:clamp(14px,1.6vw,22px)}
-  main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:8px 28px 28px;height:calc(100vh - 110px);box-sizing:border-box}
+  .quiet{margin:0 28px 8px;padding:14px 18px;border-radius:14px;background:#1a1520;border:1px solid #5a3a6a;color:#e8d4f0;font-size:clamp(16px,1.8vw,24px)}
+  main{display:grid;grid-template-columns:${quietActive || layout === "pickup" ? "1fr" : "repeat(4,minmax(0,1fr))"};gap:18px;padding:8px 28px 28px;height:calc(100vh - 110px);box-sizing:border-box}
   @media (max-width:1100px){main{grid-template-columns:1fr 1fr}}
   section{background:#141c24;border:1px solid #243040;border-radius:18px;padding:18px 18px 8px;overflow:auto;min-height:0}
   section.ready{border-color:#1f6f4a}
@@ -518,17 +554,19 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
   .wait{font-weight:700;color:#9ed0ff;font-size:clamp(16px,1.8vw,26px);white-space:nowrap}
   .eta{margin-top:4px;opacity:.75;font-size:clamp(13px,1.4vw,18px)}
   .note{margin-top:2px;opacity:.65;font-size:clamp(12px,1.2vw,16px)}
+  .qr{margin-top:4px;opacity:.55;font-size:clamp(11px,1.1vw,14px)}
   .empty{opacity:.45;font-size:18px;border:0}
 </style></head><body>
 <header>
-  <div><h1>${shop}</h1><div class="meta">Waiting board · wait times · no prices · auto-refresh</div></div>
+  <div><h1>${shop}</h1><div class="meta">${layoutLabel} · wait times · no prices · auto-refresh</div></div>
   <div class="meta">Updated ${updated}</div>
 </header>
+${quietBanner}
 <main>
 ${section("Ready for pickup", groups.ready_for_pickup!, "ready")}
-${section("On the bench", groups.in_repair!, "bench")}
-${section("Waiting on parts", groups.waiting_parts!, "parts")}
-${section("In progress", groups.other!, "other")}
+${quietActive || layout === "pickup" ? "" : section("On the bench", groups.in_repair!, "bench")}
+${quietActive || layout === "pickup" ? "" : section("Waiting on parts", groups.waiting_parts!, "parts")}
+${layout === "full" && !quietActive ? section("In progress", groups.other!, "other") : ""}
 </main></body></html>`;
 }
 

@@ -398,6 +398,50 @@ public sealed class ApiClient
     public Task CreateWarrantyAsync(string jobId, string issue) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/warranty", new { issue });
 
+    public Task<CreateJobResponseDto> ReopenWarrantyAsync(string jobId, string issue) =>
+        PostAsync<CreateJobResponseDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/warranty/reopen", new { issue });
+
+    public Task TakeDepositAsync(string jobId, long amountCents, string method = "cash") =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/deposit", new { amountCents, method }, idempotent: true);
+
+    public async Task UploadJobPhotoAsync(string jobId, string filePath, string kind = "intake")
+    {
+        await using var stream = File.OpenRead(filePath);
+        using var content = new MultipartFormDataContent();
+        var fileContent = new StreamContent(stream);
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        var mime = ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".pdf" => "application/pdf",
+            _ => "image/jpeg",
+        };
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(mime);
+        content.Add(fileContent, "file", Path.GetFileName(filePath));
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{BaseUrl}/api/jobs/{Uri.EscapeDataString(jobId)}/attachments?kind={Uri.EscapeDataString(kind)}")
+        {
+            Content = content
+        };
+        ApplyAuth(request);
+        using var response = await _http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw await BuildApiExceptionAsync(response);
+    }
+
+    public string PublicWaitUrl(string jobNumber) => $"{BaseUrl}/w/{Uri.EscapeDataString(jobNumber)}";
+
+    public Task<BoardQuietHoursDto> GetBoardQuietHoursAsync() => GetAsync<BoardQuietHoursDto>("/api/board/quiet-hours");
+
+    public Task<BoardQuietHoursDto> SaveBoardQuietHoursAsync(object body) =>
+        PutAsync<BoardQuietHoursDto>("/api/board/quiet-hours", body);
+
+    public Task OrderPartsAsync(string jobId, string description, string? sku = null, string? supplier = null, string? eta = null, int qty = 1) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/parts-order", new { description, sku, supplier, eta, qty });
+
+    public Task AssignJobAsync(string jobId, string? assigneeId) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/assign", new { assigneeId });
+
     public Task<SmsResultDto> SendJobSmsAsync(string jobId, string template) =>
         PostAsync<SmsResultDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/messages", new { template });
 
@@ -412,6 +456,42 @@ public sealed class ApiClient
         PostAsync($"/api/board/displays/{Uri.EscapeDataString(displayId)}/revoke", new { });
 
     public string BoardUrl => $"{BaseUrl}/board";
+    public string BoardLayoutUrl(string layout) => $"{BaseUrl}/board?layout={Uri.EscapeDataString(layout)}";
+
+    public Task<AgendaDto> GetAgendaAsync(string? day = null)
+    {
+        var path = "/api/agenda" + (string.IsNullOrWhiteSpace(day) ? "" : $"?day={Uri.EscapeDataString(day)}");
+        return GetAsync<AgendaDto>(path);
+    }
+
+    public Task CreateAppointmentAsync(object body) => PostAsync("/api/appointments", body);
+
+    public Task ConvertAppointmentAsync(string id) =>
+        PostAsync($"/api/appointments/{Uri.EscapeDataString(id)}/convert", new { intakeMode = "assessment" });
+
+    public Task CancelAppointmentAsync(string id) =>
+        PostAsync($"/api/appointments/{Uri.EscapeDataString(id)}/cancel", new { });
+
+    public Task<TechBoardDto> GetTechBoardAsync() => GetAsync<TechBoardDto>("/api/tech-board");
+
+    public Task MergeCustomersAsync(string keepId, string mergeId) =>
+        PostAsync("/api/customers/merge", new { keepId, mergeId });
+
+    public Task<FaultChipsDto> GetFaultChipsAsync() => GetAsync<FaultChipsDto>("/api/fault-chips");
+
+    public Task<FaultChipsDto> SaveFaultChipsAsync(IEnumerable<string> chips) =>
+        PutAsync<FaultChipsDto>("/api/fault-chips", new { chips });
+
+    public Task<AccountingExportDto> GetAccountingExportAsync(string? from = null, string? to = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(from)) qs.Add($"from={Uri.EscapeDataString(from)}");
+        if (!string.IsNullOrWhiteSpace(to)) qs.Add($"to={Uri.EscapeDataString(to)}");
+        var path = "/api/reports/accounting" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
+        return GetAsync<AccountingExportDto>(path);
+    }
+
+    public Task<ExperienceBriefDto> GetExperienceBriefAsync() => GetAsync<ExperienceBriefDto>("/api/experience/brief");
 
     public Task<WhosNextDto> GetWhosNextAsync() => GetAsync<WhosNextDto>("/api/whos-next");
     public Task<PromiseLoadDto> GetPromiseLoadAsync(string date) => GetAsync<PromiseLoadDto>($"/api/promise-load?date={Uri.EscapeDataString(date)}");

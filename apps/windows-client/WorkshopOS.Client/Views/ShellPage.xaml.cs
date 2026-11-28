@@ -55,8 +55,10 @@ public sealed partial class ShellPage : Page
             case "jobs": ContentFrame.Navigate(typeof(JobsPage)); break;
             case "quotes": ContentFrame.Navigate(typeof(QuotesPage)); break;
             case "queue": ContentFrame.Navigate(typeof(QueuePage)); break;
+            case "calendar": ContentFrame.Navigate(typeof(CalendarPage)); break;
             case "customers": ContentFrame.Navigate(typeof(CustomersPage)); break;
             case "bays": ContentFrame.Navigate(typeof(BayMapPage)); break;
+            case "tech": ContentFrame.Navigate(typeof(TechBoardPage)); break;
             case "inventory": ContentFrame.Navigate(typeof(InventoryPage)); break;
             case "pos": ContentFrame.Navigate(typeof(PosPage)); break;
             case "board": ContentFrame.Navigate(typeof(BoardPage)); break;

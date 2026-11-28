@@ -1664,19 +1664,34 @@ export async function consumeSigningLink(db: Db, token: string, input: { signerN
   });
 }
 
-export async function sendJobSms(db: Db, actor: Actor, jobId: string, template: "quote" | "parts_delay" | "ready") {
+export async function sendJobSms(
+  db: Db,
+  actor: Actor,
+  jobId: string,
+  template: "quote" | "parts_delay" | "ready" | "eta_update",
+) {
   const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [jobId]);
   if (!job) throw new HttpError(404, "Job not found.");
   const customer = await one(db, `SELECT * FROM customers WHERE id = $1`, [str(job.customer_id)]);
   if (!customer || !str(customer.phone)) throw new HttpError(409, "This customer has no phone number.");
   const quote = await one(db, `SELECT id, version FROM quotes WHERE job_id = $1 ORDER BY version DESC LIMIT 1`, [str(job.id)]);
   const order = await one(db, `SELECT id, eta FROM supplier_orders WHERE job_id = $1 ORDER BY created_at DESC LIMIT 1`, [str(job.id)]);
+  const { waitTimeLabel } = await import("./board-pairing.js");
+  const waitLabel = waitTimeLabel({
+    status: str(job.status),
+    promisedOn: job.promised_on ? str(job.promised_on) : null,
+    partsEta: job.parts_eta ? str(job.parts_eta) : order?.eta ? str(order.eta) : null,
+    estimateMinutes: job.estimate_minutes == null ? null : num(job.estimate_minutes),
+  });
+  const etaText = job.parts_eta ? str(job.parts_eta) : order?.eta ? str(order.eta) : waitLabel;
   const dedupe =
     template === "quote"
       ? `quote:${str(job.id)}:${quote ? str(quote.id) : "none"}`
       : template === "parts_delay"
-        ? `parts:${str(job.id)}:${order ? str(order.id) : "none"}:${order?.eta ? str(order.eta) : ""}`
-        : `ready:${str(job.id)}:${str(job.updated_at)}`;
+        ? `parts:${str(job.id)}:${order ? str(order.id) : "none"}:${etaText}`
+        : template === "eta_update"
+          ? `eta:${str(job.id)}:${etaText}:${str(job.updated_at).slice(0, 16)}`
+          : `ready:${str(job.id)}:${str(job.updated_at)}`;
   const existing = await one(db, `SELECT * FROM sms_messages WHERE dedupe_key = $1`, [dedupe]);
   if (existing) return { id: str(existing.id), status: str(existing.status), duplicate: true };
   const shop = await setting(db, "shop", DEFAULT_SHOP);
@@ -1690,8 +1705,9 @@ export async function sendJobSms(db: Db, actor: Actor, jobId: string, template: 
     shop: shop.name,
     number: str(job.number),
     device: `${str(job.brand)} ${str(job.model)}`.trim(),
-    eta: order?.eta ? str(order.eta) : undefined,
+    eta: etaText,
     balance: readyExtra,
+    wait: waitLabel,
   });
   const { sendSmsViaProvider } = await import("./integrations.js");
   const sent = await sendSmsViaProvider(db, str(customer.phone), body, shop.name);
