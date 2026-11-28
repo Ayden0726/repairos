@@ -42,21 +42,17 @@ Confirm: `curl http://127.0.0.1:4781/health`
 3. Open **Workshop OS** → **Use this PC** or enter `http://<server-lan-ip>:4781`.
 4. First empty server → **setup wizard** (no default password). Later: PIN or email sign-in.
 
-### Build the app (Windows PC)
+### Build Setup.exe (Windows PC) — one command
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
 ```
 
-Produces under `packaging\dist\`:
+Output: `packaging\dist\WorkshopOS-Setup-2.0.2.exe`  
+Needs: Visual Studio 2022 (WinUI / Windows App SDK), .NET 8, and [Inno Setup 6](https://jrsoftware.org/isdl.php).
 
-- `WorkshopOS-Setup-2.0.2.exe` (Inno Setup 6 optional)
-- `WorkshopOS-Client-win-x64-v2.0.2.zip`
-- `WorkshopOS-Server-v2.0.2-shop-ready.zip`
-
-Named helper: `.\scripts\rebuild-client-2.0.2.ps1`
-
-Needs: Visual Studio 2022 (WinUI / Windows App SDK), .NET 8, optional [Inno Setup 6](https://jrsoftware.org/isdl.php).
+Full client + server pack: `.\scripts\build-release.ps1`  
+Release notes: [RELEASE_NOTES_2.0.2.md](RELEASE_NOTES_2.0.2.md)
 
 ---
 

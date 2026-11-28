@@ -6,9 +6,9 @@ Named Workshop OS **v2** releases. Each update has a version number and a short 
 
 - **One-command Linux install:** `curl …/get-workshopos.sh | bash` installs Git/Docker, clones, writes `.env`, starts Postgres + API on **4781** (same idea as original Repair OS).
 - **Ops scripts:** `restart-workshopos.sh`, `install-server.sh`, Windows `start-server-windows.ps1`.
-- **Build command:** `scripts/build-release.ps1` (Windows client + server zip) and `scripts/build-release.sh` (server pack).
-- **GitHub:** sync scripts + docs to publish this tree to [Ayden0726/repairos](https://github.com/Ayden0726/repairos); README rewritten as the public front page.
-- **Docker polish:** Postgres + API healthchecks, `restart: unless-stopped`, `tsx` available in production image.
+- **Build Setup.exe:** `scripts/build-setup.ps1` (one command). Full pack: `scripts/build-release.ps1`.
+- **GitHub:** sync scripts + docs for [Ayden0726/repairos](https://github.com/Ayden0726/repairos); PowerShell scripts fixed for Windows PowerShell 5.1.
+- **Docker polish:** Postgres + API healthchecks, `restart: unless-stopped`, `tsx` in production image.
 - API / client version `2.0.2`.
 
 ## 2.0.1 — Fresh Bench (2026-11-26)
