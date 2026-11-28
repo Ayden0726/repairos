@@ -14,8 +14,8 @@ if ((-not $Version -or -not $Codename) -and (Test-Path $versionFile)) {
     if (-not $Version) { $Version = [string]$meta.version }
     if (-not $Codename) { $Codename = [string]$meta.codename }
 }
-if (-not $Version) { $Version = "2.0.1" }
-if (-not $Codename) { $Codename = "Fresh Bench" }
+if (-not $Version) { $Version = "2.0.2" }
+if (-not $Codename) { $Codename = "Shop Ready" }
 
 $safe = ($Codename.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
 $Out = Join-Path $Root "packaging\dist"

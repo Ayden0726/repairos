@@ -1,64 +1,106 @@
 # Install Workshop OS v2
 
-## What you need
+## Shop layout
 
-| Role | Machine | Software |
+| Role | Machine | What to install |
 | --- | --- | --- |
-| Server (one) | Windows counter PC, Linux box, or NAS | Node 22 **or** Docker |
-| Staff PCs | Windows 11 x64 | Workshop OS client installer |
+| Server (one) | Linux box, NAS, Pi, or WSL | One-command Docker install |
+| Optional single-PC | Windows counter | `start-server-windows.ps1` (Node + PGlite) |
+| Staff PCs | Windows 11 x64 | `WorkshopOS-Setup-x.y.z.exe` from Releases |
 
-API listens on **port 4781**.
+API port: **4781**.
 
-## 1. Start the server
+---
 
-### Windows single-PC (recommended for one counter)
+## Linux server (recommended)
 
-From the repo:
+### Fresh install — one command
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
+```
+
+What it does:
+
+1. Installs `curl`, Git, and Docker Compose v2 if missing  
+2. Clones into `~/workshopos`  
+3. Writes `.env` with a random Postgres password  
+4. Runs `docker compose up -d --build`  
+5. Waits until `http://127.0.0.1:4781/health` is OK  
+
+Options:
+
+```bash
+bash get-workshopos.sh --dir /opt/workshopos --port 4781
+bash get-workshopos.sh --update
+bash get-workshopos.sh --skip-deps
+```
+
+### Update an existing install
+
+```bash
+cd ~/workshopos
+./scripts/get-workshopos.sh --update
+# or
+./scripts/restart-workshopos.sh --update
+```
+
+### Manual Docker
+
+```bash
+git clone https://github.com/Ayden0726/repairos.git ~/workshopos
+cd ~/workshopos
+cp .env.example .env
+# set POSTGRES_PASSWORD (and matching DATABASE_URL)
+docker compose up -d --build
+curl http://127.0.0.1:4781/health
+```
+
+Firewall: allow **TCP 4781** from the shop LAN only.
+
+---
+
+## Windows single-PC server
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
 ```
 
-This installs **Node.js LTS** with winget if `npm` is missing, runs `npm install`, then `npm run dev`. Leave the window open.
+Installs Node.js LTS via winget when needed, then `npm install` + `npm run dev` (PGlite under `./data/pglite`).
 
-### Docker (shared server / multi-counter)
+---
 
-```bash
-cp .env.example .env
-# set a long POSTGRES_PASSWORD
-docker compose up -d --build
-curl http://<server-ip>:4781/health
+## Windows client
+
+### From GitHub Releases (shop PCs)
+
+1. Open https://github.com/Ayden0726/repairos/releases  
+2. Download `WorkshopOS-Setup-<version>.exe` for the named release you want  
+3. Install → open → Use this PC / enter server URL → setup or sign in  
+
+### Build yourself (maintainer PC)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-### From a release tarball
+Needs Visual Studio 2022 + .NET 8; Inno Setup 6 optional for the Setup.exe.
 
-Extract `WorkshopOS-Server-v*-*.tar.gz`, then use Option A or B inside that folder (see `README-SERVER.txt`).
+---
 
-## 2. Install the Windows client
+## First connection
 
-1. Download `WorkshopOS-Setup-<version>.exe` from the matching GitHub Release (or build with `scripts/rebuild-client-2.0.1.ps1`).
-2. Install on each counter/bench PC.
-3. Open **Workshop OS**.
+1. API must answer on `/health`  
+2. Client → **Use this PC** or `http://<server>:4781`  
+3. Empty server → owner setup wizard (**no default password**)  
+4. Other PCs only sign in  
 
-## 3. First connection
-
-1. Tap **Use this PC** if the API runs locally, or **Find on this Wi‑Fi** / enter `http://<server>:4781`.
-2. Empty server → **setup wizard** (create owner — no shipped password).
-3. Later visits reconnect and show PIN or email sign-in.
-
-## Sign-in problems
+## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| Nothing answered on 127.0.0.1:4781 | Run `start-server-windows.ps1` (or Docker). Open a **new** PowerShell after installing Node. |
-| `npm` / `docker` not recognized | Install Node LTS (`winget install OpenJS.NodeJS.LTS`) or Docker Desktop. |
-| Those details do not match | Wrong server, wrong password, or leftover test DB. Erase local accounts from the connect screen, or `node scripts/reset-owner.mjs`. |
-| Erase → Not found | API is outdated. Pull latest, restart API, retry erase. |
-| Setup already done | Sign in with the owner you created, or reset local (single-PC only). |
-
-## Multi-PC shop
-
-1. One machine hosts the API (Docker preferred).
-2. Allow TCP **4781** on the LAN firewall.
-3. Every WinUI client points at `http://<server-lan-ip>:4781`.
-4. Only the first empty connection runs setup; others sign in.
+| curl\|bash fails mid-way | Re-run; use `--skip-deps` if Docker is already installed |
+| Docker permission denied | `sudo usermod -aG docker $USER && newgrp docker` |
+| Nothing on 4781 | `docker compose --env-file .env logs -f api` |
+| Client cannot sign in | Wrong server URL, or server not running |
+| Leftover local accounts | Erase on connect screen, or `node scripts/reset-owner.mjs` |

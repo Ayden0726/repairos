@@ -13,9 +13,9 @@ export type AppVersion = {
 const fallback: AppVersion = {
   product: "Workshop OS",
   majorLine: "v2",
-  version: "2.0.1",
-  codename: "Fresh Bench",
-  released: "2026-11-26",
+  version: "2.0.2",
+  codename: "Shop Ready",
+  released: "2026-11-28",
 };
 
 function loadVersion(): AppVersion {

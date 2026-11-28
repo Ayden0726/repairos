@@ -1,7 +1,7 @@
 {
   "name": "workshop-os",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.0.2",
   "workspaces": [
     "packages/domain",
     "server",
@@ -16,6 +16,7 @@
     "pack:win": "npm run pack:win -w @workshop/desktop",
     "build:windows-client": "npm run pack:win",
     "publish:server": "bash scripts/publish-server.sh",
+    "build:release": "bash scripts/build-release.sh",
     "typecheck": "npm run typecheck -w @workshop/domain && npm run typecheck -w @workshop/server && npm run typecheck -w @workshop/desktop"
   },
   "engines": {

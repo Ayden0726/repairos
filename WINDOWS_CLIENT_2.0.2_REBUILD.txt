@@ -1,0 +1,20 @@
+Workshop OS 2.0.2 — Shop Ready
+
+Build everything (Windows 11 + VS 2022 + .NET 8, optional Inno Setup 6):
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+
+Expect under packaging\dist\:
+  WorkshopOS-Client-win-x64-v2.0.2.zip
+  WorkshopOS-Setup-2.0.2.exe
+  WorkshopOS-Server-v2.0.2-shop-ready.zip
+
+Linux shop server (after GitHub sync):
+
+  curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
+
+Push to GitHub:
+
+  ./scripts/sync-to-github.sh --force-main --tag v2.0.2
+
+Tag: v2.0.2

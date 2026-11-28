@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (e.g. 2.0.1)"
+        description: "Version (e.g. 2.0.2)"
         required: true
-        default: "2.0.1"
+        default: "2.0.2"
       codename:
-        description: "Release codename (e.g. Fresh Bench)"
+        description: "Release codename (e.g. Shop Ready)"
         required: true
-        default: "Fresh Bench"
+        default: "Shop Ready"
 
 permissions:
   contents: write
@@ -100,20 +100,20 @@ jobs:
           body: |
             ## Workshop OS ${{ github.ref_name }}
 
-            Named v2 release. Download **both** client and server artifacts for this tag so you can compare or roll back later.
+            Named v2 release. Install matching **client + server** for this tag.
 
-            ### Server
-            1. Extract `WorkshopOS-Server-*.tar.gz`
-            2. Single PC: `npm install && npm run dev` (or `scripts/start-server-windows.ps1` on Windows)
-            3. Docker: copy `.env.example` → `.env`, then `docker compose up -d --build`
-            4. Confirm `http://<host>:4781/health`
+            ### Linux server (one command)
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
+            ```
+            Or extract `WorkshopOS-Server-*.tar.gz`, set `.env`, then `docker compose up -d --build`.
 
             ### Windows client
-            1. Install `WorkshopOS-Setup-*.exe` or unzip the portable client
-            2. Open Workshop OS → **Use this PC** (or enter the server address)
-            3. First empty server opens the owner setup wizard — there is no default password
+            1. Install `WorkshopOS-Setup-*.exe` (or the portable zip)
+            2. Open Workshop OS → **Use this PC** or `http://<server>:4781`
+            3. Empty server → owner setup wizard (no default password)
 
-            See [CHANGELOG.md](./CHANGELOG.md) and [docs/RELEASES.md](./docs/RELEASES.md).
+            Docs: [INSTALL.md](./docs/INSTALL.md) · [FEATURES.md](./docs/FEATURES.md) · [CHANGELOG.md](./CHANGELOG.md)
           files: |
             workshopos-server/*
             workshopos-client-win-x64/*

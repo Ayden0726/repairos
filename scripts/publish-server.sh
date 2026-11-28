@@ -12,8 +12,8 @@ if [[ -z "$VERSION" || -z "$CODENAME" ]]; then
     CODENAME="${CODENAME:-$(node -pe "JSON.parse(require('fs').readFileSync('$VERSION_JSON','utf8')).codename")}"
   fi
 fi
-VERSION="${VERSION:-2.0.1}"
-CODENAME="${CODENAME:-Fresh Bench}"
+VERSION="${VERSION:-2.0.2}"
+CODENAME="${CODENAME:-Shop Ready}"
 SAFE_NAME="$(echo "$CODENAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g')"
 OUT="$ROOT/packaging/dist"
 STAGING="$OUT/staging"

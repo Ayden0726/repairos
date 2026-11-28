@@ -1,0 +1,47 @@
+Workshop OS v2 → GitHub (Ayden0726/repairos)
+=============================================
+Product: 2.0.2 — Shop Ready
+Origin:  ayden-meyer/workshop-os
+GitHub:  https://github.com/Ayden0726/repairos
+
+This Cloud Agent pushes to Origin. To publish the public GitHub repo
+(one-liner install + Releases), run the sync on YOUR machine with GitHub auth.
+
+────────────────────────────────────────────────────────────
+1) Get this tree locally
+────────────────────────────────────────────────────────────
+
+  # From Origin (Cursor):
+  origin repo clone ayden-meyer/workshop-os
+  cd workshop-os
+
+  # Or pull if you already have it
+
+────────────────────────────────────────────────────────────
+2) Push to GitHub (replaces main with Workshop OS v2)
+────────────────────────────────────────────────────────────
+
+  gh auth login   # once
+
+  chmod +x scripts/*.sh
+  ./scripts/sync-to-github.sh --force-main --tag v2.0.2
+
+  # PowerShell:
+  # powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.2
+
+────────────────────────────────────────────────────────────
+3) Build Windows Setup.exe (on a Windows PC)
+────────────────────────────────────────────────────────────
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+
+  Upload packaging\dist\WorkshopOS-Setup-2.0.2.exe to the GitHub Release
+  if Actions did not produce the Inno installer.
+
+────────────────────────────────────────────────────────────
+4) Install a shop server
+────────────────────────────────────────────────────────────
+
+  curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
+
+Docs: docs/GITHUB_SYNC.md · docs/INSTALL.md · README.md

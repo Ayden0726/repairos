@@ -20,8 +20,8 @@ if (-not $Version -or -not $Codename) {
         if (-not $Codename) { $Codename = [string]$meta.codename }
     }
 }
-if (-not $Version) { $Version = "2.0.1" }
-if (-not $Codename) { $Codename = "Fresh Bench" }
+if (-not $Version) { $Version = "2.0.2" }
+if (-not $Codename) { $Codename = "Shop Ready" }
 
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
