@@ -22,21 +22,17 @@ curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get
 
 When install finishes, the script prints the **pairing code** (`WOS-XXXX`). You can also open `http://127.0.0.1:4781/connect`.
 
-## Windows client — build Setup.exe
+## Windows — one command (pull, GitHub, API, Setup.exe)
+
+From the repo folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\do-everything.ps1
 ```
+
+That pulls latest, syncs GitHub, starts the API (prints the **pairing code**), and builds `WorkshopOS-Setup-<version>.exe`.
 
 Connect with **Use this PC**, a **pairing code** (`WOS-XXXX`), Find on Wi-Fi, or an address. First empty server: owner setup wizard (no default password). **Erase accounts** from the connect screen or Settings (owner) to re-run setup — works even if an older API is still running (local database wipe fallback).
-
-## Single Windows PC server
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
-```
-
-Leave that window open. When the API is ready it prints the **pairing code**.
 
 ## Develop
 
