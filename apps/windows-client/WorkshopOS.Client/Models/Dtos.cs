@@ -418,9 +418,63 @@ public sealed class TerminalCheckoutDto
 public sealed class SettingsPayloadDto
 {
     [JsonPropertyName("shop")] public ShopDto Shop { get; set; } = new();
+    [JsonPropertyName("pricing")] public PricingDto? Pricing { get; set; }
+    [JsonPropertyName("diagnostic")] public DiagnosticDto? Diagnostic { get; set; }
     [JsonPropertyName("square")] public SquareDto Square { get; set; } = new();
     [JsonPropertyName("terms")] public TermsDto Terms { get; set; } = new();
+    [JsonPropertyName("presets")] public List<PresetDto> Presets { get; set; } = new();
+    [JsonPropertyName("integrations")] public IntegrationsDto? Integrations { get; set; }
     [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+}
+
+public sealed class PricingDto
+{
+    [JsonPropertyName("shopMarkupBps")] public int ShopMarkupBps { get; set; } = 1000;
+    [JsonPropertyName("gstRegistered")] public bool GstRegistered { get; set; } = true;
+    [JsonPropertyName("gstRateBps")] public int GstRateBps { get; set; } = 1000;
+    [JsonPropertyName("defaultLabourCents")] public long DefaultLabourCents { get; set; } = 5000;
+}
+
+public sealed class DiagnosticDto
+{
+    [JsonPropertyName("feeCents")] public long FeeCents { get; set; } = 3000;
+    [JsonPropertyName("policy")] public string Policy { get; set; } = "apply_to_repair";
+}
+
+public sealed class IntegrationsDto
+{
+    [JsonPropertyName("sms")] public SmsIntegrationDto Sms { get; set; } = new();
+    [JsonPropertyName("imei")] public ImeiIntegrationDto Imei { get; set; } = new();
+}
+
+public sealed class SmsIntegrationDto
+{
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "generic";
+    [JsonPropertyName("apiUrl")] public string ApiUrl { get; set; } = "";
+    [JsonPropertyName("from")] public string From { get; set; } = "";
+    [JsonPropertyName("accountSid")] public string AccountSid { get; set; } = "";
+    [JsonPropertyName("configured")] public bool Configured { get; set; }
+    [JsonPropertyName("hint")] public string Hint { get; set; } = "";
+}
+
+public sealed class ImeiIntegrationDto
+{
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "generic";
+    [JsonPropertyName("apiUrl")] public string ApiUrl { get; set; } = "";
+    [JsonPropertyName("configured")] public bool Configured { get; set; }
+    [JsonPropertyName("hint")] public string Hint { get; set; } = "";
+}
+
+public sealed class ImeiLookupDto
+{
+    [JsonPropertyName("configured")] public bool Configured { get; set; }
+    [JsonPropertyName("imei")] public string Imei { get; set; } = "";
+    [JsonPropertyName("validChecksum")] public bool ValidChecksum { get; set; }
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("modelName")] public string ModelName { get; set; } = "";
+    [JsonPropertyName("carrier")] public string Carrier { get; set; } = "";
+    [JsonPropertyName("message")] public string Message { get; set; } = "";
 }
 
 public sealed class ShopDto
@@ -538,8 +592,14 @@ public sealed class PresetDto
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("device_model")] public string DeviceModel { get; set; } = "";
     [JsonPropertyName("repair_type")] public string RepairType { get; set; } = "";
+    [JsonPropertyName("part_grade")] public string? PartGrade { get; set; }
     [JsonPropertyName("labour_cents")] public long LabourCents { get; set; }
     [JsonPropertyName("estimated_minutes")] public int EstimatedMinutes { get; set; }
+
+    public string DisplayLine =>
+        $"{DeviceModel} · {RepairType}"
+        + (string.IsNullOrWhiteSpace(PartGrade) ? "" : $" · {PartGrade}")
+        + $" · {Services.Money.Aud(LabourCents)} · {EstimatedMinutes} min";
 }
 
 public sealed class PresetsResponseDto

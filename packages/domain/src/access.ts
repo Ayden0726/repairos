@@ -3,7 +3,7 @@ export type Role = "owner" | "admin" | "counter" | "technician";
 export const PERMISSIONS = {
   "reports.view": ["owner"],
   "terms.publish": ["owner"],
-  "pricing.manage": ["owner"],
+  "pricing.manage": ["owner", "admin"],
   "users.manage": ["owner", "admin"],
   "refunds.manage": ["owner", "admin"],
   "square.manage": ["owner", "admin"],

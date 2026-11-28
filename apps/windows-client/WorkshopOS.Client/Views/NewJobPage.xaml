@@ -75,11 +75,16 @@
           <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBox Header="IMEI" Text="{x:Bind ViewModel.Imei, Mode=TwoWay}" />
-            <TextBox Grid.Column="1" Header="Serial number" Text="{x:Bind ViewModel.SerialNumber, Mode=TwoWay}" />
+            <TextBox Header="IMEI" Text="{x:Bind ViewModel.Imei, Mode=TwoWay}" PlaceholderText="15 digits" />
+            <Button Grid.Column="1" Content="Lookup" Command="{x:Bind ViewModel.LookupImeiCommand}"
+                    VerticalAlignment="Bottom" Margin="0,0,0,4" />
+            <TextBox Grid.Column="2" Header="Serial number" Text="{x:Bind ViewModel.SerialNumber, Mode=TwoWay}" />
           </Grid>
+          <TextBlock Text="{x:Bind ViewModel.ImeiLookupHint, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <TextBox Header="Visible damage" Text="{x:Bind ViewModel.Damage, Mode=TwoWay}"
                    PlaceholderText="Cracked glass, bent frame…" />
           <TextBox Header="Accessories left with device" Text="{x:Bind ViewModel.Accessories, Mode=TwoWay}"

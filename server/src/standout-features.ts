@@ -503,7 +503,11 @@ export async function healthDetail(db: Db, dataDir: string) {
   } catch {
     diskFreeBytes = null;
   }
-  const smsConfigured = Boolean(process.env.SMS_API_URL && process.env.SMS_API_KEY);
+  const { getSmsIntegration, getImeiIntegration } = await import("./integrations.js");
+  const sms = await getSmsIntegration(db);
+  const imei = await getImeiIntegration(db);
+  const smsConfigured = Boolean(sms.apiKey && (sms.provider === "twilio" ? sms.accountSid : sms.apiUrl));
+  const imeiConfigured = Boolean(imei.apiKey && imei.apiUrl);
   const squareMode = process.env.SQUARE_ACCESS_TOKEN
     ? process.env.SQUARE_ENV === "production"
       ? "production"
@@ -515,7 +519,13 @@ export async function healthDetail(db: Db, dataDir: string) {
     time: nowIso(),
     zone: "Australia/Brisbane",
     smsConfigured,
-    smsStatus: smsConfigured ? "provider configured" : "simulated (no SMS_API_URL)",
+    smsStatus: smsConfigured
+      ? `provider configured (${sms.provider})`
+      : "simulated (add SMS keys in Settings → Integrations)",
+    imeiConfigured,
+    imeiStatus: imeiConfigured
+      ? "IMEI lookup configured"
+      : "IMEI lookup off (add keys in Settings → Integrations)",
     squareMode,
     squareVerified: Boolean(square.accountVerifiedAt),
     terminalTested: Boolean(square.terminalTestedAt),

@@ -1696,17 +1696,10 @@ export async function sendJobSms(db: Db, actor: Actor, jobId: string, template: 
     eta: order?.eta ? str(order.eta) : undefined,
     balance: readyExtra,
   });
-  let status = "simulated";
-  let providerId: string | null = null;
-  if (process.env.SMS_API_URL && process.env.SMS_API_KEY) {
-    const response = await fetch(process.env.SMS_API_URL, {
-      method: "POST",
-      headers: { authorization: `Bearer ${process.env.SMS_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ to: str(customer.phone), from: process.env.SMS_FROM ?? shop.name, body }),
-    });
-    status = response.ok ? "submitted" : "failed";
-    providerId = response.ok ? ((await response.json()) as { id?: string }).id ?? null : null;
-  }
+  const { sendSmsViaProvider } = await import("./integrations.js");
+  const sent = await sendSmsViaProvider(db, str(customer.phone), body, shop.name);
+  const status = sent.status;
+  const providerId = sent.providerId;
   const messageId = id();
   try {
     await db.query(

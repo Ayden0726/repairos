@@ -978,11 +978,37 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string intakeMode = "assessment";
     [ObservableProperty] private string priority = "normal";
     [ObservableProperty] private string? promiseWarning;
+    [ObservableProperty] private string imeiLookupHint = "Lookup uses the IMEI API key from Settings → Integrations.";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool printLabelAfter = true;
     [ObservableProperty] private bool deliverTermsAfter;
+
+    [RelayCommand]
+    private async Task LookupImeiAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(Imei)) throw new InvalidOperationException("Enter an IMEI first.");
+            var result = await _api.LookupImeiAsync(Imei.Trim());
+            Imei = result.Imei;
+            if (!string.IsNullOrWhiteSpace(result.Brand)) Make = result.Brand;
+            if (!string.IsNullOrWhiteSpace(result.Model)) Model = result.Model;
+            var bits = new List<string>();
+            if (!result.Configured) bits.Add("API not configured");
+            bits.Add(result.ValidChecksum ? "checksum OK" : "checksum failed");
+            if (!string.IsNullOrWhiteSpace(result.Carrier)) bits.Add(result.Carrier);
+            ImeiLookupHint = string.IsNullOrWhiteSpace(result.Message)
+                ? string.Join(" · ", bits)
+                : $"{result.Message} · {string.Join(" · ", bits)}";
+            Info = result.Configured && (!string.IsNullOrWhiteSpace(result.Brand) || !string.IsNullOrWhiteSpace(result.Model))
+                ? "IMEI details applied to make/model."
+                : result.Message;
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 
     [RelayCommand]
     private async Task LookupScanAsync()
@@ -1828,6 +1854,7 @@ public partial class SettingsViewModel : ObservableObject
         _theme = theme;
         IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
         CanManagePeople = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
+        CanManagePricing = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         ConnectionSummary = BuildConnectionSummary(settings.LastShopName, settings.ServerUrl);
         AppVersionLabel = $"Client {ClientBrand.VersionLabel}";
         ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
@@ -1839,9 +1866,11 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     public ObservableCollection<PersonRow> People { get; } = new();
+    public ObservableCollection<PresetDto> ServicePresets { get; } = new();
 
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private bool canManagePeople;
+    [ObservableProperty] private bool canManagePricing;
     [ObservableProperty] private string connectionSummary = "";
     [ObservableProperty] private string appVersionLabel = "";
     [ObservableProperty] private string pairingCodeLabel = "Pairing code: …";
@@ -1865,9 +1894,11 @@ public partial class SettingsViewModel : ObservableObject
 
     public Visibility OwnerVisibility => IsOwner ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PeopleVisibility => CanManagePeople ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PricingVisibility => CanManagePricing ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnIsOwnerChanged(bool value) => OnPropertyChanged(nameof(OwnerVisibility));
     partial void OnCanManagePeopleChanged(bool value) => OnPropertyChanged(nameof(PeopleVisibility));
+    partial void OnCanManagePricingChanged(bool value) => OnPropertyChanged(nameof(PricingVisibility));
 
     partial void OnThemeIndexChanged(int value)
     {
@@ -1894,6 +1925,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             IsOwner = string.Equals(_session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
             CanManagePeople = IsOwner || string.Equals(_session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
+            CanManagePricing = IsOwner || string.Equals(_session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
             var settings = await _api.GetSettingsAsync();
             ShopName = settings.Shop.Name;
             ShopPhone = settings.Shop.Phone;
@@ -1910,6 +1942,20 @@ public partial class SettingsViewModel : ObservableObject
                 : $"Square: {settings.Square.Mode}.";
             ConnectionSummary = BuildConnectionSummary(settings.Shop.Name, _settings.ServerUrl);
             _settings.LastShopName = settings.Shop.Name;
+            if (settings.Pricing is not null)
+            {
+                MarkupPercent = (settings.Pricing.ShopMarkupBps / 100m).ToString("0.##");
+                DefaultLabour = (settings.Pricing.DefaultLabourCents / 100m).ToString("0.00");
+                GstRegistered = settings.Pricing.GstRegistered;
+            }
+            if (settings.Diagnostic is not null)
+            {
+                DiagnosticFee = (settings.Diagnostic.FeeCents / 100m).ToString("0.00");
+                DiagnosticPolicyIndex = settings.Diagnostic.Policy == "keep_separate" ? 1 : 0;
+            }
+            ApplyIntegrations(settings.Integrations);
+            ServicePresets.Clear();
+            foreach (var preset in settings.Presets) ServicePresets.Add(preset);
             try
             {
                 var discovery = await _api.GetDiscoveryAsync();
@@ -1926,6 +1972,24 @@ public partial class SettingsViewModel : ObservableObject
             if (CanManagePeople) await LoadPeopleAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private void ApplyIntegrations(IntegrationsDto? integrations)
+    {
+        if (integrations is null) return;
+        SmsProviderIndex = integrations.Sms.Provider == "twilio" ? 1 : 0;
+        SmsApiUrl = integrations.Sms.ApiUrl;
+        SmsFrom = integrations.Sms.From;
+        SmsAccountSid = integrations.Sms.AccountSid;
+        SmsKeyHint = integrations.Sms.Configured
+            ? $"SMS key saved ({integrations.Sms.Hint}). Leave blank to keep it."
+            : "No SMS API key yet — messages stay simulated.";
+        SmsApiKey = "";
+        ImeiApiUrl = integrations.Imei.ApiUrl;
+        ImeiKeyHint = integrations.Imei.Configured
+            ? $"IMEI key saved ({integrations.Imei.Hint}). Leave blank to keep it."
+            : "No IMEI lookup key yet.";
+        ImeiApiKey = "";
     }
 
     private async Task LoadPinStatusAsync()
@@ -2116,6 +2180,26 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string smsQuote = "";
     [ObservableProperty] private string smsParts = "";
     [ObservableProperty] private string smsReady = "";
+    [ObservableProperty] private string markupPercent = "10";
+    [ObservableProperty] private string defaultLabour = "50.00";
+    [ObservableProperty] private bool gstRegistered = true;
+    [ObservableProperty] private string diagnosticFee = "30.00";
+    [ObservableProperty] private int diagnosticPolicyIndex;
+    [ObservableProperty] private int smsProviderIndex;
+    [ObservableProperty] private string smsApiUrl = "";
+    [ObservableProperty] private string smsApiKey = "";
+    [ObservableProperty] private string smsFrom = "";
+    [ObservableProperty] private string smsAccountSid = "";
+    [ObservableProperty] private string smsKeyHint = "";
+    [ObservableProperty] private string imeiApiUrl = "";
+    [ObservableProperty] private string imeiApiKey = "";
+    [ObservableProperty] private string imeiKeyHint = "";
+    [ObservableProperty] private string serviceDeviceModel = "";
+    [ObservableProperty] private string serviceRepairType = "";
+    [ObservableProperty] private string servicePartGrade = "";
+    [ObservableProperty] private string serviceLabour = "";
+    [ObservableProperty] private string serviceMinutes = "45";
+    [ObservableProperty] private string? editingServiceId;
 
     [RelayCommand]
     private async Task LoadSmsTemplatesAsync()
@@ -2139,6 +2223,181 @@ public partial class SettingsViewModel : ObservableObject
             Info = "SMS templates saved.";
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SavePricingAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (!decimal.TryParse(MarkupPercent.Trim(), out var markup))
+                throw new InvalidOperationException("Enter the shop markup percent, e.g. 10.");
+            var labourCents = ParseDollarsToCents(DefaultLabour);
+            if (labourCents < 0) throw new InvalidOperationException("Enter default labour as dollars, e.g. 50.00.");
+            await _api.SavePricingAsync(new
+            {
+                shopMarkupBps = (int)Math.Round(markup * 100m),
+                gstRegistered = GstRegistered,
+                gstRateBps = 1000,
+                defaultLabourCents = labourCents,
+            });
+            var feeCents = ParseDollarsToCents(DiagnosticFee);
+            if (feeCents < 0) throw new InvalidOperationException("Enter the diagnostic fee as dollars.");
+            await _api.SaveDiagnosticAsync(new
+            {
+                feeCents,
+                policy = DiagnosticPolicyIndex == 1 ? "keep_separate" : "apply_to_repair",
+            });
+            Info = "Pricing and diagnostic fee saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveSmsIntegrationAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveSmsIntegrationAsync(new
+            {
+                provider = SmsProviderIndex == 1 ? "twilio" : "generic",
+                apiUrl = SmsApiUrl.Trim(),
+                apiKey = string.IsNullOrWhiteSpace(SmsApiKey) ? null : SmsApiKey.Trim(),
+                from = SmsFrom.Trim(),
+                accountSid = SmsAccountSid.Trim(),
+            });
+            ApplyIntegrations(result);
+            Info = result.Sms.Configured
+                ? "SMS provider keys saved. Quote / ready messages will submit to the provider."
+                : "SMS settings saved. Messages stay simulated until an API key is set.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ClearSmsKeyAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveSmsIntegrationAsync(new { clearKey = true });
+            ApplyIntegrations(result);
+            Info = "SMS API key cleared. Messages are simulated again.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveImeiIntegrationAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveImeiIntegrationAsync(new
+            {
+                apiUrl = ImeiApiUrl.Trim(),
+                apiKey = string.IsNullOrWhiteSpace(ImeiApiKey) ? null : ImeiApiKey.Trim(),
+            });
+            ApplyIntegrations(result);
+            Info = result.Imei.Configured
+                ? "IMEI lookup keys saved. Use Lookup on new tickets."
+                : "IMEI settings saved. Add both URL and key to enable lookup.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ClearImeiKeyAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveImeiIntegrationAsync(new { clearKey = true });
+            ApplyIntegrations(result);
+            Info = "IMEI lookup key cleared.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveServiceAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ServiceDeviceModel) || string.IsNullOrWhiteSpace(ServiceRepairType))
+                throw new InvalidOperationException("Enter the device model and repair type.");
+            var labourCents = ParseDollarsToCents(ServiceLabour);
+            if (labourCents < 0) throw new InvalidOperationException("Enter labour as dollars, e.g. 129.00.");
+            if (!int.TryParse(ServiceMinutes.Trim(), out var minutes) || minutes < 0)
+                throw new InvalidOperationException("Enter estimated minutes as a whole number.");
+            await _api.SavePresetAsync(new
+            {
+                id = string.IsNullOrWhiteSpace(EditingServiceId) ? null : EditingServiceId,
+                deviceModel = ServiceDeviceModel.Trim(),
+                repairType = ServiceRepairType.Trim(),
+                partGrade = ServicePartGrade.Trim(),
+                labourCents,
+                estimatedMinutes = minutes,
+            });
+            ServiceDeviceModel = ServiceRepairType = ServicePartGrade = ServiceLabour = "";
+            ServiceMinutes = "45";
+            EditingServiceId = null;
+            Info = "Repair service saved.";
+            var presets = await _api.GetPresetsAsync();
+            ServicePresets.Clear();
+            foreach (var p in presets.Presets) ServicePresets.Add(p);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public void EditService(PresetDto preset)
+    {
+        EditingServiceId = preset.Id;
+        ServiceDeviceModel = preset.DeviceModel;
+        ServiceRepairType = preset.RepairType;
+        ServicePartGrade = preset.PartGrade ?? "";
+        ServiceLabour = (preset.LabourCents / 100m).ToString("0.00");
+        ServiceMinutes = preset.EstimatedMinutes.ToString();
+        Info = $"Editing {preset.DeviceModel} · {preset.RepairType}";
+    }
+
+    [RelayCommand]
+    private void CancelEditService()
+    {
+        EditingServiceId = null;
+        ServiceDeviceModel = ServiceRepairType = ServicePartGrade = ServiceLabour = "";
+        ServiceMinutes = "45";
+        Info = null;
+    }
+
+    [RelayCommand]
+    private async Task DeleteServiceAsync(PresetDto? preset)
+    {
+        if (preset is null) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.DeletePresetAsync(preset.Id);
+            if (EditingServiceId == preset.Id) CancelEditService();
+            Info = $"Removed {preset.DeviceModel} · {preset.RepairType}.";
+            var presets = await _api.GetPresetsAsync();
+            ServicePresets.Clear();
+            foreach (var p in presets.Presets) ServicePresets.Add(p);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private static long ParseDollarsToCents(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return -1;
+        var text = raw.Trim().Replace("$", "", StringComparison.Ordinal).Replace("A", "", StringComparison.OrdinalIgnoreCase);
+        if (!decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dollars)
+            && !decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.CurrentCulture, out dollars))
+            return -1;
+        return (long)Math.Round(dollars * 100m, MidpointRounding.AwayFromZero);
     }
 
     private static string BuildConnectionSummary(string? shop, string? url)

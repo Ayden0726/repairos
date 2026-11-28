@@ -287,6 +287,21 @@ public sealed class ApiClient
 
     public Task SaveShopAsync(object shop) => PutAsync("/api/settings/shop", shop);
 
+    public Task SavePricingAsync(object body) => PutAsync("/api/settings/pricing", body);
+
+    public Task SaveDiagnosticAsync(object body) => PutAsync("/api/settings/diagnostic", body);
+
+    public Task<IntegrationsDto> GetIntegrationsAsync() => GetAsync<IntegrationsDto>("/api/settings/integrations");
+
+    public Task<IntegrationsDto> SaveSmsIntegrationAsync(object body) =>
+        PutAsync<IntegrationsDto>("/api/settings/integrations/sms", body);
+
+    public Task<IntegrationsDto> SaveImeiIntegrationAsync(object body) =>
+        PutAsync<IntegrationsDto>("/api/settings/integrations/imei", body);
+
+    public Task<ImeiLookupDto> LookupImeiAsync(string imei) =>
+        PostAsync<ImeiLookupDto>("/api/imei/lookup", new { imei });
+
     public Task SaveTermsDraftAsync(string body) => PutAsync("/api/terms/draft", new { body });
 
     public Task PublishTermsAsync(bool legalReviewConfirmed) =>
@@ -327,6 +342,9 @@ public sealed class ApiClient
     }
 
     public Task SavePresetAsync(object body) => PostAsync("/api/presets", body);
+
+    public Task DeletePresetAsync(string presetId) =>
+        DeleteAsync($"/api/presets/{Uri.EscapeDataString(presetId)}");
 
     public Task ScanQuoteWithPresetAsync(string jobId, string barcode, string presetId) =>
         ScanQuoteAsync(jobId, barcode, presetId);
@@ -465,7 +483,9 @@ public sealed class ApiClient
         }
     }
 
-    private async Task PutAsync(string path, object body)
+    private Task PutAsync(string path, object body) => PutAsync<object>(path, body);
+
+    private async Task<T> PutAsync<T>(string path, object body)
     {
         var json = JsonSerializer.Serialize(body, JsonOptions);
         using var request = new HttpRequestMessage(HttpMethod.Put, $"{BaseUrl}{path}")
@@ -475,6 +495,11 @@ public sealed class ApiClient
         ApplyAuth(request);
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode) throw await BuildApiExceptionAsync(response);
+        if (typeof(T) == typeof(object) || response.StatusCode == System.Net.HttpStatusCode.NoContent)
+            return default!;
+        var text = await response.Content.ReadAsStringAsync();
+        if (string.IsNullOrWhiteSpace(text)) return default!;
+        return JsonSerializer.Deserialize<T>(text, JsonOptions)!;
     }
 
     private async Task DeleteAsync(string path)

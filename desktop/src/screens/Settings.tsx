@@ -6,6 +6,15 @@ import { Input } from "@/components/ui/input";
 import { dollarsToCents, formatDate } from "@/format";
 import { saveApiBase, useSession } from "@/session";
 
+type Preset = {
+  id: string;
+  device_model: string;
+  repair_type: string;
+  part_grade?: string;
+  labour_cents: number;
+  estimated_minutes: number;
+};
+
 type SettingsPayload = {
   shop: { name: string; address: string; phone: string; email: string; abn: string };
   pricing: { shopMarkupBps?: number; gstRegistered?: boolean; gstRateBps?: number; defaultLabourCents: number };
@@ -13,6 +22,11 @@ type SettingsPayload = {
   notices: { refurbishedPractice: boolean; dataLoss: string; refurbished: string };
   terms: { draft: { body: string } | null; published: { version: number; published_at: string }[] };
   square: { mode: string; liveTerminalEnabled: boolean; accountVerifiedAt: string | null; terminalTestedAt: string | null };
+  presets?: Preset[];
+  integrations?: {
+    sms: { provider: string; apiUrl: string; from: string; accountSid: string; configured: boolean; hint: string };
+    imei: { provider: string; apiUrl: string; configured: boolean; hint: string };
+  };
   user: { role: string };
 };
 
@@ -27,6 +41,8 @@ export function Settings({ path }: { path: string }) {
         {[
           ["shop", "Shop"],
           ["pricing", "Pricing"],
+          ["services", "Services"],
+          ["integrations", "Integrations"],
           ["terms", "Repair terms"],
           ["people", "People"],
           ["square", "Square"],
@@ -38,6 +54,8 @@ export function Settings({ path }: { path: string }) {
         ))}
       </div>
       {tab === "pricing" ? <Pricing /> : null}
+      {tab === "services" ? <Services /> : null}
+      {tab === "integrations" ? <Integrations /> : null}
       {tab === "terms" ? <Terms /> : null}
       {tab === "people" ? <People /> : null}
       {tab === "square" ? <Square /> : null}
@@ -122,6 +140,164 @@ function Pricing() {
           <option value="keep_separate">Keep the diagnostic fee separate</option>
         </select>
         <Button type="submit" disabled={!owner || !session.online}>Save diagnostic policy</Button>
+      </form>
+    </div>
+  );
+}
+
+function Services() {
+  const session = useSession();
+  const { data, error, load, setError } = useSettings();
+  const [message, setMessage] = useState("");
+  if (!data) return <p>{error || "Loading…"}</p>;
+  const canEdit = session.user?.role === "owner" || session.user?.role === "admin";
+  const presets = data.presets ?? [];
+  return (
+    <div className="grid max-w-xl gap-4">
+      <form
+        className="card grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          void api("/api/presets", {
+            method: "POST",
+            body: JSON.stringify({
+              deviceModel: String(form.get("model")),
+              repairType: String(form.get("repair")),
+              partGrade: String(form.get("grade") || ""),
+              labourCents: dollarsToCents(String(form.get("labour"))),
+              estimatedMinutes: Number(form.get("minutes") || 45),
+            }),
+          })
+            .then(() => {
+              setMessage("Service saved.");
+              event.currentTarget.reset();
+              load();
+            })
+            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Not saved."));
+        }}
+      >
+        <h2 className="font-semibold">Repair services &amp; prices</h2>
+        <p className="text-sm text-[#526070]">These labour prices appear when quoting and on the POS repair list.</p>
+        <label>Device model<Input name="model" required placeholder="iPhone 13" disabled={!canEdit} /></label>
+        <label>Repair type<Input name="repair" required placeholder="Screen replacement" disabled={!canEdit} /></label>
+        <label>Part grade (optional)<Input name="grade" placeholder="Soft OLED" disabled={!canEdit} /></label>
+        <label>Labour $<Input name="labour" required placeholder="129.00" disabled={!canEdit} /></label>
+        <label>Minutes<Input name="minutes" defaultValue="45" disabled={!canEdit} /></label>
+        {error ? <p className="text-[#9b2c2c]">{error}</p> : null}
+        {message ? <p>{message}</p> : null}
+        <Button type="submit" disabled={!canEdit || !session.online}>Add service</Button>
+      </form>
+      <div className="card grid gap-2">
+        <h2 className="font-semibold">Current services</h2>
+        {presets.length === 0 ? <p>No services yet.</p> : null}
+        {presets.map((preset) => (
+          <div key={preset.id} className="flex items-center justify-between gap-2">
+            <span>
+              {preset.device_model} · {preset.repair_type}
+              {preset.part_grade ? ` · ${preset.part_grade}` : ""} · {formatAud(preset.labour_cents)} · {preset.estimated_minutes} min
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!canEdit || !session.online}
+              onClick={() =>
+                void api(`/api/presets/${preset.id}`, { method: "DELETE" })
+                  .then(() => {
+                    setMessage("Service removed.");
+                    load();
+                  })
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Not deleted."))
+              }
+            >
+              Delete
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Integrations() {
+  const session = useSession();
+  const { data, error, load, setError } = useSettings();
+  const [message, setMessage] = useState("");
+  if (!data) return <p>{error || "Loading…"}</p>;
+  const canEdit = session.user?.role === "owner" || session.user?.role === "admin";
+  const sms = data.integrations?.sms;
+  const imei = data.integrations?.imei;
+  return (
+    <div className="grid max-w-xl gap-4">
+      <form
+        className="card grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const apiKey = String(form.get("smsKey") || "");
+          void api("/api/settings/integrations/sms", {
+            method: "PUT",
+            body: JSON.stringify({
+              provider: String(form.get("provider") || "generic"),
+              apiUrl: String(form.get("smsUrl") || ""),
+              from: String(form.get("smsFrom") || ""),
+              accountSid: String(form.get("sid") || ""),
+              apiKey: apiKey || undefined,
+            }),
+          })
+            .then(() => {
+              setMessage("SMS keys saved.");
+              load();
+            })
+            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Not saved."));
+        }}
+      >
+        <h2 className="font-semibold">SMS provider</h2>
+        <p className="text-sm text-[#526070]">
+          {sms?.configured ? `Key on file (${sms.hint}). Leave blank to keep it.` : "No key yet — messages are simulated."}
+        </p>
+        <label>
+          Provider
+          <select name="provider" className="h-11 rounded-md border border-[#c5ceda] px-3" defaultValue={sms?.provider || "generic"} disabled={!canEdit}>
+            <option value="generic">Generic HTTP (Bearer JSON POST)</option>
+            <option value="twilio">Twilio</option>
+          </select>
+        </label>
+        <label>API URL<Input name="smsUrl" defaultValue={sms?.apiUrl || ""} disabled={!canEdit} /></label>
+        <label>From / sender<Input name="smsFrom" defaultValue={sms?.from || ""} disabled={!canEdit} /></label>
+        <label>Twilio Account SID<Input name="sid" defaultValue={sms?.accountSid || ""} disabled={!canEdit} /></label>
+        <label>API key / Auth token<Input name="smsKey" type="password" placeholder="Leave blank to keep" disabled={!canEdit} /></label>
+        <Button type="submit" disabled={!canEdit || !session.online}>Save SMS keys</Button>
+      </form>
+      <form
+        className="card grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const apiKey = String(form.get("imeiKey") || "");
+          void api("/api/settings/integrations/imei", {
+            method: "PUT",
+            body: JSON.stringify({
+              apiUrl: String(form.get("imeiUrl") || ""),
+              apiKey: apiKey || undefined,
+            }),
+          })
+            .then(() => {
+              setMessage("IMEI keys saved.");
+              load();
+            })
+            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Not saved."));
+        }}
+      >
+        <h2 className="font-semibold">IMEI lookup</h2>
+        <p className="text-sm text-[#526070]">
+          {imei?.configured ? `Key on file (${imei.hint}). Leave blank to keep it.` : "Add a GET API that accepts ?imei= or {imei} in the path."}
+        </p>
+        <label>API URL<Input name="imeiUrl" defaultValue={imei?.apiUrl || ""} disabled={!canEdit} /></label>
+        <label>API key<Input name="imeiKey" type="password" placeholder="Leave blank to keep" disabled={!canEdit} /></label>
+        {error ? <p className="text-[#9b2c2c]">{error}</p> : null}
+        {message ? <p>{message}</p> : null}
+        <Button type="submit" disabled={!canEdit || !session.online}>Save IMEI keys</Button>
       </form>
     </div>
   );

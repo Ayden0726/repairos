@@ -118,6 +118,30 @@ export function Status({ status }: { status: string }) {
 function NewRepair() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
+  const [imei, setImei] = useState("");
+  const [imeiHint, setImeiHint] = useState("");
+
+  async function lookupImei() {
+    setError("");
+    try {
+      const result = await api<{
+        configured: boolean;
+        validChecksum: boolean;
+        brand: string;
+        model: string;
+        message: string;
+        imei: string;
+      }>("/api/imei/lookup", { method: "POST", body: JSON.stringify({ imei }) });
+      setImei(result.imei);
+      if (result.brand) setBrand(result.brand);
+      if (result.model) setModel(result.model);
+      setImeiHint(`${result.message}${result.validChecksum ? " · checksum OK" : " · checksum failed"}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "IMEI lookup failed.");
+    }
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,12 +189,16 @@ function NewRepair() {
             <option value="desktop">Desktop</option>
           </select>
         </label>
-        <label>Brand<Input name="brand" required /></label>
-        <label>Model<Input name="model" required placeholder="Type the model if it is not in a preset" /></label>
+        <label>Brand<Input name="brand" required value={brand} onChange={(event) => setBrand(event.target.value)} /></label>
+        <label>Model<Input name="model" required placeholder="Type the model if it is not in a preset" value={model} onChange={(event) => setModel(event.target.value)} /></label>
         <label>Reported fault<Input name="fault" required /></label>
         <label>Existing damage<Input name="damage" /></label>
         <label>Accessories<Input name="accessories" /></label>
-        <label>IMEI<Input name="imei" /></label>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-[12rem] flex-1">IMEI<Input name="imei" value={imei} onChange={(event) => setImei(event.target.value)} /></label>
+          <Button type="button" variant="secondary" onClick={() => void lookupImei()}>Lookup</Button>
+        </div>
+        {imeiHint ? <p className="text-sm text-[#526070]">{imeiHint}</p> : null}
         <label>Serial number<Input name="serial" /></label>
         <label>Promised date<Input name="promisedOn" type="date" /></label>
         <fieldset className="grid gap-2">

@@ -9,7 +9,7 @@ public static class ClientBrand
     public const string PasswordVaultResource = "WorkshopOS.Client";
     public const string DefaultServerUrl = "http://127.0.0.1:4781";
     /// <summary>Keep in sync with root VERSION.json for each named release.</summary>
-    public const string Version = "2.0.6";
-    public const string Codename = "Quote Bench";
+    public const string Version = "2.0.7";
+    public const string Codename = "Counter Keys";
     public static string VersionLabel => $"{Version} - {Codename}";
 }

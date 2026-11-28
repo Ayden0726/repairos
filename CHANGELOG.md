@@ -2,6 +2,14 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.7 — Counter Keys (2026-11-28)
+
+- **Integrations:** Settings for SMS (Generic HTTP or Twilio) and IMEI lookup API keys; keys stored on the server and masked when read; SMS send uses saved keys (env still works as fallback).
+- **IMEI lookup:** `POST /api/imei/lookup` + New ticket **Lookup** fills make/model when configured.
+- **Services & prices:** add/edit/delete repair services; WinUI Settings also saves markup, default labour, GST, diagnostic fee.
+- Admin can manage pricing alongside the owner.
+- API / client version `2.0.7`.
+
 ## 2.0.6 — Quote Bench (2026-11-28)
 
 - **Quoting restored on WinUI:** labour chooser, authorised labour, draft line remove/+1 qty, discount, summary (parts/labour/discount/GST/total), expiry/status, Quote PDF + Quote SMS, reissue.

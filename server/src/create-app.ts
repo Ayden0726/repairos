@@ -113,6 +113,7 @@ import {
   createWalkIn,
   createWarrantyFromJob,
   deadStock,
+  deletePreset,
   dismissWalkIn,
   getWalkIn,
   importPartsCsv,
@@ -131,6 +132,12 @@ import {
   waitingBoard,
   waitingBoardHtml,
 } from "./shop-features.js";
+import {
+  integrationsPublicStatus,
+  lookupImei,
+  updateImeiIntegration,
+  updateSmsIntegration,
+} from "./integrations.js";
 import {
   cashDrift,
   completeShift,
@@ -405,8 +412,50 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       },
       terms: { draft, published },
       presets,
+      integrations: await integrationsPublicStatus(db),
       user,
     };
+  });
+
+  app.get("/api/settings/integrations", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "pricing.manage")) {
+      throw new HttpError(403, "You do not have permission to view integrations.");
+    }
+    return integrationsPublicStatus(db);
+  });
+
+  app.put("/api/settings/integrations/sms", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        provider: z.enum(["generic", "twilio"]).optional(),
+        apiUrl: z.string().optional(),
+        apiKey: z.string().optional(),
+        from: z.string().optional(),
+        accountSid: z.string().optional(),
+        clearKey: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return updateSmsIntegration(db, user, body);
+  });
+
+  app.put("/api/settings/integrations/imei", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        apiUrl: z.string().optional(),
+        apiKey: z.string().optional(),
+        clearKey: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return updateImeiIntegration(db, user, body);
+  });
+
+  app.post("/api/imei/lookup", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ imei: z.string().min(8) }).parse(request.body);
+    return lookupImei(db, user, body.imei);
   });
 
   app.put("/api/settings/pricing", async (request) => {
@@ -1583,6 +1632,12 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       })
       .parse(request.body);
     return upsertPreset(db, user, body);
+  });
+
+  app.delete("/api/presets/:id", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return deletePreset(db, user, params.id);
   });
 
   app.get("/api/reports/cash-up", async (request) => {

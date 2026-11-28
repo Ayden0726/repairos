@@ -158,6 +158,110 @@
                   HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Integrations — API keys" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Keys stay on the workshop server. The client never stores them. Leave a key blank to keep the saved one."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+
+          <TextBlock Text="SMS provider" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <ComboBox Header="Provider" SelectedIndex="{x:Bind ViewModel.SmsProviderIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Generic HTTP (Bearer JSON POST)" />
+            <ComboBoxItem Content="Twilio" />
+          </ComboBox>
+          <TextBox Header="SMS API URL" Text="{x:Bind ViewModel.SmsApiUrl, Mode=TwoWay}"
+                   PlaceholderText="https://…/messages  (Twilio can leave blank)" />
+          <TextBox Header="From number / sender ID" Text="{x:Bind ViewModel.SmsFrom, Mode=TwoWay}"
+                   PlaceholderText="+61…" />
+          <TextBox Header="Twilio Account SID" Text="{x:Bind ViewModel.SmsAccountSid, Mode=TwoWay}"
+                   PlaceholderText="Only for Twilio" />
+          <TextBlock Text="{x:Bind ViewModel.SmsKeyHint, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <PasswordBox x:Name="SmsKeyBox" Header="SMS API key / Auth Token" PasswordChanged="SmsKey_PasswordChanged" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save SMS keys" Command="{x:Bind ViewModel.SaveSmsIntegrationCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Clear SMS key" Command="{x:Bind ViewModel.ClearSmsKeyCommand}" />
+          </StackPanel>
+
+          <TextBlock Text="IMEI lookup" FontWeight="SemiBold" Margin="0,12,0,0" />
+          <TextBox Header="IMEI API URL" Text="{x:Bind ViewModel.ImeiApiUrl, Mode=TwoWay}"
+                   PlaceholderText="https://…/lookup?imei=  or use {imei} in the path" />
+          <TextBlock Text="{x:Bind ViewModel.ImeiKeyHint, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <PasswordBox x:Name="ImeiKeyBox" Header="IMEI API key" PasswordChanged="ImeiKey_PasswordChanged" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save IMEI keys" Command="{x:Bind ViewModel.SaveImeiIntegrationCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Clear IMEI key" Command="{x:Bind ViewModel.ClearImeiKeyCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Services &amp; prices" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Shop defaults apply when a part has no own sell price. Repair services are used for labour on quotes."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBox Header="Shop markup %" Text="{x:Bind ViewModel.MarkupPercent, Mode=TwoWay}" />
+          <TextBox Header="Default labour $" Text="{x:Bind ViewModel.DefaultLabour, Mode=TwoWay}" />
+          <CheckBox Content="GST registered (customer prices include GST)"
+                    IsChecked="{x:Bind ViewModel.GstRegistered, Mode=TwoWay}" />
+          <TextBox Header="Diagnostic fee $" Text="{x:Bind ViewModel.DiagnosticFee, Mode=TwoWay}" />
+          <ComboBox Header="Diagnostic policy" SelectedIndex="{x:Bind ViewModel.DiagnosticPolicyIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Apply paid diagnostic toward approved repair" />
+            <ComboBoxItem Content="Keep diagnostic fee separate" />
+          </ComboBox>
+          <Button Content="Save pricing" Command="{x:Bind ViewModel.SavePricingCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+
+          <TextBlock Text="Repair services" FontWeight="SemiBold" Margin="0,12,0,0" />
+          <ListView ItemsSource="{x:Bind ViewModel.ServicePresets, Mode=OneWay}" MaxHeight="200" SelectionMode="None">
+            <ListView.ItemTemplate>
+              <DataTemplate xmlns:models="using:WorkshopOS.Client.Models">
+                <Grid ColumnSpacing="8" Padding="0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+                  <Button Grid.Column="1" Content="Edit" Tag="{Binding}" Click="ServiceEdit_Click" Padding="8,2" />
+                  <Button Grid.Column="2" Content="Delete" Tag="{Binding}" Click="ServiceDelete_Click" Padding="8,2" />
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <TextBox Header="Device model" Text="{x:Bind ViewModel.ServiceDeviceModel, Mode=TwoWay}"
+                   PlaceholderText="iPhone 13" />
+          <TextBox Header="Repair type" Text="{x:Bind ViewModel.ServiceRepairType, Mode=TwoWay}"
+                   PlaceholderText="Screen replacement" />
+          <TextBox Header="Part grade (optional)" Text="{x:Bind ViewModel.ServicePartGrade, Mode=TwoWay}"
+                   PlaceholderText="Soft OLED" />
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Labour $" Text="{x:Bind ViewModel.ServiceLabour, Mode=TwoWay}" PlaceholderText="129.00" />
+            <TextBox Grid.Column="1" Header="Minutes" Text="{x:Bind ViewModel.ServiceMinutes, Mode=TwoWay}" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save service" Command="{x:Bind ViewModel.SaveServiceCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Cancel edit" Command="{x:Bind ViewModel.CancelEditServiceCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </Page>

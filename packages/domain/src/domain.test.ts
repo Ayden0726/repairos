@@ -237,9 +237,10 @@ describe("bench timer, access, barcodes, notices", () => {
     expect(benchSeconds(paused, "job", "2026-03-01T01:00:00.000Z")).toBe(600);
   });
 
-  it("keeps reports and pricing on the owner", () => {
+  it("keeps reports on the owner and pricing with owner/admin", () => {
     expect(can("owner", "reports.view")).toBe(true);
     expect(can("admin", "reports.view")).toBe(false);
+    expect(can("admin", "pricing.manage")).toBe(true);
     expect(can("technician", "pricing.manage")).toBe(false);
     expect(can("counter", "payments.take")).toBe(true);
     expect(can("technician", "payments.take")).toBe(false);

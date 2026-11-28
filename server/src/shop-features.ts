@@ -202,6 +202,20 @@ export async function upsertPreset(
   return { id: presetId };
 }
 
+export async function deletePreset(db: Db, actor: Actor, presetId: string) {
+  if (!can(actor.role, "pricing.manage") && !can(actor.role, "users.manage")) {
+    throw new HttpError(403, "You do not have permission to do that.");
+  }
+  const existing = await one(db, `SELECT id, device_model, repair_type FROM presets WHERE id = $1`, [presetId]);
+  if (!existing) throw new HttpError(404, "That repair service was not found.");
+  await db.query(`DELETE FROM presets WHERE id = $1`, [presetId]);
+  await audit(db, actor.id, "preset.delete", "preset", presetId, {
+    device_model: str(existing.device_model),
+    repair_type: str(existing.repair_type),
+  });
+  return { ok: true };
+}
+
 export async function cashUp(db: Db, actor: Actor, day = brisbaneToday()) {
   if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const start = `${day}T00:00:00.000+10:00`;
