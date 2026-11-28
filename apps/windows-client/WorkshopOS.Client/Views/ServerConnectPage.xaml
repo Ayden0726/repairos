@@ -18,7 +18,7 @@
           <TextBlock Text="Connect this PC to the workshop server"
                      FontSize="15" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
-          <TextBlock Text="Shop server on Linux: curl …/get-workshopos.sh | bash. On this PC: scripts\start-server-windows.ps1, then Use this PC. First start opens the owner setup wizard — no default password."
+          <TextBlock Text="Start the API on the host PC, then Use this PC, enter a pairing code (WOS-XXXX), or Find on Wi-Fi. First start opens the owner setup wizard - no default password."
                      TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
 
           <ProgressRing IsActive="{x:Bind ViewModel.Busy, Mode=OneWay}" Width="28" Height="28" HorizontalAlignment="Left" />
@@ -26,6 +26,8 @@
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopDangerBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.LocalPairingHint, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
 
           <Button Content="{x:Bind ViewModel.SavedServerLabel, Mode=OneWay}"
                   Command="{x:Bind ViewModel.UseSavedCommand}"
@@ -40,7 +42,7 @@
                   ToolTipService.ToolTip="Connect to http://127.0.0.1:4781 and open the owner setup wizard when no account exists" />
 
           <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.LocalResetVisibility, Mode=OneWay}">
-            <Button Content="Erase local accounts and open setup wizard"
+            <Button Content="Erase accounts and open setup wizard"
                     Command="{x:Bind ViewModel.ResetLocalAndSetupCommand}"
                     Style="{StaticResource AccentButtonStyle}"
                     HorizontalAlignment="Stretch" />
@@ -49,7 +51,14 @@
                     HorizontalAlignment="Stretch" />
           </StackPanel>
 
-          <Button Content="Find on this Wi‑Fi"
+          <TextBox Header="Pairing code"
+                   Text="{x:Bind ViewModel.PairingCode, Mode=TwoWay}"
+                   PlaceholderText="WOS-ABCD" />
+          <Button Content="Connect with pairing code"
+                  Command="{x:Bind ViewModel.PairWithCodeCommand}"
+                  HorizontalAlignment="Stretch" />
+
+          <Button Content="Find on this Wi-Fi"
                   Command="{x:Bind ViewModel.FindOnWifiCommand}"
                   HorizontalAlignment="Stretch" />
 

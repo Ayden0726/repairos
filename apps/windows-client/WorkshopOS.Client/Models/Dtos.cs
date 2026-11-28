@@ -12,6 +12,17 @@ public sealed class SetupStatusDto
     [JsonPropertyName("needed")] public bool Needed { get; set; }
 }
 
+public sealed class DiscoveryDto
+{
+    [JsonPropertyName("product")] public string Product { get; set; } = "";
+    [JsonPropertyName("pairingCode")] public string PairingCode { get; set; } = "";
+    [JsonPropertyName("shopName")] public string ShopName { get; set; } = "";
+    [JsonPropertyName("setupNeeded")] public bool SetupNeeded { get; set; }
+    [JsonPropertyName("version")] public string Version { get; set; } = "";
+    [JsonPropertyName("codename")] public string Codename { get; set; } = "";
+    [JsonPropertyName("suggestedUrls")] public List<string> SuggestedUrls { get; set; } = new();
+}
+
 public sealed class UserDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";

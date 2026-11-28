@@ -1,113 +1,45 @@
-# Workshop OS v2 — Shop Ready (`2.0.2`)
+# Workshop OS v2 — Open Floor (`2.0.3`)
 
-Native **Windows 11** shop floor app (WinUI 3) + self-hosted **Linux/Docker API** for **TechBench NQ**.
+Native **Windows 11** shop floor app (WinUI 3) + self-hosted **Linux/Docker API** for any repair workshop.
 
-This is the functional **v2** of the same product line as Repair OS / WorkshopOS 1.2.x, published on **[github.com/Ayden0726/repairos](https://github.com/Ayden0726/repairos)**. Each update is a **named release** (version + codename) with matching client and server builds so you can install, compare, and roll back.
+Each update is a **named release** (version + codename) with matching client and server builds.
 
 | | |
 | --- | --- |
-| Current | **2.0.2 — Shop Ready** |
-| Client | `WorkshopOS-Setup-2.0.2.exe` |
+| Current | **2.0.3 — Open Floor** |
+| Client | `WorkshopOS-Setup-2.0.3.exe` |
 | Server | one-command Linux install **or** release tarball |
 | API port | **4781** |
-| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Releases](docs/RELEASES.md) · [GitHub sync](docs/GITHUB_SYNC.md) · [Changelog](CHANGELOG.md) |
+| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) |
 
 ---
 
 ## Linux server — one command
 
-On Ubuntu / Debian / Raspberry Pi OS / most Linux boxes (or WSL with Docker):
-
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
 ```
 
-That installs Git + Docker if needed, clones the repo to `~/workshopos`, writes `.env` secrets, and starts Postgres + API on **4781**.
+Then open `http://127.0.0.1:4781/connect` for the **pairing code**.
 
-Update later:
-
-```bash
-cd ~/workshopos && ./scripts/get-workshopos.sh --update
-# or: ./scripts/restart-workshopos.sh --update
-```
-
-Confirm: `curl http://127.0.0.1:4781/health`
-
----
-
-## Windows client
-
-1. Download **`WorkshopOS-Setup-2.0.2.exe`** from [Releases](https://github.com/Ayden0726/repairos/releases) (preferred), **or** build on a Windows PC (below).
-2. Install on each counter / bench PC.
-3. Open **Workshop OS** → **Use this PC** or enter `http://<server-lan-ip>:4781`.
-4. First empty server → **setup wizard** (no default password). Later: PIN or email sign-in.
-
-### Build Setup.exe (Windows PC) — one command
+## Windows client — build Setup.exe
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1
 ```
 
-Output: `packaging\dist\WorkshopOS-Setup-2.0.2.exe`  
-Needs: Visual Studio 2022 (WinUI / Windows App SDK), .NET 8, and [Inno Setup 6](https://jrsoftware.org/isdl.php).
+Connect with **Use this PC**, a **pairing code** (`WOS-XXXX`), Find on Wi-Fi, or an address. First empty server: owner setup wizard (no default password). **Erase accounts** from the connect screen or Settings (owner) to re-run setup.
 
-Full client + server pack: `.\scripts\build-release.ps1`  
-Release notes: [RELEASE_NOTES_2.0.2.md](RELEASE_NOTES_2.0.2.md)
-
----
-
-## Single Windows PC (API on the counter)
+## Single Windows PC server
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
 ```
 
-Installs Node LTS via winget if needed, then runs the API with embedded PGlite.
-
----
-
-## Put this on GitHub
-
-From a machine where you are logged into GitHub (`gh auth login` or Git Credential Manager):
-
-```bash
-# After cloning / pulling this tree
-chmod +x scripts/*.sh
-./scripts/sync-to-github.sh --force-main --tag v2.0.2
-```
-
-PowerShell:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.2
-```
-
-`--force-main` replaces the old 1.2.x tree on `main` with Workshop OS v2 (history of 1.2.x remains on GitHub via previous commits/tags). See [docs/GITHUB_SYNC.md](docs/GITHUB_SYNC.md).
-
----
-
-## Sign-in (functional)
-
-- No shipped account. Setup wizard creates the owner and signs you in.
-- Email + password, or PIN (tap your name).
-- Staff: **Settings → People**.
-- Leftover local test DB: **Erase local accounts** on the connect screen, or `node scripts/reset-owner.mjs`.
-
-## Shop features
-
-Jobs, quotes, trays, waiting board, walk-ins, inventory, POS, trade-in, Square/SMS (sandbox without keys), owner reports, notifications, offline queue for notes/tray/checks, customer signing + status links. Full list: [docs/FEATURES.md](docs/FEATURES.md).
-
-## Money and time
-
-Amounts in integer cents. Australia/Brisbane. Dates dd/mm/yyyy. GST-inclusive customer prices when registered.
-
 ## Develop
 
 ```bash
 npm install
-npm run dev          # API :4781
+npm run dev
 npm test
-npm run typecheck
 ```
-
-WinUI: `apps/windows-client` · Solution: `WorkshopOS.sln`

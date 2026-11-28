@@ -51,7 +51,6 @@ import {
   loginWithPin,
   logout,
   manualPayment,
-  resetLocalSetup,
   setOwnPin,
   markReady,
   moveTray,
@@ -93,6 +92,14 @@ import type { Db } from "./db.js";
 import { customerPage } from "./public-page.js";
 import { LABEL_JOB, LABEL_REFURB, LABEL_TEST, documentPdf, labelPdf } from "./pdf.js";
 import { jobBundle, linesFor, pricePart, type PartRow } from "./readmodel.js";
+import {
+  connectPortalHtml,
+  discoveryPayload,
+  eraseServer,
+  ensurePairingCode,
+  ownerIdFromBearer,
+  regeneratePairingCode,
+} from "./pairing.js";
 import { APP_VERSION, versionLabel } from "./version.js";
 import {
   cashUp,
@@ -224,6 +231,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       url.startsWith("/s/") ||
       url.startsWith("/api/public-attachments/") ||
       url === "/api/webhooks/square" ||
+      url === "/api/discovery" ||
+      url === "/connect" ||
       url === "/health" ||
       url === "/board";
     if (!allowed) return reply.code(404).send({ error: "Not found." });
@@ -245,6 +254,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.get("/health", async () => {
     const shop = await setting(db, "shop", DEFAULT_SHOP);
     const owner = await one(db, `SELECT id FROM users WHERE role = 'owner' LIMIT 1`);
+    const pairingCode = await ensurePairingCode(db);
     return {
       ok: true,
       time: nowIso(),
@@ -254,7 +264,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       version: APP_VERSION.version,
       codename: APP_VERSION.codename,
       versionLabel: versionLabel(),
-      shopName: shop.name || "TechBench NQ",
+      shopName: (shop.name || "").trim() || "Workshop",
+      pairingCode,
       setupNeeded: !owner,
       port: Number(process.env.PORT ?? 4781),
     };
@@ -265,12 +276,43 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     versionLabel: versionLabel(),
   }));
 
+  app.get("/api/discovery", async (request) => {
+    const host = `${request.protocol}://${request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`}`;
+    return discoveryPayload(db, host);
+  });
+
+  app.get("/connect", async (request, reply) => {
+    const host = `${request.protocol}://${request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`}`;
+    const discovery = await discoveryPayload(db, host);
+    const primary = discovery.suggestedUrls[0] ?? host;
+    return reply.type("text/html").send(connectPortalHtml(discovery, primary));
+  });
+
+  app.post("/api/discovery/regenerate-code", async (request) => {
+    const user = await actor(request);
+    if (user.role !== "owner" && !can(user.role, "users.manage")) {
+      throw new HttpError(403, "Only the owner or an admin can regenerate the pairing code.");
+    }
+    await regeneratePairingCode(db);
+    const host = `${request.protocol}://${request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`}`;
+    return discoveryPayload(db, host);
+  });
+
   app.get("/api/setup", async () => {
     const count = await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM users`);
     return { needed: num(count?.n) === 0 };
   });
 
-  app.post("/api/setup/reset-local", async () => resetLocalSetup(db));
+  // Erase accounts from the WinUI client (local always; Postgres with owner auth or ALLOW_LOCAL_RESET=1).
+  async function handleErase(request: FastifyRequest) {
+    const body = z.object({ confirm: z.string().default("ERASE") }).parse(request.body ?? { confirm: "ERASE" });
+    const ownerId = await ownerIdFromBearer(db, request.headers.authorization);
+    return eraseServer(db, { confirm: body.confirm || "ERASE", ownerId });
+  }
+
+  app.post("/api/setup/erase", async (request) => handleErase(request));
+  app.post("/api/setup/reset-local", async (request) => handleErase(request));
+  app.post("/api/setup/reset", async (request) => handleErase(request));
 
   app.post("/api/setup", async (request) => {
     const body = z
@@ -1343,7 +1385,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!bundle) throw new HttpError(404, "Job not found.");
     const code = jobBarcodePayload(str(bundle.job.number));
     if (!isJobBarcode(code)) throw new HttpError(500, "Job number is not a barcode.");
-    const bytes = await labelPdf({ ...LABEL_JOB, title: "TechBench NQ", code, lines: [`${str(bundle.job.brand)} ${str(bundle.job.model)}`, bundle.job.tray ? `Tray ${str(bundle.job.tray)}` : "No tray"] });
+    const shop = await setting(db, "shop", DEFAULT_SHOP);
+    const bytes = await labelPdf({ ...LABEL_JOB, title: (shop.name || "").trim() || "Workshop", code, lines: [`${str(bundle.job.brand)} ${str(bundle.job.model)}`, bundle.job.tray ? `Tray ${str(bundle.job.tray)}` : "No tray"] });
     return sendPdf(reply, bytes, `${code}.pdf`);
   });
 

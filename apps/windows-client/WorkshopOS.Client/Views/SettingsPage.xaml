@@ -52,8 +52,16 @@
           <TextBlock Text="{x:Bind ViewModel.AppVersionLabel, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <TextBlock Text="{x:Bind ViewModel.ConnectionSummary, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.PairingCodeLabel, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
           <TextBlock Text="{x:Bind ViewModel.SquareSummary, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Button Content="New pairing code" Command="{x:Bind ViewModel.RegeneratePairingCodeCommand}"
+                  HorizontalAlignment="Left"
+                  Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}" />
+          <Button Content="Erase server accounts" Command="{x:Bind ViewModel.EraseServerAccountsCommand}"
+                  HorizontalAlignment="Left"
+                  Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}" />
           <Button Content="Change server" Command="{x:Bind ViewModel.ChangeServerCommand}"
                   HorizontalAlignment="Left" />
         </StackPanel>

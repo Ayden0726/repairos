@@ -2,8 +2,8 @@
   "name": "@workshop/desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "TechBench NQ counter, bench, inventory, and point of sale.",
-  "author": "TechBench NQ",
+  "description": "Workshop OS counter, bench, inventory, and point of sale.",
+  "author": "Workshop OS",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -40,10 +40,10 @@
   },
   "build": {
     "electronVersion": "33.4.11",
-    "appId": "au.com.techbenchnq.workshopos",
+    "appId": "com.workshopos.app",
     "productName": "Workshop OS",
     "executableName": "WorkshopOS",
-    "copyright": "Copyright © TechBench NQ",
+    "copyright": "Copyright © Workshop OS",
     "directories": {
       "output": "release",
       "buildResources": "build"

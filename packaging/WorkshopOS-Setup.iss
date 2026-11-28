@@ -1,6 +1,6 @@
 ; Workshop OS native WinUI installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.2"
+  #define MyAppVersion "2.0.3"
 #endif
 #ifndef PublishDir
   #define PublishDir "out\client"
@@ -10,7 +10,7 @@
 #endif
 
 #define MyAppName "Workshop OS"
-#define MyAppPublisher "TechBench NQ"
+#define MyAppPublisher "Workshop OS"
 #define MyAppExeName "WorkshopOS.Client.exe"
 
 [Setup]

@@ -2,6 +2,13 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.3 — Open Floor (2026-11-28)
+
+- **Erase from client:** `POST /api/setup/erase` (and legacy reset paths) wipe accounts so the setup wizard can run; owner can also erase from Settings. Fixes the “missing erase / Not found” connect-screen error when the API is current.
+- **Pairing codes:** `WOS-XXXX` via `/api/discovery` and `/connect`; WinUI can pair by code on Wi-Fi; Settings shows/regenerates the code.
+- **Not locked to one business:** default shop name is “Workshop”; TechBench NQ removed from client defaults, labels, installer publisher, and connect labels.
+- API / client version `2.0.3`.
+
 ## 2.0.2 — Shop Ready (2026-11-28)
 
 - **One-command Linux install:** `curl …/get-workshopos.sh | bash` installs Git/Docker, clones, writes `.env`, starts Postgres + API on **4781** (same idea as original Repair OS).

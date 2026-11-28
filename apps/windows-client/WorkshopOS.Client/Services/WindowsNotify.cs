@@ -7,7 +7,7 @@ namespace WorkshopOS.Client.Services;
 
 public static class WindowsNotify
 {
-    private const string Aumid = "TechBenchNQ.WorkshopOS";
+    private const string Aumid = "WorkshopOS.Client";
     private static bool _aumidSet;
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

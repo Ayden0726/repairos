@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
-using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
+using WorkshopOS.Client.Models;
 
 namespace WorkshopOS.Client.Services;
 
-public sealed record DiscoveredServer(string Url, string ShopName, bool SetupNeeded);
+public sealed record DiscoveredServer(string Url, string ShopName, bool SetupNeeded, string? PairingCode = null);
 
 public static class ServerDiscovery
 {
@@ -25,6 +25,18 @@ public static class ServerDiscovery
         return value.TrimEnd('/');
     }
 
+    public static string NormalizePairingCode(string? raw)
+    {
+        var value = (raw ?? "").Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        // Allow "WOS-ABCD http://..." paste lines — take the code token only.
+        var token = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0];
+        token = token.Replace(" ", "");
+        if (!token.StartsWith("WOS-", StringComparison.Ordinal) && token.Length == 4)
+            token = "WOS-" + token;
+        return token;
+    }
+
     public static async Task<DiscoveredServer?> ProbeAsync(string url, TimeSpan timeout)
     {
         url = NormalizeUrl(url);
@@ -39,12 +51,58 @@ public static class ServerDiscovery
             if (!string.IsNullOrWhiteSpace(health.Service) &&
                 !string.Equals(health.Service, "workshop-os", StringComparison.OrdinalIgnoreCase))
                 return null;
-            return new DiscoveredServer(url, string.IsNullOrWhiteSpace(health.ShopName) ? "Workshop OS" : health.ShopName!, health.SetupNeeded);
+            var shop = string.IsNullOrWhiteSpace(health.ShopName) ? "Workshop" : health.ShopName!;
+            return new DiscoveredServer(url, shop, health.SetupNeeded, health.PairingCode);
         }
         catch
         {
             return null;
         }
+    }
+
+    public static async Task<DiscoveryDto?> GetDiscoveryAsync(string url, TimeSpan timeout)
+    {
+        url = NormalizeUrl(url);
+        try
+        {
+            using var http = new HttpClient { Timeout = timeout };
+            using var response = await http.GetAsync($"{url}/api/discovery");
+            if (!response.IsSuccessStatusCode) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            return await JsonSerializer.DeserializeAsync<DiscoveryDto>(stream, JsonOptions);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static async Task<DiscoveredServer?> FindByPairingCodeAsync(string pairingCode, TimeSpan budget, CancellationToken ct = default)
+    {
+        var want = NormalizePairingCode(pairingCode);
+        if (string.IsNullOrWhiteSpace(want)) return null;
+
+        var found = await ScanLanAsync(budget, ct);
+        foreach (var server in found)
+        {
+            if (string.Equals(NormalizePairingCode(server.PairingCode), want, StringComparison.OrdinalIgnoreCase))
+                return server;
+            var discovery = await GetDiscoveryAsync(server.Url, TimeSpan.FromMilliseconds(800));
+            if (discovery is not null &&
+                string.Equals(NormalizePairingCode(discovery.PairingCode), want, StringComparison.OrdinalIgnoreCase))
+                return new DiscoveredServer(server.Url, discovery.ShopName, discovery.SetupNeeded, discovery.PairingCode);
+        }
+
+        // Also try localhost discovery even if health probe was slow.
+        var local = await GetDiscoveryAsync(ClientBrand.DefaultServerUrl, TimeSpan.FromSeconds(2));
+        if (local is not null &&
+            string.Equals(NormalizePairingCode(local.PairingCode), want, StringComparison.OrdinalIgnoreCase))
+        {
+            var url = local.SuggestedUrls.FirstOrDefault() ?? ClientBrand.DefaultServerUrl;
+            return new DiscoveredServer(url, local.ShopName, local.SetupNeeded, local.PairingCode);
+        }
+
+        return null;
     }
 
     public static async Task<IReadOnlyList<DiscoveredServer>> ScanLanAsync(TimeSpan budget, CancellationToken ct = default)
@@ -115,6 +173,7 @@ public static class ServerDiscovery
         public bool Ok { get; set; }
         public string? Service { get; set; }
         public string? ShopName { get; set; }
+        public string? PairingCode { get; set; }
         public bool SetupNeeded { get; set; }
     }
 }

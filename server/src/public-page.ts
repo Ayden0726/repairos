@@ -38,7 +38,8 @@ export function customerPage(input: {
             : input.state === "stale"
               ? "This quote changed. Ask the shop for a new link."
               : "This link is not valid.";
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TechBench NQ</title><style>body{font-family:Segoe UI,sans-serif;background:#f4f6f8;margin:0;padding:32px;color:#1c2430}main{max-width:36rem;margin:auto}</style></head><body><main><h1>${esc(text)}</h1></main></body></html>`;
+    const title = esc(input.shopName || "Workshop OS");
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>body{font-family:Segoe UI,sans-serif;background:#f4f6f8;margin:0;padding:32px;color:#1c2430}main{max-width:36rem;margin:auto}</style></head><body><main><h1>${esc(text)}</h1></main></body></html>`;
   }
   const lines = (input.lines ?? [])
     .map(

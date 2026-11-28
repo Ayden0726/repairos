@@ -79,7 +79,26 @@ public sealed class ApiClient
 
     public Task<SetupStatusDto> GetSetupAsync() => GetAsync<SetupStatusDto>("/api/setup");
 
-    public Task ResetLocalSetupAsync() => PostAsync("/api/setup/reset-local", new { });
+    public async Task ResetLocalSetupAsync()
+    {
+        // Prefer /erase (confirm body); fall back to legacy path names for older servers.
+        try
+        {
+            await PostAsync("/api/setup/erase", new { confirm = "ERASE" });
+            return;
+        }
+        catch (InvalidOperationException ex) when (
+            ex.Message.Contains("Not found", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("rejected that (404)", StringComparison.OrdinalIgnoreCase))
+        {
+            await PostAsync("/api/setup/reset-local", new { confirm = "ERASE" });
+        }
+    }
+
+    public Task<DiscoveryDto> GetDiscoveryAsync() => GetAsync<DiscoveryDto>("/api/discovery");
+
+    public Task<DiscoveryDto> RegeneratePairingCodeAsync() =>
+        PostAsync<DiscoveryDto>("/api/discovery/regenerate-code", new { });
 
     public async Task<LoginResponseDto> SetupOwnerAsync(string name, string email, string password, string? pin = null, string? shopName = null, string? shopPhone = null)
     {

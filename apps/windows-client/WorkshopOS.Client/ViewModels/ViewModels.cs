@@ -23,7 +23,7 @@ public partial class ServerConnectViewModel : ObservableObject
         VersionLabel = ClientBrand.VersionLabel;
         HasSavedServer = settings.HasServerUrl;
         SavedServerLabel = settings.HasServerUrl
-            ? $"{settings.LastShopName ?? "Workshop server"} · {settings.ServerUrl}"
+            ? FormatServerLabel(settings.LastShopName, settings.ServerUrl)
             : "";
         foreach (var url in settings.RecentServers) RecentServers.Add(url);
         HasRecentServers = RecentServers.Count > 0;
@@ -33,6 +33,8 @@ public partial class ServerConnectViewModel : ObservableObject
     public ObservableCollection<string> RecentServers { get; } = new();
 
     [ObservableProperty] private string serverUrl = "";
+    [ObservableProperty] private string pairingCode = "";
+    [ObservableProperty] private string? localPairingHint;
     [ObservableProperty] private string? error;
     [ObservableProperty] private string? statusText;
     [ObservableProperty] private string versionLabel = ClientBrand.VersionLabel;
@@ -44,6 +46,12 @@ public partial class ServerConnectViewModel : ObservableObject
     [ObservableProperty] private bool hasRecentServers;
     [ObservableProperty] private string primaryActionLabel = "Continue";
     [ObservableProperty] private bool showLocalReset;
+
+    private static string FormatServerLabel(string? shopName, string? url)
+    {
+        var shop = string.IsNullOrWhiteSpace(shopName) || shopName == "TechBench NQ" ? "Workshop" : shopName.Trim();
+        return $"{shop} · {url}";
+    }
 
     public Visibility SavedServerVisibility => HasSavedServer ? Visibility.Visible : Visibility.Collapsed;
     public Visibility FoundServersVisibility => HasFoundServers ? Visibility.Visible : Visibility.Collapsed;
@@ -138,11 +146,20 @@ public partial class ServerConnectViewModel : ObservableObject
                 throw new InvalidOperationException(
                     "Nothing answered on this PC at http://127.0.0.1:4781. In the workshop-os folder run: powershell -ExecutionPolicy Bypass -File .\\scripts\\start-server-windows.ps1  (installs Node if needed, then starts the API). Or: npm run dev / docker compose up -d --build.");
 
-            _settings.RememberServer(probe.Url, probe.ShopName);
+            var shopName = NeutralShopName(probe.ShopName);
+            _settings.RememberServer(probe.Url, shopName);
             _settings.ClearTokens();
             HasSavedServer = true;
-            SavedServerLabel = $"{probe.ShopName} · {probe.Url}";
+            SavedServerLabel = FormatServerLabel(shopName, probe.Url);
             await _api.PingAsync();
+            try
+            {
+                var discovery = await _api.GetDiscoveryAsync();
+                LocalPairingHint = string.IsNullOrWhiteSpace(discovery.PairingCode)
+                    ? null
+                    : $"Pairing code on this server: {discovery.PairingCode}";
+            }
+            catch { LocalPairingHint = null; }
 
             var setup = await _api.GetSetupAsync();
             var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
@@ -150,14 +167,14 @@ public partial class ServerConnectViewModel : ObservableObject
 
             if (setup.Needed || probe.SetupNeeded)
             {
-                StatusText = "No owner account yet — create one in the setup wizard.";
+                StatusText = "No owner account yet - create one in the setup wizard.";
                 frame.Navigate(typeof(SetupPage));
                 return;
             }
 
             // Local DB already has people from an earlier run — never invent an account, but offer a clean wizard.
             ShowLocalReset = true;
-            StatusText = "This PC already has a workshop. Sign in, or erase local accounts and run the setup wizard.";
+            StatusText = "This PC already has a workshop. Sign in, or erase accounts and run the setup wizard.";
         }
         catch (Exception ex)
         {
@@ -165,6 +182,13 @@ public partial class ServerConnectViewModel : ObservableObject
             StatusText = null;
         }
         finally { Busy = false; }
+    }
+
+    private static string NeutralShopName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Equals("TechBench NQ", StringComparison.OrdinalIgnoreCase))
+            return "Workshop";
+        return name.Trim();
     }
 
     [RelayCommand]
@@ -175,17 +199,60 @@ public partial class ServerConnectViewModel : ObservableObject
         {
             await _api.ResetLocalSetupAsync();
             _settings.ClearTokens();
+            _settings.LastShopName = null;
             ShowLocalReset = false;
-            StatusText = "Local accounts cleared. Create the owner account.";
+            LocalPairingHint = null;
+            StatusText = "Accounts erased on this server. Create the owner account.";
             if (App.MainWindowInstance is MainWindow w)
                 w.AppRootFrame.Navigate(typeof(SetupPage));
         }
         catch (Exception ex)
         {
             var message = ex.Message ?? "";
-            Error = message.Contains("Not found", StringComparison.OrdinalIgnoreCase)
-                ? "The server on this PC is out of date (missing erase). In workshop-os run git pull, restart the API, then try again. Or stop the API, delete the data\\pglite folder, start the API, and press Use this PC."
-                : message;
+            if (message.Contains("Not found", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("rejected that (404)", StringComparison.OrdinalIgnoreCase))
+            {
+                Error = "This API build is too old for erase. Stop the API, run git pull, then: powershell -ExecutionPolicy Bypass -File .\\scripts\\start-server-windows.ps1  Or delete the data\\pglite folder and restart.";
+            }
+            else
+            {
+                Error = message;
+            }
+        }
+        finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private async Task PairWithCodeAsync()
+    {
+        Busy = true; Error = null;
+        StatusText = "Looking for that pairing code on this Wi-Fi...";
+        try
+        {
+            var code = ServerDiscovery.NormalizePairingCode(PairingCode);
+            if (string.IsNullOrWhiteSpace(code))
+                throw new InvalidOperationException("Enter a pairing code like WOS-ABCD (shown on the server at /connect).");
+
+            // If the paste line included a URL, use it directly.
+            var parts = PairingCode.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length >= 2 && parts[^1].Contains("://", StringComparison.Ordinal))
+            {
+                await ConnectToUrlAsync(parts[^1]);
+                return;
+            }
+
+            var match = await ServerDiscovery.FindByPairingCodeAsync(code, TimeSpan.FromSeconds(10));
+            if (match is null)
+                throw new InvalidOperationException("No Workshop OS server with that pairing code answered on this Wi-Fi. Check the code on http://<server>:4781/connect");
+
+            ServerUrl = match.Url;
+            StatusText = $"Found {NeutralShopName(match.ShopName)}. Connecting...";
+            await ConnectToUrlAsync(match.Url);
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            StatusText = null;
         }
         finally { Busy = false; }
     }
@@ -284,9 +351,10 @@ public partial class ServerConnectViewModel : ObservableObject
             if (probe is null)
                 throw new InvalidOperationException("That address did not answer. Check the workshop server is running, and that this PC is on the same network.");
 
-            _settings.RememberServer(probe.Url, probe.ShopName);
+            var shopName = NeutralShopName(probe.ShopName);
+            _settings.RememberServer(probe.Url, shopName);
             HasSavedServer = true;
-            SavedServerLabel = $"{probe.ShopName} · {probe.Url}";
+            SavedServerLabel = FormatServerLabel(shopName, probe.Url);
             await _api.PingAsync();
 
             var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
@@ -296,7 +364,7 @@ public partial class ServerConnectViewModel : ObservableObject
             if (setup.Needed || probe.SetupNeeded)
             {
                 _settings.ClearTokens();
-                StatusText = $"{probe.ShopName} is ready — create the owner account.";
+                StatusText = $"{shopName} is ready - create the owner account.";
                 frame.Navigate(typeof(SetupPage));
                 return;
             }
@@ -306,7 +374,7 @@ public partial class ServerConnectViewModel : ObservableObject
                 try
                 {
                     await _api.MeAsync();
-                    StatusText = $"Signed in to {probe.ShopName}.";
+                    StatusText = $"Signed in to {shopName}.";
                     frame.Navigate(typeof(ShellPage));
                     return;
                 }
@@ -316,7 +384,7 @@ public partial class ServerConnectViewModel : ObservableObject
                 }
             }
 
-            StatusText = $"Connected to {probe.ShopName}. Sign in to continue.";
+            StatusText = $"Connected to {shopName}. Sign in to continue.";
             frame.Navigate(typeof(LoginPage));
         }
         catch (Exception ex)
@@ -339,7 +407,8 @@ public partial class SetupViewModel : ObservableObject
         _api = api;
         _settings = settings;
         _theme = theme;
-        ShopName = settings.LastShopName ?? "TechBench NQ";
+        var remembered = settings.LastShopName;
+        ShopName = string.IsNullOrWhiteSpace(remembered) || remembered == "TechBench NQ" ? "" : remembered;
         ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
         {
             AppThemeMode.Light => 1,
@@ -354,7 +423,7 @@ public partial class SetupViewModel : ObservableObject
     [ObservableProperty] private string stepSubtitle = "";
     [ObservableProperty] private string nextLabel = "Continue";
     [ObservableProperty] private string backLabel = "Back";
-    [ObservableProperty] private string shopName = "TechBench NQ";
+    [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string shopPhone = "";
     [ObservableProperty] private string name = "";
     [ObservableProperty] private string email = "";
@@ -653,6 +722,7 @@ public partial class ShellViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly AuthSession _session;
+    private readonly IAppSettingsStore _settings;
     private readonly NotificationCenter _notifications;
     private readonly TrayIconService _tray;
     private readonly PrintQueueWorker _printQueue;
@@ -661,16 +731,18 @@ public partial class ShellViewModel : ObservableObject
     private int _lastReadyCount = -1;
     private int _lastWalkInCount = -1;
 
-    public ShellViewModel(ApiClient api, AuthSession session, NotificationCenter notifications, TrayIconService tray, PrintQueueWorker printQueue)
+    public ShellViewModel(ApiClient api, AuthSession session, IAppSettingsStore settings, NotificationCenter notifications, TrayIconService tray, PrintQueueWorker printQueue)
     {
         _api = api;
         _session = session;
+        _settings = settings;
         _notifications = notifications;
         _tray = tray;
         _printQueue = printQueue;
         UserDisplay = session.User is null ? "" : $"{session.User.Name} · {session.User.Role}";
         BrandTitle = ClientBrand.AppName;
-        BusinessName = ClientBrand.BusinessName;
+        var shop = _settings.LastShopName;
+        BusinessName = string.IsNullOrWhiteSpace(shop) || shop == "TechBench NQ" ? ClientBrand.BusinessName : shop;
         _api.Changed += RefreshBanner;
         _notifications.Changed += RefreshUnread;
         _notifications.Raised += item => LiveToast?.Invoke(item);
@@ -1413,6 +1485,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool canManagePeople;
     [ObservableProperty] private string connectionSummary = "";
     [ObservableProperty] private string appVersionLabel = "";
+    [ObservableProperty] private string pairingCodeLabel = "Pairing code: …";
     [ObservableProperty] private string squareSummary = "";
     [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string shopPhone = "";
@@ -1478,6 +1551,17 @@ public partial class SettingsViewModel : ObservableObject
                 : $"Square: {settings.Square.Mode}.";
             ConnectionSummary = BuildConnectionSummary(settings.Shop.Name, _settings.ServerUrl);
             _settings.LastShopName = settings.Shop.Name;
+            try
+            {
+                var discovery = await _api.GetDiscoveryAsync();
+                PairingCodeLabel = string.IsNullOrWhiteSpace(discovery.PairingCode)
+                    ? "Pairing code unavailable"
+                    : $"Pairing code: {discovery.PairingCode}  (other PCs enter this on connect)";
+            }
+            catch
+            {
+                PairingCodeLabel = "Pairing code unavailable";
+            }
             await LoadSmsTemplatesAsync();
             await LoadPinStatusAsync();
             if (CanManagePeople) await LoadPeopleAsync();
@@ -1579,6 +1663,35 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RegeneratePairingCodeAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var discovery = await _api.RegeneratePairingCodeAsync();
+            PairingCodeLabel = $"Pairing code: {discovery.PairingCode}  (other PCs enter this on connect)";
+            Info = "New pairing code ready.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task EraseServerAccountsAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            await _api.ResetLocalSetupAsync();
+            _settings.ClearTokens();
+            _settings.LastShopName = null;
+            Info = "Server accounts erased. Create the owner again.";
+            if (App.MainWindowInstance is MainWindow w)
+                w.AppRootFrame.Navigate(typeof(SetupPage));
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
     private async Task SaveShopAsync()
     {
         Info = null; Error = null;
@@ -1654,8 +1767,11 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
-    private static string BuildConnectionSummary(string? shop, string? url) =>
-        $"{(string.IsNullOrWhiteSpace(shop) ? "Workshop OS" : shop)} · {url ?? ClientBrand.DefaultServerUrl}";
+    private static string BuildConnectionSummary(string? shop, string? url)
+    {
+        var name = string.IsNullOrWhiteSpace(shop) || shop == "TechBench NQ" ? "Workshop" : shop;
+        return $"{name} · {url ?? ClientBrand.DefaultServerUrl}";
+    }
 }
 
 public partial class ShiftViewModel : ObservableObject

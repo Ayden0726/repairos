@@ -175,10 +175,10 @@ export type RetentionSettings = { photoDays: number; jobDays: number; financialD
 export type SquareSettings = { accountVerifiedAt: string | null; terminalTestedAt: string | null };
 
 export const DEFAULT_SHOP: ShopSettings = {
-  name: "TechBench NQ",
+  name: "Workshop",
   phone: "",
   email: "",
-  address: "Townsville, Queensland",
+  address: "",
   abn: "",
 };
 export const DEFAULT_PRICING: PricingSettings = {

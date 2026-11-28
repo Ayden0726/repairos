@@ -68,9 +68,13 @@ beforeAll(async () => {
   const badPin = await api("POST", "/api/auth/pin-login", null, { userId: techRow.id, pin: "0000" });
   expect(badPin.status).toBe(401);
   // Local reset is allowed in tests (no DATABASE_URL). Confirms we never require a shipped account.
-  const reset = await api("POST", "/api/setup/reset-local", null, {});
+  const discovery = await api("GET", "/api/discovery", null);
+  expect(discovery.status).toBe(200);
+  expect(discovery.json.pairingCode).toMatch(/^WOS-[A-Z2-9]{4}$/);
+  const reset = await api("POST", "/api/setup/erase", null, { confirm: "ERASE" });
   expect(reset.status).toBe(200);
   expect(reset.json.setupNeeded).toBe(true);
+  expect(reset.json.pairingCode).toMatch(/^WOS-[A-Z2-9]{4}$/);
   const setupAgain = await api("POST", "/api/setup", null, {
     name: "Alex Owner",
     email: "owner@techbench.test",

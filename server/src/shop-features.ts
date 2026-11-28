@@ -370,7 +370,7 @@ export async function waitingBoard(db: Db) {
        created_at`,
   );
   return {
-    shopName: shop.name ?? "TechBench NQ",
+    shopName: (shop.name || "").trim() || "Workshop",
     updatedAt: nowIso(),
     jobs: rows.map((row) => ({
       number: str(row.number),

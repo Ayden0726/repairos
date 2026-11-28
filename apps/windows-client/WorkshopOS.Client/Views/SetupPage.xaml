@@ -22,7 +22,7 @@
           <!-- Step 1: shop -->
           <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step1Visibility, Mode=OneWay}">
             <TextBox Header="Shop name" Text="{x:Bind ViewModel.ShopName, Mode=TwoWay}"
-                     PlaceholderText="TechBench NQ" />
+                     PlaceholderText="My workshop" />
             <TextBox Header="Shop phone" Text="{x:Bind ViewModel.ShopPhone, Mode=TwoWay}"
                      PlaceholderText="07 …" />
           </StackPanel>

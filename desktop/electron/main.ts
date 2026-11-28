@@ -16,7 +16,7 @@ type PcSettings = { apiBase: string; a4Printer: string; labelPrinter: string };
 const defaultSettings: PcSettings = { apiBase: "http://127.0.0.1:4781", a4Printer: "", labelPrinter: "" };
 
 if (process.platform === "win32") {
-  app.setAppUserModelId("au.com.techbenchnq.workshopos");
+  app.setAppUserModelId("com.workshopos.app");
 }
 
 function settingsPath() {
