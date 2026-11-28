@@ -1,6 +1,6 @@
 import { formatAud } from "@workshop/domain";
 import { useEffect, useState } from "react";
-import { api, apiBase, currentToken, printDocument } from "@/api";
+import { ApiError, api, apiBase, currentToken, printDocument } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,7 @@ type Check = { id: string; phase: string; label: string; result: string | null; 
 type Bundle = {
   job: Record<string, string | null>;
   customer: Record<string, string | null> | null;
-  quote: { id: string; status: string; lines: Line[]; summary: Summary } | null;
+  quote: { id: string; status: string; expires_on?: string | null; lines: Line[]; summary: Summary } | null;
   invoice: { id: string; total_cents: number; status: string } | null;
   money: Money;
   needsFreshApproval: boolean;
@@ -47,7 +47,10 @@ export function Ticket({ id }: { id: string }) {
   const [info, setInfo] = useState("");
   const [link, setLink] = useState<{ url: string; qrDataUrl: string; localOnly: boolean } | null>(null);
   const [checkout, setCheckout] = useState<{ checkoutId: string; paymentId: string; amountCents: number; status: string; mode: string } | null>(null);
-  const [labourChoice, setLabourChoice] = useState<{ barcode: string; presets: { id: string; repair_type: string; device_model: string }[] } | null>(null);
+  const [labourChoice, setLabourChoice] = useState<{
+    barcode: string;
+    presets: { id: string; repair_type: string; device_model: string; labour_cents?: number }[];
+  } | null>(null);
 
   function load() {
     void api<Bundle>(`/api/jobs/${id}`)
@@ -91,11 +94,18 @@ export function Ticket({ id }: { id: string }) {
     try {
       await api(`/api/jobs/${id}/quote/scan`, { method: "POST", body: JSON.stringify({ barcode, presetId, authorisedLabourCents }) });
       setLabourChoice(null);
-      setInfo("Part added. Labour is grouped after the parts.");
+      setInfo(authorisedLabourCents != null ? "Part added with authorised labour." : "Part added. Labour is grouped after the parts.");
       load();
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "The part was not added.";
-      if (message.includes("repair service") || message.includes("authorised labour")) {
+      const detail = caught instanceof ApiError
+        ? (caught.detail as { choices?: { id: string; repair_type: string; device_model: string; labour_cents?: number }[]; barcode?: string })
+        : undefined;
+      if (message.includes("repair service") || message.includes("authorised labour") || detail?.choices) {
+        if (detail?.choices?.length) {
+          setLabourChoice({ barcode: detail.barcode || barcode, presets: detail.choices });
+          return;
+        }
         const settings = await api<{ presets: { id: string; repair_type: string; device_model: string }[] }>("/api/settings");
         setLabourChoice({ barcode, presets: settings.presets });
         return;
@@ -197,15 +207,40 @@ export function Ticket({ id }: { id: string }) {
               <Input name="barcode" placeholder="Scan a part" disabled={closed} />
               <Button type="submit" variant="secondary" disabled={!session.online || closed}>Add</Button>
             </form>
-            <LineTable lines={bundle.quote?.summary.lines ?? bundle.quote?.lines ?? []} />
+            <LineTable
+              lines={bundle.quote?.summary.lines ?? bundle.quote?.lines ?? []}
+              canEdit={!closed && session.online && bundle.quote?.status === "draft"}
+              onRemove={(lineId) => void run(() => api(`/api/jobs/${id}/quote/lines/${lineId}`, { method: "DELETE" }), "Line removed.")}
+            />
             {bundle.quote?.summary ? (
               <div className="mt-2 grid gap-1 text-sm">
                 <p>Parts {formatAud(bundle.quote.summary.partsCents)}</p>
                 <p>Labour {formatAud(bundle.quote.summary.labourCents)}</p>
+                {bundle.quote.summary.discountCents !== 0 ? <p>Discount {formatAud(bundle.quote.summary.discountCents)}</p> : null}
                 <p>GST included {formatAud(bundle.quote.summary.gstCents)}</p>
                 <p className="font-semibold">Total {formatAud(bundle.quote.summary.totalCents)}</p>
               </div>
             ) : <p>No quote yet.</p>}
+            {!closed && session.online ? (
+              <form
+                className="mt-2 flex flex-wrap gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const data = new FormData(event.currentTarget);
+                  const description = String(data.get("discountLabel") || "Discount");
+                  const amountCents = dollarsToCents(String(data.get("discount")));
+                  void run(
+                    () => api(`/api/jobs/${id}/quote/discount`, { method: "POST", body: JSON.stringify({ description, amountCents }) }),
+                    "Discount added.",
+                  );
+                  event.currentTarget.reset();
+                }}
+              >
+                <Input name="discountLabel" placeholder="Discount label" defaultValue="Goodwill discount" />
+                <Input name="discount" placeholder="Amount, e.g. 20.00" />
+                <Button type="submit" variant="secondary">Add discount</Button>
+              </form>
+            ) : null}
             <div className="mt-2 flex flex-wrap gap-2">
               <Button disabled={!session.online || closed} onClick={() => void run(() => api(`/api/jobs/${id}/quote/issue`, { method: "POST" }), "Quote issued.")}>Issue quote</Button>
               <Button disabled={!session.online || closed} onClick={() => void run(() => api(`/api/jobs/${id}/quote/approve`, { method: "POST", body: "{}", idempotency: true }), "Quote approved and stock reserved.")}>Approve quote</Button>
@@ -264,7 +299,10 @@ export function Ticket({ id }: { id: string }) {
           </DialogHeader>
           <div className="grid gap-2">
             {labourChoice?.presets.map((preset) => (
-              <Button key={preset.id} variant="secondary" onClick={() => void scan(labourChoice.barcode, preset.id)}>{preset.device_model} · {preset.repair_type}</Button>
+              <Button key={preset.id} variant="secondary" onClick={() => void scan(labourChoice.barcode, preset.id)}>
+                {preset.device_model} · {preset.repair_type}
+                {preset.labour_cents != null ? ` · ${formatAud(preset.labour_cents)}` : ""}
+              </Button>
             ))}
           </div>
           {session.user?.role === "owner" || session.user?.role === "admin" ? (
@@ -279,13 +317,30 @@ export function Ticket({ id }: { id: string }) {
   );
 }
 
-function LineTable({ lines }: { lines: Line[] }) {
+function LineTable({
+  lines,
+  canEdit = false,
+  onRemove,
+}: {
+  lines: Line[];
+  canEdit?: boolean;
+  onRemove?: (lineId: string) => void;
+}) {
   if (lines.length === 0) return <p>No lines yet. Scanning a part does not take it out of stock.</p>;
   return (
     <table className="data">
       <tbody>
         {lines.map((line) => (
-          <tr key={line.id}><td>{line.description}</td><td className="w-12">{line.qty}</td><td className="w-24">{formatAud(line.unitCents * line.qty)}</td></tr>
+          <tr key={line.id}>
+            <td>{line.kind === "labour" ? "Labour · " : line.kind === "discount" ? "Discount · " : ""}{line.description}</td>
+            <td className="w-12">{line.qty}</td>
+            <td className="w-24">{formatAud(line.unitCents * line.qty)}</td>
+            <td className="w-20">
+              {canEdit && onRemove ? (
+                <Button size="sm" variant="secondary" onClick={() => onRemove(line.id)}>Remove</Button>
+              ) : null}
+            </td>
+          </tr>
         ))}
       </tbody>
     </table>

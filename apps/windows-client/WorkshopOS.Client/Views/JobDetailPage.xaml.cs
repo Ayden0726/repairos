@@ -40,4 +40,22 @@ public sealed partial class JobDetailPage : Page
         if (sender is Button { Tag: string status })
             await ViewModel.AdvanceStatusCommand.ExecuteAsync(status);
     }
+
+    private async void LabourChoice_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.LabourChoiceDto choice })
+            await ViewModel.ChooseLabourCommand.ExecuteAsync(choice);
+    }
+
+    private async void QuoteRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.QuoteLineDto line })
+            await ViewModel.RemoveQuoteLineCommand.ExecuteAsync(line);
+    }
+
+    private async void QuoteQty_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.QuoteLineDto line })
+            await ViewModel.BumpQuoteQtyCommand.ExecuteAsync(line);
+    }
 }

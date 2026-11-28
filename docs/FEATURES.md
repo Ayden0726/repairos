@@ -18,7 +18,7 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Barcode wedge / shell search** — Scan or type; phone opens Customers, one job opens the ticket.
 - **Ticket workspace** — Workflow stage + next action; advance status buttons; notes history + status timeline; tray/bay; priority and promise editors; checks; quote (issue / approve / **decline**); payments; ready; handover; warranty; customer links.
 - **Workflow API** — `GET /api/jobs/:id/workflow` returns stage, allowed manual statuses, and suggested next actions.
-- **Quote** — Scan parts, labour/presets, issue → approve (reserves stock); decline; reissue; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
+- **Quote** — Scan parts → labour chooser / authorised labour; draft edit (remove line, qty, discount); summary with GST; issue → approve (reserves stock); decline; reissue; Quote PDF / SMS; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
 - **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
 - **Handover** — Collector name + rehearsal checklist; clears tray.
 - **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.

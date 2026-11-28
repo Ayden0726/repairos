@@ -2,6 +2,13 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.6 — Quote Bench (2026-11-28)
+
+- **Quoting restored on WinUI:** labour chooser, authorised labour, draft line remove/+1 qty, discount, summary (parts/labour/discount/GST/total), expiry/status, Quote PDF + Quote SMS, reissue.
+- **API:** `DELETE` / `PATCH` draft quote lines; scan `409` returns `labour_required` choices for the client.
+- **Electron ticket:** discount form, remove line, labour prices from the API payload.
+- API / client version `2.0.6`.
+
 ## 2.0.5 — Ticket Deck (2026-11-28)
 
 - **New ticket intake overhaul:** scan → customer reuse → device type/make/model/IMEI/serial/damage/accessories → fault chips → promise date picker → intake mode → priority; client-side required-field checks; optional terms-on-check-in.

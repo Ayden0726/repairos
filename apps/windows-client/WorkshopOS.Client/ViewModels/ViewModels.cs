@@ -1156,10 +1156,24 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string explainText = "";
     [ObservableProperty] private string statusLinkText = "";
     [ObservableProperty] private string conflictText = "";
+    [ObservableProperty] private string quoteStatusText = "";
+    [ObservableProperty] private string quoteSummaryText = "";
+    [ObservableProperty] private string quotePolicyText = "";
+    [ObservableProperty] private string discountDescription = "Goodwill discount";
+    [ObservableProperty] private string discountAmount = "";
+    [ObservableProperty] private string authorisedLabourAmount = "";
+    [ObservableProperty] private string pendingLabourBarcode = "";
+    [ObservableProperty] private bool showLabourChooser;
+    [ObservableProperty] private Visibility labourChooserVisibility = Visibility.Collapsed;
+    [ObservableProperty] private bool quoteIsDraft;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
-    public ObservableCollection<string> QuoteLines { get; } = new();
+    public ObservableCollection<QuoteLineDto> QuoteLines { get; } = new();
+    public ObservableCollection<LabourChoiceDto> LabourChoices { get; } = new();
+
+    partial void OnShowLabourChooserChanged(bool value) =>
+        LabourChooserVisibility = value ? Visibility.Visible : Visibility.Collapsed;
     public ObservableCollection<string> Payments { get; } = new();
     public ObservableCollection<CheckDto> Checks { get; } = new();
     public ObservableCollection<PresetDto> Presets { get; } = new();
@@ -1204,9 +1218,35 @@ public partial class JobDetailViewModel : ObservableObject
             TrayLocation = Bundle.Job.Tray ?? "";
             PartsEta = Bundle.Job.PartsEta ?? "";
             PartsEtaNote = Bundle.Job.PartsEtaNote ?? "";
+            QuotePolicyText = Bundle.PolicyText ?? "";
+            QuoteIsDraft = string.Equals(Bundle.Quote?.Status, "draft", StringComparison.OrdinalIgnoreCase);
+            var quoteStatus = Bundle.Quote?.Status ?? "none";
+            QuoteStatusText = quoteStatus switch
+            {
+                "draft" => $"Draft quote v{Bundle.Quote!.Version}",
+                "issued" => $"Issued quote v{Bundle.Quote!.Version}" + (string.IsNullOrWhiteSpace(Bundle.Quote.ExpiresOn) ? "" : $" · expires {Bundle.Quote.ExpiresOn}"),
+                "approved" => $"Approved quote v{Bundle.Quote!.Version}",
+                "declined" => "Quote declined",
+                "superseded" => "Superseded quote",
+                _ => "No quote yet — scan a part to start"
+            };
+            if (Bundle.NeedsFreshApproval)
+                QuoteStatusText += " · needs fresh approval before another charge";
+            var summary = Bundle.Quote?.Summary;
+            if (summary is not null)
+            {
+                var discountBit = summary.DiscountCents == 0 ? "" : $" · Discount {Money.Aud(summary.DiscountCents)}";
+                QuoteSummaryText =
+                    $"Parts {Money.Aud(summary.PartsCents)} · Labour {Money.Aud(summary.LabourCents)}{discountBit}"
+                    + $" · GST incl. {Money.Aud(summary.GstCents)} · Total {Money.Aud(summary.TotalCents)}";
+            }
+            else
+            {
+                QuoteSummaryText = "Scanning a part does not take it out of stock until the quote is approved.";
+            }
             QuoteLines.Clear();
-            foreach (var line in Bundle.Quote?.Lines ?? [])
-                QuoteLines.Add($"{line.Description} · {line.Qty} · {Money.Aud(line.UnitCents * line.Qty)}");
+            foreach (var line in Bundle.Quote?.Summary?.Lines ?? Bundle.Quote?.Lines ?? [])
+                QuoteLines.Add(line);
             Payments.Clear();
             foreach (var p in Bundle.Payments)
                 Payments.Add($"{p.Kind} · {Money.Aud(p.AmountCents)} · {p.Status} · {p.Method}" + (p.Sandbox == 1 ? " · sandbox" : ""));
@@ -1259,12 +1299,24 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task ScanPartAsync()
     {
+        await ScanPartInternalAsync(ScanBarcode.Trim());
+    }
+
+    private async Task ScanPartInternalAsync(string barcode, string? presetId = null, long? authorisedLabourCents = null)
+    {
+        if (string.IsNullOrWhiteSpace(barcode))
+        {
+            Error = "Scan or type a part barcode.";
+            return;
+        }
         try
         {
-            await _api.ScanQuoteAsync(JobId, ScanBarcode.Trim());
+            Error = null;
+            await _api.ScanQuoteAsync(JobId, barcode, presetId, authorisedLabourCents);
+            ClearLabourChooser();
             try
             {
-                var conflicts = await _api.GetPartConflictsAsync(ScanBarcode.Trim(), Bundle?.Job.Model);
+                var conflicts = await _api.GetPartConflictsAsync(barcode, Bundle?.Job.Model);
                 ConflictText = conflicts.Warnings.Count == 0
                     ? ""
                     : string.Join(" ", conflicts.Warnings);
@@ -1272,7 +1324,101 @@ public partial class JobDetailViewModel : ObservableObject
             }
             catch { ConflictText = ""; }
             ScanBarcode = "";
-            Info = "Part added.";
+            Info = authorisedLabourCents is not null
+                ? "Part added with authorised labour."
+                : presetId is not null
+                    ? "Part and labour added from the repair service."
+                    : "Part added. Labour sits after the parts.";
+            await LoadAsync();
+        }
+        catch (QuoteLabourRequiredException ex)
+        {
+            PendingLabourBarcode = string.IsNullOrWhiteSpace(ex.Barcode) ? barcode : ex.Barcode;
+            LabourChoices.Clear();
+            foreach (var choice in ex.Choices) LabourChoices.Add(choice);
+            if (LabourChoices.Count == 0)
+            {
+                foreach (var preset in Presets)
+                {
+                    LabourChoices.Add(new LabourChoiceDto
+                    {
+                        Id = preset.Id,
+                        RepairType = preset.RepairType,
+                        DeviceModel = preset.DeviceModel,
+                        LabourCents = preset.LabourCents,
+                        EstimatedMinutes = preset.EstimatedMinutes
+                    });
+                }
+            }
+            ShowLabourChooser = true;
+            Error = ex.Message;
+            Info = "Choose the repair service, or enter an authorised labour amount.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task ChooseLabourAsync(LabourChoiceDto? choice)
+    {
+        if (choice is null || string.IsNullOrWhiteSpace(PendingLabourBarcode)) return;
+        await ScanPartInternalAsync(PendingLabourBarcode, choice.Id);
+    }
+
+    [RelayCommand] private async Task UseAuthorisedLabourAsync()
+    {
+        if (string.IsNullOrWhiteSpace(PendingLabourBarcode)) return;
+        try
+        {
+            var cents = ParseDollarsToCents(AuthorisedLabourAmount);
+            if (cents < 0) throw new InvalidOperationException("Enter authorised labour as dollars, e.g. 85.00.");
+            await ScanPartInternalAsync(PendingLabourBarcode, authorisedLabourCents: cents);
+            AuthorisedLabourAmount = "";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private void CancelLabourChooser() => ClearLabourChooser();
+
+    private void ClearLabourChooser()
+    {
+        ShowLabourChooser = false;
+        PendingLabourBarcode = "";
+        LabourChoices.Clear();
+        AuthorisedLabourAmount = "";
+    }
+
+    [RelayCommand] private async Task RemoveQuoteLineAsync(QuoteLineDto? line)
+    {
+        if (line is null) return;
+        try
+        {
+            await _api.RemoveQuoteLineAsync(JobId, line.Id);
+            Info = $"Removed {line.Description}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task BumpQuoteQtyAsync(QuoteLineDto? line)
+    {
+        if (line is null) return;
+        try
+        {
+            await _api.SetQuoteLineQtyAsync(JobId, line.Id, line.Qty + 1);
+            Info = $"Qty for {line.Description} is now {line.Qty + 1}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task AddDiscountAsync()
+    {
+        try
+        {
+            var cents = ParseDollarsToCents(DiscountAmount);
+            if (cents <= 0) throw new InvalidOperationException("Enter the discount as dollars, e.g. 20.00.");
+            await _api.AddQuoteDiscountAsync(JobId, string.IsNullOrWhiteSpace(DiscountDescription) ? "Discount" : DiscountDescription.Trim(), cents);
+            DiscountAmount = "";
+            Info = "Discount added to the draft quote.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -1280,20 +1426,51 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task IssueQuoteAsync()
     {
-        try { await _api.IssueQuoteAsync(JobId); Info = "Quote issued."; await LoadAsync(); }
+        try { await _api.IssueQuoteAsync(JobId); Info = "Quote issued — send PDF or SMS to the customer."; await LoadAsync(); }
         catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand] private async Task ApproveQuoteAsync()
     {
-        try { await _api.ApproveQuoteAsync(JobId); Info = "Quote approved."; await LoadAsync(); }
+        try { await _api.ApproveQuoteAsync(JobId); Info = "Quote approved and stock reserved."; await LoadAsync(); }
         catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand] private async Task DeclineQuoteAsync()
     {
-        try { await _api.DeclineQuoteAsync(JobId); Info = "Quote declined — back to diagnosing."; await LoadAsync(); }
+        try { await _api.DeclineQuoteAsync(JobId); Info = "Quote declined. The diagnostic fee stays payable."; await LoadAsync(); }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task QuotePdfAsync()
+    {
+        try
+        {
+            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/quote.pdf", "Quote PDF", JobId);
+            Info = "Quote PDF queued for print.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SmsQuoteAsync()
+    {
+        try
+        {
+            var sms = await _api.SendJobSmsAsync(JobId, "quote");
+            Info = sms.Duplicate ? "Quote SMS already sent." : $"SMS {sms.Status}: {sms.Body}";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private static long ParseDollarsToCents(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return -1;
+        var text = raw.Trim().Replace("$", "", StringComparison.Ordinal).Replace("A", "", StringComparison.OrdinalIgnoreCase);
+        if (!decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var dollars)
+            && !decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.CurrentCulture, out dollars))
+            return -1;
+        return (long)Math.Round(dollars * 100m, MidpointRounding.AwayFromZero);
     }
 
     [RelayCommand] private async Task AdvanceStatusAsync(string? status)
@@ -1442,16 +1619,17 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task ApplyPresetAsync()
     {
-        try
+        if (string.IsNullOrWhiteSpace(SelectedPresetId))
         {
-            if (string.IsNullOrWhiteSpace(SelectedPresetId)) throw new InvalidOperationException("Pick a fault preset.");
-            if (string.IsNullOrWhiteSpace(ScanBarcode)) throw new InvalidOperationException("Scan the part for that repair.");
-            await _api.ScanQuoteWithPresetAsync(JobId, ScanBarcode.Trim(), SelectedPresetId);
-            ScanBarcode = "";
-            Info = "Preset labour and part added.";
-            await LoadAsync();
+            Error = "Pick a fault preset.";
+            return;
         }
-        catch (Exception ex) { Error = ex.Message; }
+        if (string.IsNullOrWhiteSpace(ScanBarcode))
+        {
+            Error = "Scan the part for that repair.";
+            return;
+        }
+        await ScanPartInternalAsync(ScanBarcode.Trim(), SelectedPresetId);
     }
 
     [RelayCommand] private async Task HandoverAsync()

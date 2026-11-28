@@ -24,7 +24,6 @@
             <Button Content="Mark ready" Command="{x:Bind ViewModel.ReadyCommand}" />
             <Button Content="Queue label" Command="{x:Bind ViewModel.PrintLabelCommand}" />
             <Button Content="Status link" Command="{x:Bind ViewModel.StatusLinkCommand}" />
-            <Button Content="Reissue quote" Command="{x:Bind ViewModel.ReissueQuoteCommand}" />
           </StackPanel>
           <TextBlock Text="Advance status" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <ItemsControl ItemsSource="{x:Bind ViewModel.AllowedStatuses, Mode=OneWay}">
@@ -129,21 +128,79 @@
 
         <Border Grid.Column="2" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
           <StackPanel Spacing="8">
-            <TextBlock Text="Quote / payments / handover" FontWeight="SemiBold" />
-            <ComboBox Header="Fault preset" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
+            <TextBlock Text="Quote" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.QuoteStatusText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopAccentBrush}" />
+            <TextBlock Text="{x:Bind ViewModel.QuotePolicyText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <ComboBox Header="Fault preset (optional)" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
                       SelectedValuePath="Id" DisplayMemberPath="RepairType"
                       SelectedValue="{x:Bind ViewModel.SelectedPresetId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-            <TextBox Header="Scan a part" Text="{x:Bind ViewModel.ScanBarcode, Mode=TwoWay}" />
+            <TextBox Header="Scan a part" Text="{x:Bind ViewModel.ScanBarcode, Mode=TwoWay}" PlaceholderText="Barcode / SKU" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Add part" Command="{x:Bind ViewModel.ScanPartCommand}" />
-              <Button Content="Apply preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Add part" Command="{x:Bind ViewModel.ScanPartCommand}" Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Apply preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" />
             </StackPanel>
-            <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" Height="100" />
+
+            <Border Background="{ThemeResource WorkshopPageBackgroundBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                    BorderThickness="1" CornerRadius="6" Padding="8"
+                    Visibility="{x:Bind ViewModel.LabourChooserVisibility, Mode=OneWay}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Choose the repair service" FontWeight="SemiBold" />
+                <TextBlock Text="Labour is added once for the service you pick. Scanning does not deduct stock." TextWrapping="Wrap" FontSize="12"
+                           Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.LabourChoices, Mode=OneWay}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:LabourChoiceDto">
+                      <Button Content="{x:Bind DisplayLabel}" Tag="{x:Bind}" Margin="0,0,0,6"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                              Click="LabourChoice_Click" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBox Header="Authorised labour (dollars)" Text="{x:Bind ViewModel.AuthorisedLabourAmount, Mode=TwoWay}"
+                         PlaceholderText="e.g. 85.00" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Use this labour" Command="{x:Bind ViewModel.UseAuthorisedLabourCommand}" Style="{StaticResource AccentButtonStyle}" />
+                  <Button Content="Cancel" Command="{x:Bind ViewModel.CancelLabourChooserCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" MaxHeight="180" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:QuoteLineDto">
+                  <Grid ColumnSpacing="6" Padding="0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+                    <Button Grid.Column="1" Content="+1" Tag="{x:Bind}" Click="QuoteQty_Click" Padding="8,2" ToolTipService.ToolTip="Increase quantity" />
+                    <Button Grid.Column="2" Content="Remove" Tag="{x:Bind}" Click="QuoteRemove_Click" Padding="8,2" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock Text="{x:Bind ViewModel.QuoteSummaryText, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold" />
+
+            <TextBox Header="Discount description" Text="{x:Bind ViewModel.DiscountDescription, Mode=TwoWay}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Header="Discount $" Text="{x:Bind ViewModel.DiscountAmount, Mode=TwoWay}" Width="120" PlaceholderText="20.00" />
+              <Button Content="Add discount" Command="{x:Bind ViewModel.AddDiscountCommand}" VerticalAlignment="Bottom" />
+            </StackPanel>
+
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="Issue" Command="{x:Bind ViewModel.IssueQuoteCommand}" />
               <Button Content="Approve" Command="{x:Bind ViewModel.ApproveQuoteCommand}" Style="{StaticResource AccentButtonStyle}" />
               <Button Content="Decline" Command="{x:Bind ViewModel.DeclineQuoteCommand}" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Quote PDF" Command="{x:Bind ViewModel.QuotePdfCommand}" />
+              <Button Content="Quote SMS" Command="{x:Bind ViewModel.SmsQuoteCommand}" />
+              <Button Content="Reissue" Command="{x:Bind ViewModel.ReissueQuoteCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="Payments / handover" FontWeight="SemiBold" Margin="0,8,0,0" />
             <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}" />
             <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}" Style="{StaticResource AccentButtonStyle}" />
             <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" Height="80" />

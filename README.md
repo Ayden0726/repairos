@@ -1,4 +1,4 @@
-# Workshop OS v2 — Ticket Deck (`2.0.5`)
+# Workshop OS v2 — Quote Bench (`2.0.6`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted **Linux/Docker API** for any repair workshop.
 
@@ -6,8 +6,8 @@ Each update is a **named release** (version + codename) with matching client and
 
 | | |
 | --- | --- |
-| Current | **2.0.5 — Ticket Deck** |
-| Client | `WorkshopOS-Setup-2.0.5.exe` |
+| Current | **2.0.6 — Quote Bench** |
+| Client | `WorkshopOS-Setup-2.0.6.exe` |
 | Server | one-command Linux install **or** release tarball |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) |

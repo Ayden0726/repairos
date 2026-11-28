@@ -163,6 +163,9 @@ public sealed class JobBundleDto
     [JsonPropertyName("attachments")] public List<AttachmentDto> Attachments { get; set; } = new();
     [JsonPropertyName("margin")] public MarginDto? Margin { get; set; }
     [JsonPropertyName("workflow")] public JobWorkflowDto? Workflow { get; set; }
+    [JsonPropertyName("needsFreshApproval")] public bool NeedsFreshApproval { get; set; }
+    [JsonPropertyName("pendingTotalCents")] public long? PendingTotalCents { get; set; }
+    [JsonPropertyName("policyText")] public string? PolicyText { get; set; }
 }
 
 public sealed class JobEventDto
@@ -253,6 +256,22 @@ public sealed class QuoteDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("version")] public int Version { get; set; }
+    [JsonPropertyName("expires_on")] public string? ExpiresOn { get; set; }
+    [JsonPropertyName("issued_at")] public string? IssuedAt { get; set; }
+    [JsonPropertyName("total_cents")] public long? TotalCents { get; set; }
+    [JsonPropertyName("gst_cents")] public long? GstCents { get; set; }
+    [JsonPropertyName("lines")] public List<QuoteLineDto> Lines { get; set; } = new();
+    [JsonPropertyName("summary")] public QuoteSummaryDto? Summary { get; set; }
+}
+
+public sealed class QuoteSummaryDto
+{
+    [JsonPropertyName("partsCents")] public long PartsCents { get; set; }
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+    [JsonPropertyName("discountCents")] public long DiscountCents { get; set; }
+    [JsonPropertyName("gstCents")] public long GstCents { get; set; }
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
     [JsonPropertyName("lines")] public List<QuoteLineDto> Lines { get; set; } = new();
 }
 
@@ -263,6 +282,41 @@ public sealed class QuoteLineDto
     [JsonPropertyName("qty")] public int Qty { get; set; }
     [JsonPropertyName("unitCents")] public long UnitCents { get; set; }
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("sku")] public string? Sku { get; set; }
+
+    public string DisplayLine =>
+        $"{KindLabel}{Description} · ×{Qty} · {Services.Money.Aud(UnitCents * Qty)}";
+
+    private string KindLabel => Kind switch
+    {
+        "labour" => "Labour · ",
+        "discount" => "Discount · ",
+        "consumable" => "Consumable · ",
+        "part" => "Part · ",
+        _ => ""
+    };
+}
+
+public sealed class LabourChoiceDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("repair_type")] public string RepairType { get; set; } = "";
+    [JsonPropertyName("device_model")] public string DeviceModel { get; set; } = "";
+    [JsonPropertyName("labour_cents")] public long LabourCents { get; set; }
+    [JsonPropertyName("estimated_minutes")] public int EstimatedMinutes { get; set; }
+
+    public string DisplayLabel =>
+        string.IsNullOrWhiteSpace(DeviceModel)
+            ? $"{RepairType} · {Services.Money.Aud(LabourCents)}"
+            : $"{DeviceModel} · {RepairType} · {Services.Money.Aud(LabourCents)}";
+}
+
+public sealed class ApiErrorDetailDto
+{
+    [JsonPropertyName("error")] public string? Error { get; set; }
+    [JsonPropertyName("code")] public string? Code { get; set; }
+    [JsonPropertyName("barcode")] public string? Barcode { get; set; }
+    [JsonPropertyName("choices")] public List<LabourChoiceDto>? Choices { get; set; }
 }
 
 public sealed class InvoiceDto

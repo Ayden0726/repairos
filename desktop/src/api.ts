@@ -22,9 +22,11 @@ export function defaultApiBase() {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  detail: Record<string, unknown>;
+  constructor(status: number, message: string, detail: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -146,8 +148,11 @@ export async function api<T>(path: string, init: RequestInit & { idempotency?: b
     return undefined as T;
   }
   const text = await response.text();
-  const json = text ? (JSON.parse(text) as { error?: string }) : {};
-  if (!response.ok) throw new ApiError(response.status, json.error || "The server rejected that.");
+  const json = text ? (JSON.parse(text) as { error?: string } & Record<string, unknown>) : {};
+  if (!response.ok) {
+    const { error, ...detail } = json;
+    throw new ApiError(response.status, error || "The server rejected that.", detail);
+  }
   if (method === "GET" && text) await offlineCacheSet(cacheKey(method, path), text);
   return json as T;
 }

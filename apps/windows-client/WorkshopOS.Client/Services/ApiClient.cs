@@ -198,12 +198,31 @@ public sealed class ApiClient
     public Task DeliverTermsAsync(string jobId) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/terms", new { method = "in_person" });
 
-    public Task ScanQuoteAsync(string jobId, string barcode, string? presetId = null) =>
-        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/scan", new { barcode, presetId });
+    public Task ScanQuoteAsync(
+        string jobId,
+        string barcode,
+        string? presetId = null,
+        long? authorisedLabourCents = null,
+        int? qty = null) =>
+        PostAsync(
+            $"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/scan",
+            new { barcode, presetId, authorisedLabourCents, qty });
+
+    public Task AddQuoteDiscountAsync(string jobId, string description, long amountCents) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/discount", new { description, amountCents });
+
+    public Task RemoveQuoteLineAsync(string jobId, string lineId) =>
+        DeleteAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/lines/{Uri.EscapeDataString(lineId)}");
+
+    public Task SetQuoteLineQtyAsync(string jobId, string lineId, int qty) =>
+        PatchAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/lines/{Uri.EscapeDataString(lineId)}", new { qty });
 
     public Task IssueQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/issue", new { }, idempotent: true);
     public Task ApproveQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/approve", new { }, idempotent: true);
     public Task DeclineQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/decline", new { });
+
+    public string QuotePdfUrl(string jobId) => $"{BaseUrl}/api/jobs/{Uri.EscapeDataString(jobId)}/quote.pdf";
+    public string InvoicePdfUrl(string jobId) => $"{BaseUrl}/api/jobs/{Uri.EscapeDataString(jobId)}/invoice.pdf";
 
     public Task ChangeJobStatusAsync(string jobId, string status, string? note = null) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/status", new { status, note = note ?? "" });
@@ -310,7 +329,7 @@ public sealed class ApiClient
     public Task SavePresetAsync(object body) => PostAsync("/api/presets", body);
 
     public Task ScanQuoteWithPresetAsync(string jobId, string barcode, string presetId) =>
-        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/scan", new { barcode, presetId });
+        ScanQuoteAsync(jobId, barcode, presetId);
 
     public Task<CashUpDto> GetCashUpAsync(string? day = null)
     {
@@ -421,12 +440,16 @@ public sealed class ApiClient
         {
             using var response = await _http.SendAsync(request);
             IsOnline = true;
-            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));
+            if (!response.IsSuccessStatusCode) throw await BuildApiExceptionAsync(response);
             if (typeof(T) == typeof(object) || response.StatusCode == System.Net.HttpStatusCode.NoContent)
                 return default!;
             var text = await response.Content.ReadAsStringAsync();
             if (string.IsNullOrWhiteSpace(text)) return default!;
             return JsonSerializer.Deserialize<T>(text, JsonOptions)!;
+        }
+        catch (QuoteLabourRequiredException)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -451,7 +474,27 @@ public sealed class ApiClient
         };
         ApplyAuth(request);
         using var response = await _http.SendAsync(request);
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));
+        if (!response.IsSuccessStatusCode) throw await BuildApiExceptionAsync(response);
+    }
+
+    private async Task DeleteAsync(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{BaseUrl}{path}");
+        ApplyAuth(request);
+        using var response = await _http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw await BuildApiExceptionAsync(response);
+    }
+
+    private async Task PatchAsync(string path, object body)
+    {
+        var json = JsonSerializer.Serialize(body, JsonOptions);
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"{BaseUrl}{path}")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        ApplyAuth(request);
+        using var response = await _http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw await BuildApiExceptionAsync(response);
     }
 
     private void ApplyAuth(HttpRequestMessage request)
@@ -461,15 +504,37 @@ public sealed class ApiClient
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
-    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    private static async Task<Exception> BuildApiExceptionAsync(HttpResponseMessage response)
     {
         try
         {
-            var dto = await response.Content.ReadFromJsonAsync<ApiErrorDto>(JsonOptions);
-            if (!string.IsNullOrWhiteSpace(dto?.Error)) return dto.Error!;
+            var text = await response.Content.ReadAsStringAsync();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                var detail = JsonSerializer.Deserialize<ApiErrorDetailDto>(text, JsonOptions);
+                var message = string.IsNullOrWhiteSpace(detail?.Error)
+                    ? $"The server rejected that ({(int)response.StatusCode})."
+                    : detail!.Error!;
+                if (detail?.Code == "labour_required" ||
+                    message.Contains("repair service", StringComparison.OrdinalIgnoreCase) ||
+                    message.Contains("authorised labour", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new QuoteLabourRequiredException(
+                        message,
+                        detail?.Barcode ?? "",
+                        detail?.Choices ?? []);
+                }
+                return new InvalidOperationException(message);
+            }
         }
         catch { /* fall through */ }
-        return $"The server rejected that ({(int)response.StatusCode}).";
+        return new InvalidOperationException($"The server rejected that ({(int)response.StatusCode}).");
+    }
+
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    {
+        var ex = await BuildApiExceptionAsync(response);
+        return ex.Message;
     }
 
     private string CacheDir => Path.Combine(AppSettingsStore.SettingsDirectory, "cache");

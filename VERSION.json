@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.5",
-  "codename": "Ticket Deck",
+  "version": "2.0.6",
+  "codename": "Quote Bench",
   "released": "2026-11-28",
   "notes": "Named release line for any repair shop. Each update gets a version number and a short codename so you can install, compare, and roll back from GitHub Releases."
 }

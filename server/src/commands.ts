@@ -654,8 +654,19 @@ export async function scanQuotePart(
     );
     let preset = input.presetId ? await one(tx, `SELECT * FROM presets WHERE id = $1`, [input.presetId]) : matches.length === 1 ? matches[0] : null;
     if (input.presetId && !preset) throw new HttpError(404, "That repair service was not found.");
+    const choicePayload = {
+      code: "labour_required",
+      choices: matches.map((row) => ({
+        id: str(row.id),
+        repair_type: str(row.repair_type),
+        device_model: str(row.device_model),
+        labour_cents: labourAmount(row, priced.pricing.defaultLabourCents),
+        estimated_minutes: num(row.estimated_minutes),
+      })),
+      barcode: input.barcode.trim(),
+    };
     if (!preset && matches.length > 1 && input.authorisedLabourCents == null) {
-      throw new HttpError(409, "More than one repair service matches. Choose one.");
+      throw new HttpError(409, "More than one repair service matches. Choose one.", choicePayload);
     }
     let labourCents: number | null = null;
     let taskId: string | null = null;
@@ -673,7 +684,11 @@ export async function scanQuotePart(
       taskId = str(preset.id);
       taskLabel = `${str(preset.repair_type)} labour`;
     } else {
-      throw new HttpError(409, "Choose the repair service or enter an authorised labour charge before this part can be quoted.");
+      throw new HttpError(
+        409,
+        "Choose the repair service or enter an authorised labour charge before this part can be quoted.",
+        choicePayload,
+      );
     }
     const quote = await ensureDraft(tx, str(job.id));
     const qty = input.qty ?? 1;
@@ -725,9 +740,47 @@ export async function addDiscount(db: Db, actor: Actor, jobId: string, descripti
     );
     const lines = await resequence(tx, str(quote.id));
     const pricing = await setting(tx, "pricing", DEFAULT_PRICING);
-    quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
+    const totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
     await audit(tx, actor.id, "quote.discount", "quote", str(quote.id), { amountCents });
-    return { lines };
+    return totals;
+  });
+}
+
+export async function removeQuoteLine(db: Db, actor: Actor, jobId: string, lineId: string) {
+  return db.tx(async (tx) => {
+    const job = await lockJob(tx, jobId);
+    if (["collected", "cancelled"].includes(str(job.status))) throw new HttpError(409, "This job is closed.");
+    const quote = await one(tx, `SELECT * FROM quotes WHERE job_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [str(job.id)]);
+    if (!quote) throw new HttpError(409, "Only draft quotes can be edited. Reissue to change an issued quote.");
+    const line = await one(tx, `SELECT * FROM quote_lines WHERE id = $1 AND quote_id = $2`, [lineId, str(quote.id)]);
+    if (!line) throw new HttpError(404, "That quote line was not found on the draft.");
+    await tx.query(`DELETE FROM quote_lines WHERE id = $1`, [lineId]);
+    const lines = await resequence(tx, str(quote.id));
+    const pricing = await setting(tx, "pricing", DEFAULT_PRICING);
+    const totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
+    await audit(tx, actor.id, "quote.line.remove", "quote", str(quote.id), { lineId, kind: str(line.kind) });
+    return totals;
+  });
+}
+
+export async function setQuoteLineQty(db: Db, actor: Actor, jobId: string, lineId: string, qty: number) {
+  if (!Number.isInteger(qty) || qty <= 0) throw new HttpError(400, "Quantity must be a whole number.");
+  return db.tx(async (tx) => {
+    const job = await lockJob(tx, jobId);
+    if (["collected", "cancelled"].includes(str(job.status))) throw new HttpError(409, "This job is closed.");
+    const quote = await one(tx, `SELECT * FROM quotes WHERE job_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [str(job.id)]);
+    if (!quote) throw new HttpError(409, "Only draft quotes can be edited.");
+    const line = await one(tx, `SELECT * FROM quote_lines WHERE id = $1 AND quote_id = $2`, [lineId, str(quote.id)]);
+    if (!line) throw new HttpError(404, "That quote line was not found on the draft.");
+    if (str(line.kind) === "labour" || str(line.kind) === "discount") {
+      throw new HttpError(409, "Change labour or discount by removing the line and adding it again.");
+    }
+    await tx.query(`UPDATE quote_lines SET qty = $2 WHERE id = $1`, [lineId, qty]);
+    const lines = await resequence(tx, str(quote.id));
+    const pricing = await setting(tx, "pricing", DEFAULT_PRICING);
+    const totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
+    await audit(tx, actor.id, "quote.line.qty", "quote", str(quote.id), { lineId, qty });
+    return totals;
   });
 }
 

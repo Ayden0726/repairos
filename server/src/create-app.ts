@@ -71,11 +71,13 @@ import {
   redeemStoreCredit,
   refreshQldTasks,
   refundPayment,
+  removeQuoteLine,
   resetPassword,
   restoreTest,
   resumeTimer,
   saveDraftTerms,
   scanQuotePart,
+  setQuoteLineQty,
   scheduleFor,
   searchCustomers,
   sendJobSms,
@@ -219,7 +221,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   }
 
   app.setErrorHandler((error, _request, reply) => {
-    if (error instanceof HttpError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof HttpError) {
+      return reply.code(error.status).send({ error: error.message, ...error.details });
+    }
     if (error instanceof z.ZodError) return reply.code(400).send({ error: error.issues[0]?.message ?? "Check the form." });
     console.error(error);
     return reply.code(500).send({ error: "Something went wrong." });
@@ -693,6 +697,19 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ description: z.string(), amountCents: z.number().int().positive() }).parse(request.body);
     return addDiscount(db, user, params.id, body.description, body.amountCents);
+  });
+
+  app.delete("/api/jobs/:id/quote/lines/:lineId", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string(), lineId: z.string() }).parse(request.params);
+    return removeQuoteLine(db, user, params.id, params.lineId);
+  });
+
+  app.patch("/api/jobs/:id/quote/lines/:lineId", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string(), lineId: z.string() }).parse(request.params);
+    const body = z.object({ qty: z.number().int().positive() }).parse(request.body);
+    return setQuoteLineQty(db, user, params.id, params.lineId, body.qty);
   });
 
   app.post("/api/jobs/:id/quote/issue", async (request) => {
