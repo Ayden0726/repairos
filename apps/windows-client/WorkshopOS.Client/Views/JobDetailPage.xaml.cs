@@ -34,4 +34,10 @@ public sealed partial class JobDetailPage : Page
     {
         if (sender is Button { Tag: string id }) await ViewModel.SetCheckAsync(id, "na");
     }
+
+    private async void AdvanceStatus_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string status })
+            await ViewModel.AdvanceStatusCommand.ExecuteAsync(status);
+    }
 }

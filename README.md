@@ -1,4 +1,4 @@
-# Workshop OS v2 — Clean Start (`2.0.4`)
+# Workshop OS v2 — Ticket Deck (`2.0.5`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted **Linux/Docker API** for any repair workshop.
 
@@ -6,8 +6,8 @@ Each update is a **named release** (version + codename) with matching client and
 
 | | |
 | --- | --- |
-| Current | **2.0.4 — Clean Start** |
-| Client | `WorkshopOS-Setup-2.0.4.exe` |
+| Current | **2.0.5 — Ticket Deck** |
+| Client | `WorkshopOS-Setup-2.0.5.exe` |
 | Server | one-command Linux install **or** release tarball |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) |
@@ -27,12 +27,12 @@ When install finishes, the script prints the **pairing code** (`WOS-XXXX`). You 
 From the repo folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\do-everything.ps1
+git pull origin main; powershell -ExecutionPolicy Bypass -File .\scripts\do-everything.ps1
 ```
 
 That pulls latest, syncs GitHub, starts the API (prints the **pairing code**), and builds `WorkshopOS-Setup-<version>.exe`.
 
-Connect with **Use this PC**, a **pairing code** (`WOS-XXXX`), Find on Wi-Fi, or an address. First empty server: owner setup wizard (no default password). **Erase accounts** from the connect screen or Settings (owner) to re-run setup — works even if an older API is still running (local database wipe fallback).
+Connect with **Use this PC**, a **pairing code** (`WOS-XXXX`), Find on Wi-Fi, or an address. First empty server: owner setup wizard (no default password).
 
 ## Develop
 

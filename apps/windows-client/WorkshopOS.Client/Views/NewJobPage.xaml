@@ -1,42 +1,139 @@
 <Page x:Class="WorkshopOS.Client.Views.NewJobPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="16">
-    <StackPanel MaxWidth="560" Spacing="12">
-      <TextBlock Text="New repair" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="Scan an IMEI or model sticker, tap fault chips, set a promise date, check in, and queue the label."
+    <StackPanel MaxWidth="720" Spacing="14">
+      <TextBlock Text="New repair ticket" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="Scan the device, confirm the customer, capture fault and promise date, then check in. Returning customers are reused instead of duplicated."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-      <TextBox Header="Scan IMEI / model sticker" Text="{x:Bind ViewModel.ScanRaw, Mode=TwoWay}" />
-      <Button Content="Apply scan" Command="{x:Bind ViewModel.LookupScanCommand}" HorizontalAlignment="Left" />
-      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
-      <TextBox Header="Customer name" Text="{x:Bind ViewModel.CustomerName, Mode=TwoWay}" />
-      <TextBox Header="Phone" Text="{x:Bind ViewModel.CustomerPhone, Mode=TwoWay}" />
-      <TextBox Header="Make" Text="{x:Bind ViewModel.Make, Mode=TwoWay}" />
-      <TextBox Header="Model" Text="{x:Bind ViewModel.Model, Mode=TwoWay}" />
-      <TextBox Header="IMEI" Text="{x:Bind ViewModel.Imei, Mode=TwoWay}" />
-      <TextBox Header="Fault" Text="{x:Bind ViewModel.Fault, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True" Height="80" />
-      <ItemsControl ItemsSource="{x:Bind ViewModel.FaultChips, Mode=OneWay}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <ItemsWrapGrid Orientation="Horizontal" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Button Content="{Binding}" Margin="0,0,8,8" Click="FaultChip_Click" Padding="10,4" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <TextBox Header="Promised on (yyyy-mm-dd)" Text="{x:Bind ViewModel.PromisedOn, Mode=TwoWay}" LostFocus="Promise_LostFocus" />
-      <TextBlock Text="{x:Bind ViewModel.PromiseWarning, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-      <ComboBox Header="Intake" SelectedValue="{x:Bind ViewModel.IntakeMode, Mode=TwoWay}" SelectedValuePath="Tag" Width="240">
-        <ComboBoxItem Content="Assessment only" Tag="assessment" IsSelected="True" />
-        <ComboBoxItem Content="Accepted for repair" Tag="repair" />
-      </ComboBox>
-      <CheckBox Content="Queue Brother label after check-in" IsChecked="{x:Bind ViewModel.PrintLabelAfter, Mode=TwoWay}" />
-      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-      <Button Content="Check in" Command="{x:Bind ViewModel.CreateCommand}" Style="{StaticResource AccentButtonStyle}" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="1 · Scan" FontWeight="SemiBold" />
+          <TextBox Header="IMEI / model sticker / job barcode" Text="{x:Bind ViewModel.ScanRaw, Mode=TwoWay}"
+                   PlaceholderText="Paste or scan, then Apply" />
+          <Button Content="Apply scan" Command="{x:Bind ViewModel.LookupScanCommand}" HorizontalAlignment="Left"
+                  Style="{StaticResource AccentButtonStyle}" />
+          <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="2 · Customer" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.CustomerHint, Mode=OneWay}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Name *" Text="{x:Bind ViewModel.CustomerName, Mode=TwoWay}" LostFocus="Customer_LostFocus" />
+            <TextBox Grid.Column="1" Header="Phone" Text="{x:Bind ViewModel.CustomerPhone, Mode=TwoWay}" LostFocus="Customer_LostFocus" />
+          </Grid>
+          <TextBox Header="Email" Text="{x:Bind ViewModel.CustomerEmail, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Find customer" Command="{x:Bind ViewModel.SearchCustomersCommand}" />
+            <Button Content="Clear link (new customer)" Click="ClearCustomer_Click" />
+          </StackPanel>
+          <ListView ItemsSource="{x:Bind ViewModel.CustomerMatches, Mode=OneWay}" MaxHeight="140"
+                    IsItemClickEnabled="True" ItemClick="CustomerMatch_Click">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:CustomerDto">
+                <TextBlock>
+                  <Run Text="{x:Bind Name}" FontWeight="SemiBold" />
+                  <Run Text=" · " />
+                  <Run Text="{x:Bind Phone}" />
+                </TextBlock>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="3 · Device" FontWeight="SemiBold" />
+          <ComboBox Header="Device type" SelectedValue="{x:Bind ViewModel.DeviceType, Mode=TwoWay}" SelectedValuePath="Tag" Width="240">
+            <ComboBoxItem Content="Phone" Tag="phone" IsSelected="True" />
+            <ComboBoxItem Content="Tablet" Tag="tablet" />
+            <ComboBoxItem Content="Laptop" Tag="laptop" />
+            <ComboBoxItem Content="Desktop" Tag="desktop" />
+          </ComboBox>
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Make *" Text="{x:Bind ViewModel.Make, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Model *" Text="{x:Bind ViewModel.Model, Mode=TwoWay}" />
+          </Grid>
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="IMEI" Text="{x:Bind ViewModel.Imei, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Serial number" Text="{x:Bind ViewModel.SerialNumber, Mode=TwoWay}" />
+          </Grid>
+          <TextBox Header="Visible damage" Text="{x:Bind ViewModel.Damage, Mode=TwoWay}"
+                   PlaceholderText="Cracked glass, bent frame…" />
+          <TextBox Header="Accessories left with device" Text="{x:Bind ViewModel.Accessories, Mode=TwoWay}"
+                   PlaceholderText="Case, SIM, charger…" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="4 · Fault &amp; promise" FontWeight="SemiBold" />
+          <TextBox Header="Reported fault *" Text="{x:Bind ViewModel.Fault, Mode=TwoWay}"
+                   TextWrapping="Wrap" AcceptsReturn="True" Height="80" />
+          <ItemsControl ItemsSource="{x:Bind ViewModel.FaultChips, Mode=OneWay}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <ItemsWrapGrid Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Content="{Binding}" Margin="0,0,8,8" Click="FaultChip_Click" Padding="10,4" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <CalendarDatePicker Header="Promised on" DateChanged="Promise_DateChanged" Width="280" />
+          <TextBox Header="Or type date (yyyy-mm-dd)" Text="{x:Bind ViewModel.PromisedOn, Mode=TwoWay}"
+                   LostFocus="Promise_LostFocus" Width="280" HorizontalAlignment="Left" />
+          <TextBlock Text="{x:Bind ViewModel.PromiseWarning, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ComboBox Header="Intake" SelectedValue="{x:Bind ViewModel.IntakeMode, Mode=TwoWay}" SelectedValuePath="Tag" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Assessment only" Tag="assessment" IsSelected="True" />
+              <ComboBoxItem Content="Accepted for repair" Tag="repair" />
+            </ComboBox>
+            <ComboBox Grid.Column="1" Header="Priority" SelectedValue="{x:Bind ViewModel.Priority, Mode=TwoWay}" SelectedValuePath="Tag" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Normal" Tag="normal" IsSelected="True" />
+              <ComboBoxItem Content="Urgent" Tag="urgent" />
+              <ComboBoxItem Content="Same day" Tag="same_day" />
+            </ComboBox>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="8">
+        <CheckBox Content="Queue Brother label after check-in" IsChecked="{x:Bind ViewModel.PrintLabelAfter, Mode=TwoWay}" />
+        <CheckBox Content="Mark terms as given in person on check-in" IsChecked="{x:Bind ViewModel.DeliverTermsAfter, Mode=TwoWay}" />
+        <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+        <Button Content="Check in ticket" Command="{x:Bind ViewModel.CreateCommand}"
+                Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Padding="20,10" />
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </Page>

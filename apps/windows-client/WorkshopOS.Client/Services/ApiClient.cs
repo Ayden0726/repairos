@@ -205,6 +205,18 @@ public sealed class ApiClient
     public Task ApproveQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/approve", new { }, idempotent: true);
     public Task DeclineQuoteAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/decline", new { });
 
+    public Task ChangeJobStatusAsync(string jobId, string status, string? note = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/status", new { status, note = note ?? "" });
+
+    public Task SetJobPriorityAsync(string jobId, string priority) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/priority", new { priority });
+
+    public Task SetPromiseAsync(string jobId, string date) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/promise", new { date });
+
+    public Task<JobWorkflowDto> GetJobWorkflowAsync(string jobId) =>
+        GetAsync<JobWorkflowDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/workflow");
+
     public Task DiagnosticPayAsync(string jobId, long amountCents) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/payments/diagnostic", new { amountCents, method = "cash" }, idempotent: true);
 

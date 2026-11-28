@@ -21,8 +21,8 @@ if ((-not $Version -or -not $Codename) -and (Test-Path $versionFile)) {
     if (-not $Version) { $Version = [string]$meta.version }
     if (-not $Codename) { $Codename = [string]$meta.codename }
 }
-if (-not $Version) { $Version = "2.0.4" }
-if (-not $Codename) { $Codename = "Clean Start" }
+if (-not $Version) { $Version = "2.0.5" }
+if (-not $Codename) { $Codename = "Ticket Deck" }
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan

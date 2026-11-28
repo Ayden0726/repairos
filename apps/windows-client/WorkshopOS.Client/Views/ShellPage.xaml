@@ -18,8 +18,8 @@
         </StackPanel>
       </NavigationView.PaneHeader>
       <NavigationView.MenuItems>
-        <NavigationViewItem Content="New repair" Tag="new" Icon="Add" />
-        <NavigationViewItem Content="Jobs" Tag="jobs" Icon="AllApps" IsSelected="True" />
+        <NavigationViewItem Content="New ticket" Tag="new" Icon="Add" />
+        <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" IsSelected="True" />
         <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
         <NavigationViewItem Content="Customers" Tag="customers" Icon="People" />
         <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />

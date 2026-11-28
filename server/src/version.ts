@@ -13,8 +13,8 @@ export type AppVersion = {
 const fallback: AppVersion = {
   product: "Workshop OS",
   majorLine: "v2",
-  version: "2.0.4",
-  codename: "Clean Start",
+  version: "2.0.5",
+  codename: "Ticket Deck",
   released: "2026-11-28",
 };
 

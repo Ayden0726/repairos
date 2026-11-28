@@ -90,6 +90,26 @@ beforeAll(async () => {
   expect(health.json.pairingCode).toMatch(/^WOS-[A-Z2-9]{4}$/);
   expect(health.json.features?.erase).toBe(true);
   expect(health.json.features?.pairing).toBe(true);
+  const ticket = await api("POST", "/api/jobs", owner, {
+    customer: { name: "Casey Customer", phone: "0400000000" },
+    deviceType: "phone",
+    brand: "Apple",
+    model: "iPhone 13",
+    fault: "Soft OLED",
+    intakeMode: "assessment",
+    priority: "urgent",
+  });
+  expect(ticket.status).toBe(200);
+  expect(ticket.json.priority).toBe("urgent");
+  const wf = await api("GET", `/api/jobs/${ticket.json.id}/workflow`, owner);
+  expect(wf.status).toBe(200);
+  expect(wf.json.status).toBe("checked_in");
+  expect(wf.json.stage).toBe("intake");
+  expect(wf.json.priority).toBe("urgent");
+  expect(wf.json.allowedStatuses.some((s: { status: string }) => s.status === "diagnosing")).toBe(true);
+  const list = await api("GET", "/api/jobs?filter=urgent", owner);
+  expect(list.status).toBe(200);
+  expect(list.json.jobs.some((j: { id: string }) => j.id === ticket.json.id)).toBe(true);
   const techAgain = await api("POST", "/api/users", owner, {
     name: "Taylor Tech",
     email: "tech@techbench.test",

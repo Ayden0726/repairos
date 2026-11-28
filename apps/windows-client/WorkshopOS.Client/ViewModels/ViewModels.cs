@@ -929,6 +929,7 @@ public partial class JobsViewModel : ObservableObject
     [ObservableProperty] private string query = "";
     [ObservableProperty] private string filter = "";
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string? statusSummary;
     [ObservableProperty] private bool busy;
 
     [RelayCommand]
@@ -940,6 +941,11 @@ public partial class JobsViewModel : ObservableObject
             var result = await _api.GetJobsAsync(string.IsNullOrWhiteSpace(Query) ? null : Query, string.IsNullOrWhiteSpace(Filter) ? null : Filter);
             Jobs.Clear();
             foreach (var job in result.Jobs) Jobs.Add(job);
+            var urgent = result.Jobs.Count(j => j.Priority is "urgent" or "same_day");
+            var overdue = result.Jobs.Count(j => j.Overdue);
+            StatusSummary = $"{result.Jobs.Count} ticket{(result.Jobs.Count == 1 ? "" : "s")}"
+                + (urgent > 0 ? $" · {urgent} urgent" : "")
+                + (overdue > 0 ? $" · {overdue} overdue" : "");
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
@@ -953,20 +959,30 @@ public partial class NewJobViewModel : ObservableObject
 
     public Action<string>? Created { get; set; }
     public ObservableCollection<string> FaultChips { get; } = new();
+    public ObservableCollection<CustomerDto> CustomerMatches { get; } = new();
     [ObservableProperty] private string scanRaw = "";
     [ObservableProperty] private string customerName = "";
     [ObservableProperty] private string customerPhone = "";
+    [ObservableProperty] private string customerEmail = "";
+    [ObservableProperty] private string? selectedCustomerId;
+    [ObservableProperty] private string customerHint = "New customer will be created on check-in.";
+    [ObservableProperty] private string deviceType = "phone";
     [ObservableProperty] private string make = "Apple";
     [ObservableProperty] private string model = "";
     [ObservableProperty] private string imei = "";
+    [ObservableProperty] private string serialNumber = "";
     [ObservableProperty] private string fault = "";
+    [ObservableProperty] private string damage = "";
+    [ObservableProperty] private string accessories = "";
     [ObservableProperty] private string promisedOn = "";
     [ObservableProperty] private string intakeMode = "assessment";
+    [ObservableProperty] private string priority = "normal";
     [ObservableProperty] private string? promiseWarning;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool printLabelAfter = true;
+    [ObservableProperty] private bool deliverTermsAfter;
 
     [RelayCommand]
     private async Task LookupScanAsync()
@@ -980,17 +996,58 @@ public partial class NewJobViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(result.Imei)) Imei = result.Imei!;
             if (result.Customer is not null)
             {
+                SelectedCustomerId = result.Customer.Id;
                 CustomerName = result.Customer.Name;
                 CustomerPhone = result.Customer.Phone;
+                CustomerEmail = result.Customer.Email ?? "";
+                CustomerHint = $"Returning customer · {result.Customer.Name}";
             }
             FaultChips.Clear();
             foreach (var chip in result.FaultChips) FaultChips.Add(chip);
-            Info = "Scan applied. Pick a fault chip or type the fault.";
+            Info = "Scan applied. Confirm the customer, pick a fault chip, then check in.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    [RelayCommand]
+    private async Task SearchCustomersAsync()
+    {
+        CustomerMatches.Clear();
+        var q = string.IsNullOrWhiteSpace(CustomerPhone) ? CustomerName : CustomerPhone;
+        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2) return;
+        try
+        {
+            var result = await _api.GetCustomersAsync(q.Trim());
+            foreach (var c in result.Customers.Take(8)) CustomerMatches.Add(c);
+            if (CustomerMatches.Count == 0)
+                CustomerHint = "No match — a new customer will be created.";
+        }
+        catch { /* ignore search noise */ }
+    }
+
+    public void UseCustomer(CustomerDto customer)
+    {
+        SelectedCustomerId = customer.Id;
+        CustomerName = customer.Name;
+        CustomerPhone = customer.Phone;
+        CustomerEmail = customer.Email ?? "";
+        CustomerHint = $"Using existing customer · {customer.Name}";
+        CustomerMatches.Clear();
+    }
+
+    public void ClearCustomerLink()
+    {
+        SelectedCustomerId = null;
+        CustomerHint = "New customer will be created on check-in.";
+    }
+
     public void ApplyFaultChip(string chip) => Fault = string.IsNullOrWhiteSpace(Fault) ? chip : $"{Fault}; {chip}";
+
+    public void SetPromisedDate(DateTimeOffset? date)
+    {
+        PromisedOn = date is null ? "" : date.Value.ToString("yyyy-MM-dd");
+        _ = CheckPromiseAsync();
+    }
 
     [RelayCommand]
     private async Task CheckPromiseAsync()
@@ -1008,25 +1065,55 @@ public partial class NewJobViewModel : ObservableObject
     [RelayCommand]
     private async Task CreateAsync()
     {
-        Busy = true; Error = null;
+        Busy = true; Error = null; Info = null;
         try
         {
+            if (string.IsNullOrWhiteSpace(CustomerName))
+                throw new InvalidOperationException("Enter the customer name.");
+            if (string.IsNullOrWhiteSpace(Make) || string.IsNullOrWhiteSpace(Model))
+                throw new InvalidOperationException("Enter the device make and model.");
+            if (string.IsNullOrWhiteSpace(Fault))
+                throw new InvalidOperationException("Enter the reported fault (or tap a fault chip).");
+
             await CheckPromiseAsync();
-            var customer = await _api.CreateCustomerAsync(CustomerName.Trim(), CustomerPhone.Trim());
+            if (!string.IsNullOrWhiteSpace(PromiseWarning) && PromiseWarning.Contains("overload", StringComparison.OrdinalIgnoreCase))
+            {
+                // Soft warning only — still allow check-in.
+                Info = PromiseWarning;
+            }
+
+            string customerId;
+            if (!string.IsNullOrWhiteSpace(SelectedCustomerId))
+            {
+                customerId = SelectedCustomerId!;
+            }
+            else
+            {
+                var customer = await _api.CreateCustomerAsync(CustomerName.Trim(), CustomerPhone.Trim(), CustomerEmail.Trim());
+                customerId = customer.Id;
+            }
+
             var job = await _api.CreateJobAsync(new
             {
-                customerId = customer.Id,
-                deviceType = "phone",
+                customerId,
+                deviceType = DeviceType is "tablet" or "laptop" or "desktop" ? DeviceType : "phone",
                 brand = Make.Trim(),
                 model = Model.Trim(),
                 fault = Fault.Trim(),
-                intakeMode = IntakeMode == "accepted" || IntakeMode == "repair" ? "repair" : "assessment",
-                damage = "",
-                accessories = "",
+                intakeMode = IntakeMode is "repair" or "accepted" ? "repair" : "assessment",
+                priority = Priority is "urgent" or "same_day" ? Priority : "normal",
+                damage = Damage.Trim(),
+                accessories = Accessories.Trim(),
                 imei = Imei.Trim(),
-                serialNumber = "",
+                serialNumber = SerialNumber.Trim(),
                 promisedOn = string.IsNullOrWhiteSpace(PromisedOn) ? null : PromisedOn.Trim(),
             });
+
+            if (DeliverTermsAfter)
+            {
+                try { await _api.DeliverTermsAsync(job.Id); }
+                catch { /* terms can be given on the ticket */ }
+            }
             if (PrintLabelAfter)
             {
                 await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(job.Id)}/label.pdf", $"Job {job.Number}", job.Id);
@@ -1050,6 +1137,10 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string scanBarcode = "";
     [ObservableProperty] private string collectorName = "";
     [ObservableProperty] private string statusText = "";
+    [ObservableProperty] private string stageText = "";
+    [ObservableProperty] private string nextActionText = "";
+    [ObservableProperty] private string deviceSummary = "";
+    [ObservableProperty] private string intakeSummary = "";
     [ObservableProperty] private string customerName = "";
     [ObservableProperty] private string customerPhone = "";
     [ObservableProperty] private string faultText = "";
@@ -1057,6 +1148,8 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string partsEta = "";
     [ObservableProperty] private string partsEtaNote = "";
     [ObservableProperty] private string warrantyIssue = "";
+    [ObservableProperty] private string promisedOn = "";
+    [ObservableProperty] private string priority = "normal";
     [ObservableProperty] private string? selectedPresetId;
     [ObservableProperty] private string knowledgeText = "";
     [ObservableProperty] private string marginText = "";
@@ -1072,6 +1165,9 @@ public partial class JobDetailViewModel : ObservableObject
     public ObservableCollection<PresetDto> Presets { get; } = new();
     public ObservableCollection<string> HandoverSteps { get; } = new();
     public ObservableCollection<string> PhotoLabels { get; } = new();
+    public ObservableCollection<NoteDto> Notes { get; } = new();
+    public ObservableCollection<JobEventDto> Timeline { get; } = new();
+    public ObservableCollection<WorkflowStatusDto> AllowedStatuses { get; } = new();
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -1081,10 +1177,24 @@ public partial class JobDetailViewModel : ObservableObject
         try
         {
             Bundle = await _api.GetJobAsync(JobId);
-            StatusText = $"{Bundle.Job.Number} · {Bundle.Job.Model} · {Bundle.Job.Status}";
+            var statusLabel = Bundle.Workflow?.StatusLabel ?? TicketLabels.Status(Bundle.Job.Status);
+            var stageLabel = Bundle.Workflow?.StageLabel ?? TicketLabels.Stage(Bundle.Job.Status);
+            var brand = Bundle.Job.Brand ?? Bundle.Job.Make ?? "";
+            StatusText = $"{Bundle.Job.Number} · {brand} {Bundle.Job.Model}".Trim() + $" · {statusLabel}";
+            StageText = $"Stage: {stageLabel}";
+            NextActionText = Bundle.Workflow?.NextAction ?? Bundle.Job.NextAction ?? TicketLabels.Status(Bundle.Job.Status);
+            DeviceSummary = $"{Bundle.Job.DeviceType ?? "device"} · IMEI {Bundle.Job.Imei ?? "—"} · S/N {Bundle.Job.SerialNumber ?? "—"}";
+            IntakeSummary =
+                $"Priority: {Bundle.Workflow?.PriorityLabel ?? TicketLabels.Priority(Bundle.Job.Priority)}"
+                + $" · Intake: {(Bundle.Job.IntakeMode == "repair" ? "Accepted for repair" : "Assessment")}"
+                + (string.IsNullOrWhiteSpace(Bundle.Job.Damage) ? "" : $" · Damage: {Bundle.Job.Damage}")
+                + (string.IsNullOrWhiteSpace(Bundle.Job.Accessories) ? "" : $" · Acc: {Bundle.Job.Accessories}")
+                + (string.IsNullOrWhiteSpace(Bundle.Job.TermsDeliveredAt) ? " · Terms not given yet" : " · Terms given");
             CustomerName = Bundle.Customer.Name;
             CustomerPhone = Bundle.Customer.Phone;
             FaultText = Bundle.Job.Fault ?? "";
+            PromisedOn = Bundle.Job.PromisedOn ?? "";
+            Priority = Bundle.Job.Priority ?? "normal";
             MoneyText = $"Parts {Money.Aud(Bundle.Money.PartsCents)} · Labour {Money.Aud(Bundle.Money.LabourCents)} · Total {Money.Aud(Bundle.Money.TotalCents)} · Due {Money.Aud(Bundle.Money.RepairDueCents + Bundle.Money.DiagnosticDueCents)}";
             if (Bundle.Margin is not null)
             {
@@ -1105,6 +1215,12 @@ public partial class JobDetailViewModel : ObservableObject
             PhotoLabels.Clear();
             foreach (var a in Bundle.Attachments)
                 PhotoLabels.Add($"{a.Kind}: {a.Filename}");
+            Notes.Clear();
+            foreach (var n in Bundle.Notes.AsEnumerable().Reverse().Take(40)) Notes.Add(n);
+            Timeline.Clear();
+            foreach (var e in Bundle.Events.AsEnumerable().Reverse().Take(40)) Timeline.Add(e);
+            AllowedStatuses.Clear();
+            foreach (var s in Bundle.Workflow?.AllowedStatuses ?? []) AllowedStatuses.Add(s);
             var presets = await _api.GetPresetsAsync(Bundle.Job.Model);
             Presets.Clear();
             foreach (var p in presets.Presets) Presets.Add(p);
@@ -1171,6 +1287,60 @@ public partial class JobDetailViewModel : ObservableObject
     [RelayCommand] private async Task ApproveQuoteAsync()
     {
         try { await _api.ApproveQuoteAsync(JobId); Info = "Quote approved."; await LoadAsync(); }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task DeclineQuoteAsync()
+    {
+        try { await _api.DeclineQuoteAsync(JobId); Info = "Quote declined — back to diagnosing."; await LoadAsync(); }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task AdvanceStatusAsync(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status)) return;
+        try
+        {
+            await _api.ChangeJobStatusAsync(JobId, status);
+            Info = $"Moved to {TicketLabels.Status(status)}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task StartDiagnosingAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(Bundle?.Job.TermsDeliveredAt))
+                await _api.DeliverTermsAsync(JobId);
+            await _api.ChangeJobStatusAsync(JobId, "diagnosing");
+            Info = "Diagnosing started.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SavePriorityAsync()
+    {
+        try
+        {
+            await _api.SetJobPriorityAsync(JobId, Priority is "urgent" or "same_day" ? Priority : "normal");
+            Info = "Priority updated.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task SavePromiseAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(PromisedOn)) throw new InvalidOperationException("Enter a promise date (yyyy-mm-dd).");
+            await _api.SetPromiseAsync(JobId, PromisedOn.Trim());
+            Info = "Promise date saved.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
 

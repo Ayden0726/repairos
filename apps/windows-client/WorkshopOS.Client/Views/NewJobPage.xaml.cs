@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -7,6 +8,7 @@ namespace WorkshopOS.Client.Views;
 public sealed partial class NewJobPage : Page
 {
     public NewJobViewModel ViewModel { get; }
+
     public NewJobPage()
     {
         ViewModel = App.Services.GetRequiredService<NewJobViewModel>();
@@ -22,4 +24,19 @@ public sealed partial class NewJobPage : Page
 
     private async void Promise_LostFocus(object sender, RoutedEventArgs e) =>
         await ViewModel.CheckPromiseCommand.ExecuteAsync(null);
+
+    private void Promise_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args) =>
+        ViewModel.SetPromisedDate(args.NewDate);
+
+    private async void Customer_LostFocus(object sender, RoutedEventArgs e) =>
+        await ViewModel.SearchCustomersCommand.ExecuteAsync(null);
+
+    private void CustomerMatch_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CustomerDto customer)
+            ViewModel.UseCustomer(customer);
+    }
+
+    private void ClearCustomer_Click(object sender, RoutedEventArgs e) =>
+        ViewModel.ClearCustomerLink();
 }

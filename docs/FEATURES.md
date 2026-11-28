@@ -10,14 +10,15 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Erase local accounts** — Single-PC / PGlite only; clears users and reopens setup.
 - **Roles** — Owner, admin, counter, technician (server enforces permissions).
 
-## Jobs and repairs
+## Tickets (jobs) and repairs
 
-- **New repair** — Customer, device, IMEI, fault chips, promise date; optional Brother label.
-- **One-key intake** — Scan IMEI/model sticker to fill fields and fault chips; promise-day load warning if that Brisbane day is already full.
-- **Jobs list** — Filters for needs approval, waiting parts, ready, overdue; search job/customer/phone/IMEI.
+- **New ticket** — Guided intake: scan → customer (reuse existing) → device type/make/model/IMEI/serial/damage/accessories → fault chips → promise date → intake mode → **priority** (normal / urgent / same day). Optional label + mark terms given on check-in.
+- **One-key intake** — Scan IMEI/model sticker to fill fields and fault chips; returning customers are linked instead of duplicated; promise-day load warning if that Brisbane day is already full.
+- **Tickets list** — Human status labels; priority and overdue badges; tray / promise / balance on ready; filters for checked in, diagnosing, approval, parts, in repair, ready, urgent, overdue; search number/name/phone/IMEI/tray.
 - **Barcode wedge / shell search** — Scan or type; phone opens Customers, one job opens the ticket.
-- **Job ticket** — Tray/bay, notes, checks, quote, payments, ready, handover, warranty, customer links.
-- **Quote** — Scan parts, labour/presets, issue → approve (reserves stock); reissue; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
+- **Ticket workspace** — Workflow stage + next action; advance status buttons; notes history + status timeline; tray/bay; priority and promise editors; checks; quote (issue / approve / **decline**); payments; ready; handover; warranty; customer links.
+- **Workflow API** — `GET /api/jobs/:id/workflow` returns stage, allowed manual statuses, and suggested next actions.
+- **Quote** — Scan parts, labour/presets, issue → approve (reserves stock); decline; reissue; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
 - **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
 - **Handover** — Collector name + rehearsal checklist; clears tray.
 - **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.

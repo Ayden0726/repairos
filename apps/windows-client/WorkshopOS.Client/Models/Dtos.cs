@@ -70,13 +70,45 @@ public sealed class JobRowDto
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("number")] public string Number { get; set; } = "";
     [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("statusLabel")] public string? StatusLabel { get; set; }
+    [JsonPropertyName("brand")] public string? Brand { get; set; }
     [JsonPropertyName("model")] public string? Model { get; set; }
     [JsonPropertyName("fault")] public string? Fault { get; set; }
     [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("priority")] public string? Priority { get; set; }
+    [JsonPropertyName("priorityLabel")] public string? PriorityLabel { get; set; }
+    [JsonPropertyName("promised_on")] public string? PromisedOn { get; set; }
     [JsonPropertyName("next_action")] public string? NextAction { get; set; }
     [JsonPropertyName("customer_name")] public string? CustomerName { get; set; }
     [JsonPropertyName("customer_phone")] public string? CustomerPhone { get; set; }
     [JsonPropertyName("balanceCents")] public long? BalanceCents { get; set; }
+    [JsonPropertyName("overdue")] public bool Overdue { get; set; }
+
+    public string TitleLine =>
+        $"{(string.IsNullOrWhiteSpace(Brand) ? "" : Brand + " ")}{Model}".Trim() + $" · {Number}";
+
+    public string StatusDisplay =>
+        !string.IsNullOrWhiteSpace(StatusLabel) ? StatusLabel! : Services.TicketLabels.Status(Status);
+
+    public string PriorityDisplay =>
+        !string.IsNullOrWhiteSpace(PriorityLabel) ? PriorityLabel! : Services.TicketLabels.Priority(Priority);
+
+    public string MetaLine
+    {
+        get
+        {
+            var bits = new List<string>();
+            if (!string.IsNullOrWhiteSpace(CustomerName)) bits.Add(CustomerName!);
+            bits.Add(StatusDisplay);
+            if (Priority is "urgent" or "same_day") bits.Add(PriorityDisplay);
+            if (Overdue) bits.Add("Overdue");
+            if (!string.IsNullOrWhiteSpace(Tray)) bits.Add($"Tray {Tray}");
+            if (!string.IsNullOrWhiteSpace(PromisedOn)) bits.Add($"Due {PromisedOn}");
+            if (BalanceCents is > 0) bits.Add($"Due {Services.Money.Aud(BalanceCents.Value)}");
+            if (!string.IsNullOrWhiteSpace(NextAction)) bits.Add(NextAction!);
+            return string.Join(" · ", bits);
+        }
+    }
 }
 
 public sealed class CustomersResponseDto
@@ -123,12 +155,61 @@ public sealed class JobBundleDto
     [JsonPropertyName("quote")] public QuoteDto? Quote { get; set; }
     [JsonPropertyName("invoice")] public InvoiceDto? Invoice { get; set; }
     [JsonPropertyName("notes")] public List<NoteDto> Notes { get; set; } = new();
+    [JsonPropertyName("events")] public List<JobEventDto> Events { get; set; } = new();
     [JsonPropertyName("checks")] public List<CheckDto> Checks { get; set; } = new();
     [JsonPropertyName("payments")] public List<PaymentDto> Payments { get; set; } = new();
     [JsonPropertyName("reservations")] public List<ReservationDto> Reservations { get; set; } = new();
     [JsonPropertyName("signatures")] public List<SignatureDto> Signatures { get; set; } = new();
     [JsonPropertyName("attachments")] public List<AttachmentDto> Attachments { get; set; } = new();
     [JsonPropertyName("margin")] public MarginDto? Margin { get; set; }
+    [JsonPropertyName("workflow")] public JobWorkflowDto? Workflow { get; set; }
+}
+
+public sealed class JobEventDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("at")] public string At { get; set; } = "";
+    [JsonPropertyName("from_status")] public string? FromStatus { get; set; }
+    [JsonPropertyName("to_status")] public string ToStatus { get; set; } = "";
+    [JsonPropertyName("note")] public string? Note { get; set; }
+    [JsonPropertyName("actor_name")] public string? ActorName { get; set; }
+
+    public string DisplayLine
+    {
+        get
+        {
+            var when = At.Length >= 16 ? At[..16].Replace('T', ' ') : At;
+            var who = string.IsNullOrWhiteSpace(ActorName) ? "" : $" · {ActorName}";
+            var note = string.IsNullOrWhiteSpace(Note) ? "" : $" — {Note}";
+            return $"{when}{who}: {Services.TicketLabels.Status(ToStatus)}{note}";
+        }
+    }
+}
+
+public sealed class JobWorkflowDto
+{
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("statusLabel")] public string StatusLabel { get; set; } = "";
+    [JsonPropertyName("stage")] public string Stage { get; set; } = "";
+    [JsonPropertyName("stageLabel")] public string StageLabel { get; set; } = "";
+    [JsonPropertyName("nextAction")] public string NextAction { get; set; } = "";
+    [JsonPropertyName("priority")] public string Priority { get; set; } = "normal";
+    [JsonPropertyName("priorityLabel")] public string PriorityLabel { get; set; } = "Normal";
+    [JsonPropertyName("allowedStatuses")] public List<WorkflowStatusDto> AllowedStatuses { get; set; } = new();
+    [JsonPropertyName("nextActions")] public List<WorkflowActionDto> NextActions { get; set; } = new();
+}
+
+public sealed class WorkflowStatusDto
+{
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+}
+
+public sealed class WorkflowActionDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "status";
 }
 
 public sealed class JobDetailDto
@@ -138,15 +219,21 @@ public sealed class JobDetailDto
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("model")] public string? Model { get; set; }
     [JsonPropertyName("make")] public string? Make { get; set; }
+    [JsonPropertyName("brand")] public string? Brand { get; set; }
+    [JsonPropertyName("device_type")] public string? DeviceType { get; set; }
+    [JsonPropertyName("imei")] public string? Imei { get; set; }
+    [JsonPropertyName("serial_number")] public string? SerialNumber { get; set; }
     [JsonPropertyName("fault")] public string? Fault { get; set; }
     [JsonPropertyName("damage")] public string? Damage { get; set; }
     [JsonPropertyName("accessories")] public string? Accessories { get; set; }
     [JsonPropertyName("tray")] public string? Tray { get; set; }
     [JsonPropertyName("intake_mode")] public string? IntakeMode { get; set; }
+    [JsonPropertyName("priority")] public string? Priority { get; set; }
     [JsonPropertyName("next_action")] public string? NextAction { get; set; }
     [JsonPropertyName("promised_on")] public string? PromisedOn { get; set; }
     [JsonPropertyName("parts_eta")] public string? PartsEta { get; set; }
     [JsonPropertyName("parts_eta_note")] public string? PartsEtaNote { get; set; }
+    [JsonPropertyName("terms_delivered_at")] public string? TermsDeliveredAt { get; set; }
 }
 
 public sealed class JobMoneyDto
@@ -189,6 +276,17 @@ public sealed class NoteDto
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("body")] public string Body { get; set; } = "";
     [JsonPropertyName("at")] public string At { get; set; } = "";
+    [JsonPropertyName("actor_name")] public string? ActorName { get; set; }
+
+    public string DisplayLine
+    {
+        get
+        {
+            var when = At.Length >= 16 ? At[..16].Replace('T', ' ') : At;
+            var who = string.IsNullOrWhiteSpace(ActorName) ? "" : $"{ActorName} · ";
+            return $"{who}{when}: {Body}";
+        }
+    }
 }
 
 public sealed class CheckDto

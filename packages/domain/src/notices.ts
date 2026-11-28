@@ -61,3 +61,58 @@ export function suggestedNextAction(status: JobStatus): string {
       return "No further action";
   }
 }
+
+export type JobPriority = "normal" | "urgent" | "same_day";
+
+export const JOB_PRIORITY_LABEL: Record<JobPriority, string> = {
+  normal: "Normal",
+  urgent: "Urgent",
+  same_day: "Same day",
+};
+
+/** Bench workflow stages for the ticket UI. */
+export type TicketStage = "intake" | "quote" | "repair" | "ready" | "done";
+
+export function ticketStage(status: JobStatus): TicketStage {
+  switch (status) {
+    case "checked_in":
+      return "intake";
+    case "diagnosing":
+    case "awaiting_approval":
+      return "quote";
+    case "awaiting_parts":
+    case "in_repair":
+    case "testing":
+      return "repair";
+    case "ready_for_pickup":
+      return "ready";
+    case "collected":
+    case "cancelled":
+      return "done";
+  }
+}
+
+export const TICKET_STAGE_LABEL: Record<TicketStage, string> = {
+  intake: "Intake",
+  quote: "Quote",
+  repair: "Repair",
+  ready: "Ready",
+  done: "Done",
+};
+
+/** Manual status moves available from the ticket (ready/collected use dedicated routes). */
+export const JOB_STATUS_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
+  checked_in: ["diagnosing", "cancelled"],
+  diagnosing: ["awaiting_approval", "cancelled"],
+  awaiting_approval: ["diagnosing", "cancelled"],
+  awaiting_parts: ["in_repair", "cancelled"],
+  in_repair: ["testing", "awaiting_parts", "cancelled"],
+  testing: ["in_repair", "cancelled"],
+  ready_for_pickup: ["cancelled"],
+  collected: [],
+  cancelled: [],
+};
+
+export function allowedManualStatuses(status: JobStatus): JobStatus[] {
+  return JOB_STATUS_TRANSITIONS[status] ?? [];
+}

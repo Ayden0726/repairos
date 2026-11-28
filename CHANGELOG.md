@@ -2,6 +2,13 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.5 — Ticket Deck (2026-11-28)
+
+- **New ticket intake overhaul:** scan → customer reuse → device type/make/model/IMEI/serial/damage/accessories → fault chips → promise date picker → intake mode → priority; client-side required-field checks; optional terms-on-check-in.
+- **Ticketing overhaul:** list shows human status, priority, overdue, tray, promise, balance; more filters; ticket workspace adds workflow stage, status advance, notes history, timeline, decline quote, priority/promise editors.
+- **New:** job `priority` (`normal` / `urgent` / `same_day`), `GET /api/jobs/:id/workflow`, `POST /api/jobs/:id/priority`.
+- API / client version `2.0.5`.
+
 ## 2.0.4 — Clean Start (2026-11-28)
 
 - **Pairing on install/start:** API startup banner and Linux `get-workshopos.sh` print the `WOS-XXXX` pairing code; `/health` exposes `pairingCode` + `features.erase`.

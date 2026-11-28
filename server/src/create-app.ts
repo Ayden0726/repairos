@@ -7,12 +7,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DATA_LOSS_NOTICE,
+  JOB_PRIORITY_LABEL,
   JOB_STATUS_LABEL,
   REFURBISHED_GOODS_NOTICE,
   can,
   formatAud,
   isJobBarcode,
   jobBarcodePayload,
+  suggestedNextAction,
+  type JobPriority,
   type JobStatus,
 } from "@workshop/domain";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
@@ -26,6 +29,7 @@ import {
   applyWebhook,
   approveQuote,
   benchReport,
+  buildJobWorkflow,
   cancelCheckout,
   changeStatus,
   completeSandboxSignature,
@@ -534,11 +538,15 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     let where = "WHERE 1=1";
     if (q) {
       params.push(`%${q}%`);
-      where += ` AND (j.number ILIKE $${params.length} OR j.model ILIKE $${params.length} OR j.fault ILIKE $${params.length} OR c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length} OR j.imei ILIKE $${params.length})`;
+      where += ` AND (j.number ILIKE $${params.length} OR j.model ILIKE $${params.length} OR j.brand ILIKE $${params.length} OR j.fault ILIKE $${params.length} OR c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length} OR j.imei ILIKE $${params.length} OR j.tray ILIKE $${params.length})`;
     }
     if (filter === "needs_approval") where += ` AND j.status = 'awaiting_approval'`;
     if (filter === "waiting_for_parts") where += ` AND j.status = 'awaiting_parts'`;
     if (filter === "ready_for_pickup") where += ` AND j.status = 'ready_for_pickup'`;
+    if (filter === "diagnosing") where += ` AND j.status = 'diagnosing'`;
+    if (filter === "in_repair") where += ` AND j.status IN ('in_repair','testing')`;
+    if (filter === "checked_in") where += ` AND j.status = 'checked_in'`;
+    if (filter === "urgent") where += ` AND j.priority IN ('urgent','same_day') AND j.status NOT IN ('collected','cancelled')`;
     if (filter === "overdue") {
       params.push(today);
       where += ` AND j.promised_on IS NOT NULL AND j.promised_on < $${params.length} AND j.status NOT IN ('collected','cancelled')`;
@@ -546,7 +554,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!filter && !q) where += ` AND j.status NOT IN ('collected','cancelled')`;
     const rows = await many(
       db,
-      `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone FROM jobs j JOIN customers c ON c.id = j.customer_id ${where} ORDER BY j.updated_at DESC LIMIT 200`,
+      `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone FROM jobs j JOIN customers c ON c.id = j.customer_id ${where}
+       ORDER BY CASE j.priority WHEN 'same_day' THEN 0 WHEN 'urgent' THEN 1 ELSE 2 END, j.updated_at DESC LIMIT 200`,
       params,
     );
     const jobs = [];
@@ -556,7 +565,19 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         const bundle = await jobBundle(db, str(row.id));
         balanceCents = bundle ? bundle.money.repairDueCents + bundle.money.diagnosticDueCents : null;
       }
-      jobs.push({ ...row, balanceCents });
+      const status = str(row.status) as JobStatus;
+      const priority = (str(row.priority || "normal") || "normal") as JobPriority;
+      const promisedOn = row.promised_on ? str(row.promised_on) : null;
+      const overdue = Boolean(promisedOn && promisedOn < today && !["collected", "cancelled"].includes(status));
+      jobs.push({
+        ...row,
+        balanceCents,
+        statusLabel: JOB_STATUS_LABEL[status] ?? status,
+        priority,
+        priorityLabel: JOB_PRIORITY_LABEL[priority] ?? "Normal",
+        next_action: str(row.next_action) || suggestedNextAction(status),
+        overdue,
+      });
     }
     return { jobs };
   });
@@ -578,6 +599,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         intakeMode: z.enum(["assessment", "repair"]),
         promisedOn: z.string().optional(),
         estimateMinutes: z.number().int().optional(),
+        priority: z.enum(["normal", "urgent", "same_day"]).optional(),
       })
       .parse(request.body);
     return createJob(db, user, body);
@@ -590,7 +612,26 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!bundle) throw new HttpError(404, "Job not found.");
     const seconds = await benchReport(db, str(bundle.job.id));
     const margin = await enrichJobMoney(db, str(bundle.job.id));
-    return { ...bundle, benchSeconds: seconds, margin };
+    const workflow = buildJobWorkflow(bundle.job as { status: string; next_action?: string; priority?: string; terms_delivered_at?: string | null });
+    return { ...bundle, benchSeconds: seconds, margin, workflow };
+  });
+
+  app.get("/api/jobs/:id/workflow", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [params.id]);
+    if (!job) throw new HttpError(404, "Job not found.");
+    return buildJobWorkflow(job as { status: string; next_action?: string; priority?: string; terms_delivered_at?: string | null });
+  });
+
+  app.post("/api/jobs/:id/priority", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ priority: z.enum(["normal", "urgent", "same_day"]) }).parse(request.body);
+    const job = await one(db, `SELECT id FROM jobs WHERE id = $1 OR number = $1`, [params.id]);
+    if (!job) throw new HttpError(404, "Job not found.");
+    await db.query(`UPDATE jobs SET priority = $2, updated_at = $3 WHERE id = $1`, [str(job.id), body.priority, nowIso()]);
+    return { ok: true, priority: body.priority, priorityLabel: JOB_PRIORITY_LABEL[body.priority] };
   });
 
   app.post("/api/jobs/:id/status", async (request) => {

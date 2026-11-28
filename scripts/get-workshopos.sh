@@ -24,7 +24,7 @@ API_PORT="${API_PORT:-4781}"
 BRANCH="${WORKSHOPOS_BRANCH:-main}"
 SKIP_DEPS=0
 DO_UPDATE=0
-PRODUCT_VERSION="2.0.4+"
+PRODUCT_VERSION="2.0.5+"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

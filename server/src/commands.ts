@@ -2,9 +2,13 @@ import {
   DATA_LOSS_NOTICE,
   DIAGNOSTIC_POLICY_TEXT,
   DRAFT_REPAIR_TERMS,
+  JOB_PRIORITY_LABEL,
   JOB_STATUS_LABEL,
+  JOB_STATUS_TRANSITIONS,
   REFURBISHED_GOODS_NOTICE,
+  TICKET_STAGE_LABEL,
   allocateReceipt,
+  allowedManualStatuses,
   benchSeconds,
   disposalAllowed,
   orderQuoteLines,
@@ -12,7 +16,9 @@ import {
   reviewTaskDue,
   sixMonthReviewDate,
   suggestedNextAction,
+  ticketStage,
   voluntarySurrenderAllowed,
+  type JobPriority,
   type JobStatus,
   type QuoteLine,
 } from "@workshop/domain";
@@ -328,17 +334,38 @@ export async function searchCustomers(db: Db, q: string) {
   );
 }
 
-const TRANSITIONS: Record<string, JobStatus[]> = {
-  checked_in: ["diagnosing", "cancelled"],
-  diagnosing: ["awaiting_approval", "cancelled"],
-  awaiting_approval: ["diagnosing", "cancelled"],
-  awaiting_parts: ["in_repair", "cancelled"],
-  in_repair: ["testing", "awaiting_parts", "cancelled"],
-  testing: ["in_repair", "cancelled"],
-  ready_for_pickup: ["cancelled"],
-  collected: [],
-  cancelled: [],
-};
+// Transition map lives in @workshop/domain so client + API stay aligned.
+const TRANSITIONS = JOB_STATUS_TRANSITIONS;
+
+export function buildJobWorkflow(job: { status: string; next_action?: string; priority?: string; terms_delivered_at?: string | null }) {
+  const status = str(job.status) as JobStatus;
+  const stage = ticketStage(status);
+  const allowed = allowedManualStatuses(status);
+  const nextActions: { id: string; label: string; kind: "status" | "guide" }[] = allowed
+    .filter((s) => s !== "cancelled")
+    .map((s) => ({ id: s, label: `Move to ${JOB_STATUS_LABEL[s]}`, kind: "status" as const }));
+  if (status === "checked_in" && !job.terms_delivered_at) {
+    nextActions.unshift({ id: "deliver_terms", label: "Give terms in person", kind: "guide" });
+  }
+  if (status === "testing") {
+    nextActions.push({ id: "mark_ready", label: "Mark ready for pickup", kind: "guide" });
+  }
+  if (status === "ready_for_pickup") {
+    nextActions.push({ id: "handover", label: "Handover to customer", kind: "guide" });
+  }
+  const priority = (str(job.priority || "normal") || "normal") as JobPriority;
+  return {
+    status,
+    statusLabel: JOB_STATUS_LABEL[status] ?? status,
+    stage,
+    stageLabel: TICKET_STAGE_LABEL[stage],
+    nextAction: str(job.next_action) || suggestedNextAction(status),
+    allowedStatuses: allowed.map((s) => ({ status: s, label: JOB_STATUS_LABEL[s] })),
+    nextActions,
+    priority,
+    priorityLabel: JOB_PRIORITY_LABEL[priority] ?? "Normal",
+  };
+}
 
 export async function createJob(
   db: Db,
@@ -358,6 +385,7 @@ export async function createJob(
     promisedOn?: string;
     appointmentId?: string;
     estimateMinutes?: number;
+    priority?: JobPriority;
   },
 ) {
   if (!["phone", "tablet", "laptop", "desktop"].includes(input.deviceType)) {
@@ -366,6 +394,7 @@ export async function createJob(
   if (!input.brand.trim() || !input.model.trim() || !input.fault.trim()) {
     throw new HttpError(400, "Enter the brand, model, and reported fault.");
   }
+  const priority: JobPriority = input.priority && JOB_PRIORITY_LABEL[input.priority] ? input.priority : "normal";
   return db.tx(async (tx) => {
     const customerId = input.customerId ?? (await createCustomer(tx, input.customer ?? { name: "" }));
     const customer = await one(tx, `SELECT * FROM customers WHERE id = $1`, [customerId]);
@@ -374,8 +403,8 @@ export async function createJob(
     const number = await nextJobNumber(tx);
     const at = nowIso();
     await tx.query(
-      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$17)`,
+      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$18)`,
       [
         jobId,
         number,
@@ -393,6 +422,7 @@ export async function createJob(
         suggestedNextAction("checked_in"),
         input.appointmentId ?? null,
         input.estimateMinutes ?? 0,
+        priority,
         at,
       ],
     );
@@ -401,10 +431,10 @@ export async function createJob(
       jobId,
       at,
       actor.id,
-      input.intakeMode === "assessment" ? "Assessment only" : "Accepted for repair once terms are given",
+      `${input.intakeMode === "assessment" ? "Assessment only" : "Accepted for repair once terms are given"} · ${JOB_PRIORITY_LABEL[priority]}`,
     ]);
-    await audit(tx, actor.id, "job.create", "job", jobId, { number });
-    return { id: jobId, number };
+    await audit(tx, actor.id, "job.create", "job", jobId, { number, priority });
+    return { id: jobId, number, priority, status: "checked_in" as const, nextAction: suggestedNextAction("checked_in") };
   });
 }
 
