@@ -369,19 +369,141 @@ function People() {
 
 function Square() {
   const session = useSession();
-  const { data, load } = useSettings();
+  const canEdit = session.user?.role === "owner" || session.user?.role === "admin";
+  const [status, setStatus] = useState<{
+    mode: string;
+    liveTerminalEnabled: boolean;
+    configured: boolean;
+    hint: string;
+    locationId: string;
+    environment: string;
+    accountVerifiedAt: string | null;
+    terminalTestedAt: string | null;
+    devices: { id: string; name: string; status: string; deviceCode: string | null; sandbox: boolean }[];
+  } | null>(null);
   const [message, setMessage] = useState("");
-  if (!data) return <p>Loading…</p>;
+  const [error, setError] = useState("");
+  function load() {
+    void api<NonNullable<typeof status>>("/api/square/status")
+      .then(setStatus)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Square status failed."));
+  }
+  useEffect(() => { load(); }, []);
+  if (!status) return <p>{error || "Loading…"}</p>;
   return (
-    <div className="card max-w-xl grid gap-3">
-      <h2 className="font-semibold">Square</h2>
-      <p>Mode: {data.square.mode}. Live Terminal actions: {data.square.liveTerminalEnabled ? "enabled" : "off"}.</p>
-      <p>Account verified: {data.square.accountVerifiedAt ? formatDate(data.square.accountVerifiedAt) : "not yet"}. Physical Terminal tested: {data.square.terminalTestedAt ? formatDate(data.square.terminalTestedAt) : "not yet"}.</p>
-      <p>Square credentials stay on the server. This installer does not contain them. Sandbox results are not live payments or live signatures.</p>
-      {message ? <p>{message}</p> : null}
-      <Button variant="secondary" onClick={() => void api<{ deviceId: string; code: string; sandbox: boolean }>("/api/square/pair", { method: "POST", body: JSON.stringify({ name: "Front counter" }) }).then((result) => setMessage(result.sandbox ? `Sandbox device ${result.deviceId}. Pairing code ${result.code}.` : `Enter code ${result.code} on the Terminal.`))}>Pair a Terminal</Button>
-      <Button variant="secondary" onClick={() => void api<{ verified: boolean; reason?: string }>("/api/square/verify", { method: "POST" }).then((result) => { setMessage(result.verified ? "Square accepted the server token." : result.reason || "Not verified."); load(); })}>Verify account access</Button>
-      {session.user?.role === "owner" ? <Button disabled={!session.online} onClick={() => void api("/api/square/terminal-tested", { method: "POST" }).then(() => { setMessage("Physical Terminal test recorded."); load(); }).catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : "Not recorded."))}>Record a physical Terminal test</Button> : null}
+    <div className="grid max-w-xl gap-4">
+      <form
+        className="card grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const accessToken = String(form.get("token") || "");
+          void api("/api/settings/integrations/square", {
+            method: "PUT",
+            body: JSON.stringify({
+              accessToken: accessToken || undefined,
+              locationId: String(form.get("location") || ""),
+              environment: String(form.get("environment") || "sandbox"),
+            }),
+          })
+            .then(() => {
+              setMessage("Square keys saved.");
+              load();
+            })
+            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Not saved."));
+        }}
+      >
+        <h2 className="font-semibold">Square Terminal</h2>
+        <p>Mode: {status.mode}. Live Terminal: {status.liveTerminalEnabled ? "on" : "off"}.</p>
+        <p className="text-sm text-[#526070]">
+          {status.configured ? `Token on file (${status.hint}). Leave blank to keep it.` : "No token yet — Pair still creates a sandbox practice Terminal."}
+        </p>
+        <p className="text-sm text-[#526070]">
+          Verified: {status.accountVerifiedAt ? formatDate(status.accountVerifiedAt) : "not yet"} · Physical test: {status.terminalTestedAt ? formatDate(status.terminalTestedAt) : "not yet"}
+        </p>
+        <label>
+          Environment
+          <select name="environment" className="h-11 rounded-md border border-[#c5ceda] px-3" defaultValue={status.environment || "sandbox"} disabled={!canEdit}>
+            <option value="sandbox">Sandbox</option>
+            <option value="production">Production</option>
+          </select>
+        </label>
+        <label>Location ID<Input name="location" defaultValue={status.locationId || ""} disabled={!canEdit} /></label>
+        <label>Access token<Input name="token" type="password" placeholder="Leave blank to keep" disabled={!canEdit} /></label>
+        <Button type="submit" disabled={!canEdit || !session.online}>Save Square keys</Button>
+      </form>
+      <div className="card grid gap-3">
+        <h2 className="font-semibold">Pair a Terminal</h2>
+        <p className="text-sm text-[#526070]">Square creates a short code. Enter it on the Terminal, then refresh pairing.</p>
+        {message ? <p>{message}</p> : null}
+        {error ? <p className="text-[#9b2c2c]">{error}</p> : null}
+        <Button
+          variant="secondary"
+          disabled={!canEdit || !session.online}
+          onClick={() =>
+            void api<{ code: string; message?: string; sandbox: boolean }>("/api/square/pair", {
+              method: "POST",
+              body: JSON.stringify({ name: "Front counter" }),
+            }).then((result) => {
+              setMessage(result.message || `Code ${result.code}`);
+              load();
+            }).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Pairing failed."))
+          }
+        >
+          Pair a Terminal
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!canEdit || !session.online}
+          onClick={() =>
+            void api("/api/square/pair/refresh", { method: "POST", body: "{}" })
+              .then(() => {
+                setMessage("Pairing refreshed.");
+                load();
+              })
+              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Refresh failed."))
+          }
+        >
+          Refresh pairing
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!canEdit || !session.online}
+          onClick={() =>
+            void api<{ verified: boolean; reason?: string }>("/api/square/verify", { method: "POST" }).then((result) => {
+              setMessage(result.verified ? "Square accepted the server token." : result.reason || "Not verified.");
+              load();
+            })
+          }
+        >
+          Verify account access
+        </Button>
+        {session.user?.role === "owner" ? (
+          <Button
+            disabled={!session.online}
+            onClick={() =>
+              void api("/api/square/terminal-tested", { method: "POST" })
+                .then(() => {
+                  setMessage("Physical Terminal test recorded.");
+                  load();
+                })
+                .catch((caught: unknown) => setMessage(caught instanceof Error ? caught.message : "Not recorded."))
+            }
+          >
+            Record a physical Terminal test
+          </Button>
+        ) : null}
+        <div className="grid gap-1 text-sm">
+          {status.devices.length === 0 ? <p>No Terminals paired yet.</p> : null}
+          {status.devices.map((device) => (
+            <p key={device.id}>
+              {device.name} · {device.status}
+              {device.deviceCode ? ` · code ${device.deviceCode}` : ""}
+              {device.sandbox ? " · sandbox" : ""}
+            </p>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

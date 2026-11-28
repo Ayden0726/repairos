@@ -1,4 +1,4 @@
-# Workshop OS v2 — Counter Keys (`2.0.7`)
+# Workshop OS v2 — Shop Hardware (`2.0.8`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted **Linux/Docker API** for any repair workshop.
 
@@ -6,8 +6,8 @@ Each update is a **named release** (version + codename) with matching client and
 
 | | |
 | --- | --- |
-| Current | **2.0.7 — Counter Keys** |
-| Client | `WorkshopOS-Setup-2.0.7.exe` |
+| Current | **2.0.8 — Shop Hardware** |
+| Client | `WorkshopOS-Setup-2.0.8.exe` |
 | Server | one-command Linux install **or** release tarball |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Releases](docs/RELEASES.md) · [Changelog](CHANGELOG.md) |

@@ -162,6 +162,51 @@
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.SquareVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Square Terminal" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Save the Square access token on the workshop server, verify the account, then pair the Terminal. Enter the pairing code on the device."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBlock Text="{x:Bind ViewModel.SquareSummary, Mode=OneWay}" TextWrapping="Wrap" />
+          <ComboBox Header="Environment" SelectedIndex="{x:Bind ViewModel.SquareEnvironmentIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Sandbox" />
+            <ComboBoxItem Content="Production" />
+          </ComboBox>
+          <TextBox Header="Location ID" Text="{x:Bind ViewModel.SquareLocationId, Mode=TwoWay}"
+                   PlaceholderText="Filled after Verify if empty" />
+          <TextBlock Text="{x:Bind ViewModel.SquareTokenHint, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <PasswordBox x:Name="SquareTokenBox" Header="Square access token" PasswordChanged="SquareToken_PasswordChanged" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save Square keys" Command="{x:Bind ViewModel.SaveSquareKeysCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Clear token" Command="{x:Bind ViewModel.ClearSquareTokenCommand}" />
+            <Button Content="Verify account" Command="{x:Bind ViewModel.VerifySquareCommand}" />
+          </StackPanel>
+          <TextBox Header="Terminal name" Text="{x:Bind ViewModel.SquareDeviceName, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Pair Terminal" Command="{x:Bind ViewModel.PairSquareTerminalCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Refresh pairing" Command="{x:Bind ViewModel.RefreshSquarePairingCommand}" />
+            <Button Content="Record physical test" Command="{x:Bind ViewModel.RecordSquareTerminalTestCommand}"
+                    Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}" />
+          </StackPanel>
+          <TextBlock Text="{x:Bind ViewModel.SquarePairMessage, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <ListView ItemsSource="{x:Bind ViewModel.SquareDevices, Mode=OneWay}" MaxHeight="140" SelectionMode="None">
+            <ListView.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding DisplayLine}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
           <TextBlock Text="Integrations — API keys" FontSize="16" FontWeight="SemiBold" />

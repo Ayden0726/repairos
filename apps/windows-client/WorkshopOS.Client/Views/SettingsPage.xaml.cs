@@ -22,6 +22,7 @@ public sealed partial class SettingsPage : Page
     private void NewPin_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.NewPin = NewPinBox.Password;
     private void SmsKey_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.SmsApiKey = SmsKeyBox.Password;
     private void ImeiKey_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.ImeiApiKey = ImeiKeyBox.Password;
+    private void SquareToken_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.SquareAccessToken = SquareTokenBox.Password;
 
     private void ServiceEdit_Click(object sender, RoutedEventArgs e)
     {

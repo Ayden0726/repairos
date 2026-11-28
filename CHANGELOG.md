@@ -2,6 +2,13 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.8 — Shop Hardware (2026-11-28)
+
+- **Square Terminal:** save access token / location / environment in Settings; verify account; pair with a real Square device code; refresh pairing; list devices; owner physical test gate for live charges.
+- **Print center:** nav page to queue job/test labels, quote, invoice, receipt; queue retry/cancel; ticket print buttons for labels + invoice/receipt PDFs.
+- **API:** `PUT /api/settings/integrations/square`, `POST /api/square/pair/refresh`, `GET /api/jobs/:id/receipt.pdf`.
+- API / client version `2.0.8`.
+
 ## 2.0.7 — Counter Keys (2026-11-28)
 
 - **Integrations:** Settings for SMS (Generic HTTP or Twilio) and IMEI lookup API keys; keys stored on the server and masked when read; SMS send uses saved keys (env still works as fallback).

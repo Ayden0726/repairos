@@ -989,13 +989,15 @@ export async function takeDiagnostic(db: Db, actor: Actor, jobId: string, amount
   });
 }
 
-export function squareLiveConfigured() {
-  return Boolean(process.env.SQUARE_ACCESS_TOKEN) && process.env.SQUARE_ENV === "production";
+export async function squareLiveConfigured(db?: Db) {
+  if (!db) return Boolean(process.env.SQUARE_ACCESS_TOKEN) && process.env.SQUARE_ENV === "production";
+  const { squareLiveConfigured: live } = await import("./square.js");
+  return live(db);
 }
 
 export async function liveTerminalEnabled(db: Db) {
-  const square = await setting(db, "square", DEFAULT_SQUARE);
-  return squareLiveConfigured() && Boolean(square.accountVerifiedAt) && Boolean(square.terminalTestedAt);
+  const { liveTerminalEnabled: enabled } = await import("./square.js");
+  return enabled(db);
 }
 
 export async function createTerminalCheckout(
@@ -1048,31 +1050,12 @@ export async function createTerminalCheckout(
       await tx.query(`UPDATE pos_sales SET status = 'paying' WHERE id = $1`, [input.jobId]);
     }
     if (live) {
-      await sendSquareCheckout(amount, checkoutId, input.deviceId);
+      const { sendSquareCheckout } = await import("./square.js");
+      await sendSquareCheckout(tx, amount, checkoutId, input.deviceId);
     }
     await audit(tx, actor.id, "payment.checkout", "payment", paymentId, { amount, mode, checkoutId });
     return { paymentId, checkoutId, amountCents: amount, currency: "AUD", status: "pending", mode, sandbox: mode === "sandbox" };
   });
-}
-
-async function sendSquareCheckout(amountCents: number, checkoutId: string, deviceId?: string) {
-  const token = process.env.SQUARE_ACCESS_TOKEN;
-  if (!token || !deviceId) throw new HttpError(409, "Pair a Square Terminal before sending a live charge.");
-  const host = process.env.SQUARE_ENV === "production" ? "https://connect.squareup.com" : "https://connect.squareupsandbox.com";
-  const response = await fetch(`${host}/v2/terminals/checkouts`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "Square-Version": "2024-12-18" },
-    body: JSON.stringify({
-      idempotency_key: checkoutId,
-      checkout: {
-        amount_money: { amount: amountCents, currency: "AUD" },
-        device_id: deviceId,
-        reference_id: checkoutId,
-        payment_type: "CARD_PRESENT",
-      },
-    }),
-  });
-  if (!response.ok) throw new HttpError(502, "Square did not accept the checkout.");
 }
 
 export async function confirmSandboxCheckout(db: Db, actor: Actor, checkoutId: string) {
@@ -1276,7 +1259,7 @@ export async function refundPayment(db: Db, actor: Actor, paymentId: string, amo
     if (amountCents <= 0 || num(already?.amount) + amountCents > num(payment.amount_cents)) {
       throw new HttpError(400, "That refund is more than the amount still refundable.");
     }
-    const live = squareLiveConfigured() && str(payment.method) === "square";
+    const live = (await squareLiveConfigured(db)) && str(payment.method) === "square";
     let squareRefundId: string | null = null;
     let status = "confirmed";
     if (live) {

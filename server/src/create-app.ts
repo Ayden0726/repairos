@@ -139,6 +139,14 @@ import {
   updateSmsIntegration,
 } from "./integrations.js";
 import {
+  pairSquareTerminal,
+  recordTerminalTested,
+  refreshSquarePairing,
+  squarePublicStatus,
+  updateSquareCredentials,
+  verifySquareAccount,
+} from "./square.js";
+import {
   cashDrift,
   completeShift,
   createStatusLink,
@@ -405,7 +413,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       },
       retention,
       square: {
-        mode: squareLiveConfigured() ? "live" : "sandbox",
+        mode: (await squareLiveConfigured(db)) ? "live" : "sandbox",
         liveTerminalEnabled: await liveTerminalEnabled(db),
         accountVerifiedAt: square.accountVerifiedAt,
         terminalTestedAt: square.terminalTestedAt,
@@ -853,49 +861,42 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/square/status", async (request) => {
     await actor(request);
-    const square = await setting(db, "square", DEFAULT_SQUARE);
-    const devices = await many(db, `SELECT id, name, sandbox, paired_at FROM square_devices ORDER BY paired_at`);
-    return { mode: squareLiveConfigured() ? "live" : "sandbox", liveTerminalEnabled: await liveTerminalEnabled(db), square, devices };
+    return squarePublicStatus(db);
+  });
+
+  app.put("/api/settings/integrations/square", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        accessToken: z.string().optional(),
+        locationId: z.string().optional(),
+        environment: z.enum(["sandbox", "production"]).optional(),
+        clearToken: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return updateSquareCredentials(db, user, body);
   });
 
   app.post("/api/square/pair", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "square.manage")) throw new HttpError(403, "You do not have permission to do that.");
-    const body = z.object({ name: z.string().min(1) }).parse(request.body);
-    const live = squareLiveConfigured();
-    const deviceId = live ? `sq_${id()}` : "sandbox-terminal";
-    await db.query(`INSERT INTO square_devices(id, name, sandbox, paired_at) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`, [
-      deviceId,
-      body.name,
-      live ? 0 : 1,
-      nowIso(),
-    ]);
-    await audit(db, user.id, "square.pair", "square_device", deviceId, { sandbox: !live });
-    return { deviceId, code: live ? "ENTER-ON-TERMINAL" : "SANDBOX", sandbox: !live };
+    const body = z.object({ name: z.string().min(1).default("Front counter") }).parse(request.body ?? {});
+    return pairSquareTerminal(db, user, body.name);
+  });
+
+  app.post("/api/square/pair/refresh", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ codeId: z.string().optional() }).parse(request.body ?? {});
+    return refreshSquarePairing(db, user, body.codeId);
   });
 
   app.post("/api/square/verify", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "square.manage")) throw new HttpError(403, "You do not have permission to do that.");
-    if (!process.env.SQUARE_ACCESS_TOKEN) return { verified: false, reason: "No Square access token is configured on the server." };
-    const host = process.env.SQUARE_ENV === "production" ? "https://connect.squareup.com" : "https://connect.squareupsandbox.com";
-    const response = await fetch(`${host}/v2/locations`, { headers: { authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`, "Square-Version": "2024-12-18" } });
-    if (!response.ok) return { verified: false, reason: "Square did not accept the access token." };
-    const square = await setting(db, "square", DEFAULT_SQUARE);
-    const next = { ...square, accountVerifiedAt: nowIso() };
-    await putSetting(db, "square", next);
-    await audit(db, user.id, "square.verify", "settings", "square", {});
-    return { verified: true, liveTerminalEnabled: await liveTerminalEnabled(db) };
+    return verifySquareAccount(db, user);
   });
 
   app.post("/api/square/terminal-tested", async (request) => {
     const user = await actor(request);
-    if (user.role !== "owner") throw new HttpError(403, "Only the owner can record a physical Terminal test.");
-    const square = await setting(db, "square", DEFAULT_SQUARE);
-    if (!square.accountVerifiedAt) throw new HttpError(409, "Verify the Square account before recording a Terminal test.");
-    await putSetting(db, "square", { ...square, terminalTestedAt: nowIso() });
-    await audit(db, user.id, "square.terminal-tested", "settings", "square", {});
-    return { liveTerminalEnabled: await liveTerminalEnabled(db) };
+    return recordTerminalTested(db, user);
   });
 
   app.post("/api/jobs/:id/signing-links", async (request) => {
@@ -1487,6 +1488,45 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return sendPdf(reply, bytes, `${str(bundle.job.number)}-invoice.pdf`);
   });
 
+  app.get("/api/jobs/:id/receipt.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bundle = await jobBundle(db, params.id);
+    if (!bundle) throw new HttpError(404, "Job not found.");
+    const payments = (bundle.payments as { kind: string; amount_cents: number; status: string; method: string; created_at?: string }[]).filter(
+      (row) => row.status === "confirmed",
+    );
+    const paid = payments.reduce((sum, row) => sum + num(row.amount_cents), 0);
+    const linesSource =
+      (bundle.invoice?.lines as { description: string; qty: number; unitCents: number }[] | undefined) ??
+      (bundle.quote?.summary?.lines as { description: string; qty: number; unitCents: number }[] | undefined) ??
+      (bundle.quote?.lines as { description: string; qty: number; unitCents: number }[] | undefined) ??
+      [];
+    const bytes = await documentPdf({
+      shopName: str(bundle.shop.name),
+      title: `Receipt ${str(bundle.job.number)}`,
+      subtitle: `${str(bundle.customer?.name ?? "Customer")} · ${str(bundle.job.brand)} ${str(bundle.job.model)}`,
+      meta: [
+        `Status: ${str(bundle.job.status)}`,
+        ...payments.map(
+          (row) =>
+            `Paid ${formatAud(num(row.amount_cents))} · ${row.kind} · ${row.method}${row.created_at ? ` · ${String(row.created_at).slice(0, 16).replace("T", " ")}` : ""}`,
+        ),
+      ],
+      lines: linesSource.map((line) => ({
+        description: line.description,
+        qty: line.qty,
+        amountCents: line.unitCents * line.qty,
+      })),
+      totals: [
+        { label: "Paid", cents: paid },
+        { label: "Balance due", cents: Math.max(0, (bundle.money.repairDueCents ?? 0) + (bundle.money.diagnosticDueCents ?? 0)) },
+      ],
+      notice: "Thank you. Keep this receipt with your device.",
+    });
+    return sendPdf(reply, bytes, `${str(bundle.job.number)}-receipt.pdf`);
+  });
+
   app.get("/api/jobs/:id/label.pdf", async (request, reply) => {
     await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
@@ -1787,7 +1827,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/print-queue/:id/:action", async (request) => {
     await actor(request);
-    const params = z.object({ id: z.string(), action: z.enum(["done", "failed", "queued"]) }).parse(request.params);
+    const params = z.object({ id: z.string(), action: z.enum(["done", "failed", "queued", "cancelled"]) }).parse(request.params);
     return markPrint(db, params.id, params.action);
   });
 

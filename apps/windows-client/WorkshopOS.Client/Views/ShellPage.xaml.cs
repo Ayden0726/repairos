@@ -59,6 +59,7 @@ public sealed partial class ShellPage : Page
             case "inventory": ContentFrame.Navigate(typeof(InventoryPage)); break;
             case "pos": ContentFrame.Navigate(typeof(PosPage)); break;
             case "board": ContentFrame.Navigate(typeof(BoardPage)); break;
+            case "print": ContentFrame.Navigate(typeof(PrintPage)); break;
             case "owner": ContentFrame.Navigate(typeof(OwnerHubPage)); break;
             case "shift": ContentFrame.Navigate(typeof(ShiftPage)); break;
         }

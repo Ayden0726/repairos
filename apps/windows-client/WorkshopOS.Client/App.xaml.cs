@@ -39,6 +39,7 @@ public partial class App : Application
         sc.AddTransient<BayMapViewModel>();
         sc.AddTransient<OwnerHubViewModel>();
         sc.AddTransient<ShiftViewModel>();
+        sc.AddTransient<PrintCenterViewModel>();
         sc.AddTransient<ServerConnectPage>();
         sc.AddTransient<SetupPage>();
         sc.AddTransient<LoginPage>();
@@ -55,6 +56,7 @@ public partial class App : Application
         sc.AddTransient<BayMapPage>();
         sc.AddTransient<OwnerHubPage>();
         sc.AddTransient<ShiftPage>();
+        sc.AddTransient<PrintPage>();
         Services = sc.BuildServiceProvider();
     }
 

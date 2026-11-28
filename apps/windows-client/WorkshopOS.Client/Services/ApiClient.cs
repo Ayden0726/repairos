@@ -302,6 +302,22 @@ public sealed class ApiClient
     public Task<ImeiLookupDto> LookupImeiAsync(string imei) =>
         PostAsync<ImeiLookupDto>("/api/imei/lookup", new { imei });
 
+    public Task<SquareDto> GetSquareStatusAsync() => GetAsync<SquareDto>("/api/square/status");
+
+    public Task<SquareDto> SaveSquareIntegrationAsync(object body) =>
+        PutAsync<SquareDto>("/api/settings/integrations/square", body);
+
+    public Task<SquarePairResultDto> PairSquareTerminalAsync(string name) =>
+        PostAsync<SquarePairResultDto>("/api/square/pair", new { name });
+
+    public Task<SquareDto> RefreshSquarePairingAsync(string? codeId = null) =>
+        PostAsync<SquareDto>("/api/square/pair/refresh", new { codeId });
+
+    public Task<object> VerifySquareAsync() => PostAsync<object>("/api/square/verify", new { });
+
+    public Task<object> RecordSquareTerminalTestedAsync() =>
+        PostAsync<object>("/api/square/terminal-tested", new { });
+
     public Task SaveTermsDraftAsync(string body) => PutAsync("/api/terms/draft", new { body });
 
     public Task PublishTermsAsync(bool legalReviewConfirmed) =>

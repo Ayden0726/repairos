@@ -490,6 +490,39 @@ public sealed class SquareDto
 {
     [JsonPropertyName("mode")] public string Mode { get; set; } = "sandbox";
     [JsonPropertyName("liveTerminalEnabled")] public bool LiveTerminalEnabled { get; set; }
+    [JsonPropertyName("accountVerifiedAt")] public string? AccountVerifiedAt { get; set; }
+    [JsonPropertyName("terminalTestedAt")] public string? TerminalTestedAt { get; set; }
+    [JsonPropertyName("locationId")] public string? LocationId { get; set; }
+    [JsonPropertyName("environment")] public string? Environment { get; set; }
+    [JsonPropertyName("configured")] public bool Configured { get; set; }
+    [JsonPropertyName("hint")] public string? Hint { get; set; }
+    [JsonPropertyName("devices")] public List<SquareDeviceDto> Devices { get; set; } = new();
+}
+
+public sealed class SquareDeviceDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("sandbox")] public bool Sandbox { get; set; }
+    [JsonPropertyName("pairedAt")] public string? PairedAt { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("deviceCode")] public string? DeviceCode { get; set; }
+    [JsonPropertyName("codeId")] public string? CodeId { get; set; }
+
+    public string DisplayLine =>
+        $"{Name} · {Status}"
+        + (string.IsNullOrWhiteSpace(DeviceCode) ? "" : $" · code {DeviceCode}")
+        + (Sandbox ? " · sandbox" : "");
+}
+
+public sealed class SquarePairResultDto
+{
+    [JsonPropertyName("deviceId")] public string? DeviceId { get; set; }
+    [JsonPropertyName("code")] public string Code { get; set; } = "";
+    [JsonPropertyName("codeId")] public string? CodeId { get; set; }
+    [JsonPropertyName("sandbox")] public bool Sandbox { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("message")] public string? Message { get; set; }
 }
 
 public sealed class TermsDto
@@ -810,6 +843,8 @@ public sealed class PrintQueueItemDto
     [JsonPropertyName("label")] public string Label { get; set; } = "";
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("job_id")] public string? JobId { get; set; }
+
+    public string DisplayLine => $"{Label} · {Kind} · {Status}";
 }
 
 public sealed class AttachmentDto

@@ -26,6 +26,7 @@
         <NavigationViewItem Content="Inventory" Tag="inventory" Icon="Shop" />
         <NavigationViewItem Content="POS" Tag="pos" Icon="Shop" />
         <NavigationViewItem Content="Waiting board" Tag="board" Icon="View" />
+        <NavigationViewItem Content="Print" Tag="print" Icon="Print" />
         <NavigationViewItem Content="Owner hub" Tag="owner" Icon="Admin" />
         <NavigationViewItem Content="Shift" Tag="shift" Icon="Calendar" />
       </NavigationView.MenuItems>

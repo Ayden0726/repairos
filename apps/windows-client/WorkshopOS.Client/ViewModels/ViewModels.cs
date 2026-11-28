@@ -1616,7 +1616,37 @@ public partial class JobDetailViewModel : ObservableObject
         try
         {
             await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", $"Job label", JobId);
-            Info = "Label queued — retries if the Brother is offline.";
+            Info = "Job label queued — retries if the Brother is offline.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task PrintTestLabelAsync()
+    {
+        try
+        {
+            await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/test-label.pdf", "Test label", JobId);
+            Info = "Test label queued.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task InvoicePdfAsync()
+    {
+        try
+        {
+            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/invoice.pdf", "Invoice PDF", JobId);
+            Info = "Invoice PDF queued for print.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task ReceiptPdfAsync()
+    {
+        try
+        {
+            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/receipt.pdf", "Receipt PDF", JobId);
+            Info = "Receipt PDF queued for print.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -1855,6 +1885,7 @@ public partial class SettingsViewModel : ObservableObject
         IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
         CanManagePeople = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         CanManagePricing = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
+        CanManageSquare = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         ConnectionSummary = BuildConnectionSummary(settings.LastShopName, settings.ServerUrl);
         AppVersionLabel = $"Client {ClientBrand.VersionLabel}";
         ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
@@ -1867,10 +1898,12 @@ public partial class SettingsViewModel : ObservableObject
 
     public ObservableCollection<PersonRow> People { get; } = new();
     public ObservableCollection<PresetDto> ServicePresets { get; } = new();
+    public ObservableCollection<SquareDeviceDto> SquareDevices { get; } = new();
 
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private bool canManagePeople;
     [ObservableProperty] private bool canManagePricing;
+    [ObservableProperty] private bool canManageSquare;
     [ObservableProperty] private string connectionSummary = "";
     [ObservableProperty] private string appVersionLabel = "";
     [ObservableProperty] private string pairingCodeLabel = "Pairing code: …";
@@ -1895,10 +1928,12 @@ public partial class SettingsViewModel : ObservableObject
     public Visibility OwnerVisibility => IsOwner ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PeopleVisibility => CanManagePeople ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PricingVisibility => CanManagePricing ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SquareVisibility => CanManageSquare ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnIsOwnerChanged(bool value) => OnPropertyChanged(nameof(OwnerVisibility));
     partial void OnCanManagePeopleChanged(bool value) => OnPropertyChanged(nameof(PeopleVisibility));
     partial void OnCanManagePricingChanged(bool value) => OnPropertyChanged(nameof(PricingVisibility));
+    partial void OnCanManageSquareChanged(bool value) => OnPropertyChanged(nameof(SquareVisibility));
 
     partial void OnThemeIndexChanged(int value)
     {
@@ -1926,6 +1961,7 @@ public partial class SettingsViewModel : ObservableObject
             IsOwner = string.Equals(_session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
             CanManagePeople = IsOwner || string.Equals(_session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
             CanManagePricing = IsOwner || string.Equals(_session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
+            CanManageSquare = IsOwner || string.Equals(_session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
             var settings = await _api.GetSettingsAsync();
             ShopName = settings.Shop.Name;
             ShopPhone = settings.Shop.Phone;
@@ -1970,8 +2006,41 @@ public partial class SettingsViewModel : ObservableObject
             await LoadSmsTemplatesAsync();
             await LoadPinStatusAsync();
             if (CanManagePeople) await LoadPeopleAsync();
+            if (CanManageSquare) await LoadSquareAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [ObservableProperty] private string squareTokenHint = "";
+    [ObservableProperty] private string squareAccessToken = "";
+    [ObservableProperty] private string squareLocationId = "";
+    [ObservableProperty] private int squareEnvironmentIndex;
+    [ObservableProperty] private string squareDeviceName = "Front counter";
+    [ObservableProperty] private string squarePairMessage = "";
+
+    private async Task LoadSquareAsync()
+    {
+        try
+        {
+            var status = await _api.GetSquareStatusAsync();
+            ApplySquareStatus(status);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private void ApplySquareStatus(SquareDto status)
+    {
+        SquareSummary = status.LiveTerminalEnabled
+            ? "Square: live Terminal is on."
+            : $"Square: {status.Mode}.";
+        SquareTokenHint = status.Configured
+            ? $"Access token saved ({status.Hint}). Leave blank to keep it."
+            : "No Square access token yet — sandbox practice still works.";
+        SquareLocationId = status.LocationId ?? "";
+        SquareEnvironmentIndex = status.Environment == "production" ? 1 : 0;
+        SquareAccessToken = "";
+        SquareDevices.Clear();
+        foreach (var device in status.Devices) SquareDevices.Add(device);
     }
 
     private void ApplyIntegrations(IntegrationsDto? integrations)
@@ -2400,10 +2469,179 @@ public partial class SettingsViewModel : ObservableObject
         return (long)Math.Round(dollars * 100m, MidpointRounding.AwayFromZero);
     }
 
+    [RelayCommand]
+    private async Task SaveSquareKeysAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveSquareIntegrationAsync(new
+            {
+                accessToken = string.IsNullOrWhiteSpace(SquareAccessToken) ? null : SquareAccessToken.Trim(),
+                locationId = SquareLocationId.Trim(),
+                environment = SquareEnvironmentIndex == 1 ? "production" : "sandbox",
+            });
+            ApplySquareStatus(result);
+            Info = result.Configured
+                ? "Square keys saved. Verify the account, then pair the Terminal."
+                : "Square settings saved. Add an access token to go live.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ClearSquareTokenAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveSquareIntegrationAsync(new { clearToken = true });
+            ApplySquareStatus(result);
+            Info = "Square access token cleared.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task VerifySquareAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            await _api.VerifySquareAsync();
+            await LoadSquareAsync();
+            Info = "Square account verified.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task PairSquareTerminalAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var name = string.IsNullOrWhiteSpace(SquareDeviceName) ? "Front counter" : SquareDeviceName.Trim();
+            var result = await _api.PairSquareTerminalAsync(name);
+            SquarePairMessage = result.Message ?? $"Code {result.Code}";
+            Info = SquarePairMessage;
+            await LoadSquareAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RefreshSquarePairingAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var status = await _api.RefreshSquarePairingAsync();
+            ApplySquareStatus(status);
+            Info = "Pairing status refreshed.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RecordSquareTerminalTestAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            await _api.RecordSquareTerminalTestedAsync();
+            await LoadSquareAsync();
+            Info = "Physical Terminal test recorded. Live Terminal can turn on.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     private static string BuildConnectionSummary(string? shop, string? url)
     {
         var name = string.IsNullOrWhiteSpace(shop) || shop == "TechBench NQ" ? "Workshop" : shop;
         return $"{name} · {url ?? ClientBrand.DefaultServerUrl}";
+    }
+}
+
+public partial class PrintCenterViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public PrintCenterViewModel(ApiClient api) => _api = api;
+
+    public ObservableCollection<PrintQueueItemDto> Items { get; } = new();
+    [ObservableProperty] private string jobIdOrNumber = "";
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+    [ObservableProperty] private bool busy;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Busy = true; Error = null;
+        try
+        {
+            var queue = await _api.GetPrintQueueAsync();
+            Items.Clear();
+            foreach (var item in queue.Items) Items.Add(item);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private async Task RetryAsync(PrintQueueItemDto? item)
+    {
+        if (item is null) return;
+        try
+        {
+            await _api.MarkPrintAsync(item.Id, "queued");
+            Info = $"Re-queued {item.Label}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CancelAsync(PrintQueueItemDto? item)
+    {
+        if (item is null) return;
+        try
+        {
+            await _api.MarkPrintAsync(item.Id, "cancelled");
+            Info = $"Cancelled {item.Label}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task QueueJobLabelAsync() => await QueueForJobAsync("label", "label.pdf", "Job label");
+
+    [RelayCommand]
+    private async Task QueueTestLabelAsync() => await QueueForJobAsync("label", "test-label.pdf", "Test label");
+
+    [RelayCommand]
+    private async Task QueueQuoteAsync() => await QueueForJobAsync("a4", "quote.pdf", "Quote");
+
+    [RelayCommand]
+    private async Task QueueInvoiceAsync() => await QueueForJobAsync("a4", "invoice.pdf", "Invoice");
+
+    [RelayCommand]
+    private async Task QueueReceiptAsync() => await QueueForJobAsync("a4", "receipt.pdf", "Receipt");
+
+    private async Task QueueForJobAsync(string kind, string file, string label)
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(JobIdOrNumber))
+                throw new InvalidOperationException("Enter a job number or open a ticket first.");
+            var id = JobIdOrNumber.Trim();
+            await _api.EnqueuePrintAsync(kind, $"/api/jobs/{Uri.EscapeDataString(id)}/{file}", label, id);
+            Info = $"{label} queued. The print worker will send it to Windows.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
     }
 }
 

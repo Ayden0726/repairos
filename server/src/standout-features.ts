@@ -588,11 +588,13 @@ export async function listPrintQueue(db: Db) {
   };
 }
 
-export async function markPrint(db: Db, printId: string, status: "done" | "failed" | "queued") {
-  await db.query(`UPDATE print_queue SET status = $2, attempts = attempts + 1, last_error = $3 WHERE id = $1`, [
+export async function markPrint(db: Db, printId: string, status: "done" | "failed" | "queued" | "cancelled") {
+  const bump = status === "queued" ? 0 : 1;
+  await db.query(`UPDATE print_queue SET status = $2, attempts = attempts + $3, last_error = $4 WHERE id = $1`, [
     printId,
     status,
-    status === "failed" ? "Printer did not accept the job" : null,
+    bump,
+    status === "failed" ? "Printer did not accept the job" : status === "cancelled" ? "Cancelled from Print center" : null,
   ]);
   return { ok: true };
 }

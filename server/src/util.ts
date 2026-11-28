@@ -173,7 +173,13 @@ export type PricingSettings = { shopMarkupBps: number; gstRegistered: boolean; g
 export type DiagnosticSettings = { feeCents: number; policy: "apply_to_repair" | "keep_separate" };
 export type NoticeSettings = { refurbishedPractice: boolean };
 export type RetentionSettings = { photoDays: number; jobDays: number; financialDays: number };
-export type SquareSettings = { accountVerifiedAt: string | null; terminalTestedAt: string | null };
+export type SquareSettings = {
+  accountVerifiedAt: string | null;
+  terminalTestedAt: string | null;
+  accessToken?: string;
+  locationId?: string;
+  environment?: "sandbox" | "production";
+};
 
 export const DEFAULT_SHOP: ShopSettings = {
   name: "Workshop",
