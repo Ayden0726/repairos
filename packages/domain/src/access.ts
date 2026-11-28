@@ -27,3 +27,15 @@ export type Permission = keyof typeof PERMISSIONS;
 export function can(role: Role, permission: Permission): boolean {
   return (PERMISSIONS[permission] as readonly Role[]).includes(role);
 }
+
+export function permissionsForRole(role: Role): Permission[] {
+  return (Object.keys(PERMISSIONS) as Permission[]).filter((permission) => can(role, permission));
+}
+
+/** Short counter-facing blurbs for the People settings screen. */
+export const ROLE_SUMMARY: Record<Role, string> = {
+  owner: "Full access: pricing, people, Square, backups, reports, terms.",
+  admin: "Run the shop: people, pricing, Square, refunds, labour overrides. No backups/reports ownership.",
+  counter: "Tickets, quotes, payments, POS, stock, handover. No pricing or Square keys.",
+  technician: "Tickets, quotes, inventory view, bench work. No till or people settings.",
+};

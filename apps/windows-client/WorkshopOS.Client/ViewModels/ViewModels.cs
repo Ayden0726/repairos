@@ -1862,8 +1862,72 @@ public partial class PersonRow : ObservableObject
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public string Email { get; init; } = "";
-    public string Role { get; init; } = "";
     public string PinLabel { get; init; } = "";
+    public bool IsActive { get; init; } = true;
+    [ObservableProperty] private string role = "";
+    [ObservableProperty] private int roleIndex;
+
+    public bool IsOwnerRole => string.Equals(Role, "owner", StringComparison.OrdinalIgnoreCase);
+    public Visibility RoleEditVisibility => IsOwnerRole ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility DeactivateVisibility => !IsOwnerRole && IsActive ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ActivateVisibility => !IsOwnerRole && !IsActive ? Visibility.Visible : Visibility.Collapsed;
+
+    public string RoleBlurb => Role.ToLowerInvariant() switch
+    {
+        "owner" => "Full access: pricing, people, Square, backups, reports, terms.",
+        "admin" => "Run the shop: people, pricing, Square, refunds, labour overrides.",
+        "counter" => "Tickets, quotes, payments, POS, stock, handover.",
+        "technician" => "Tickets, quotes, inventory view, bench work.",
+        _ => "",
+    };
+
+    public string StatusLabel => IsActive ? "Active" : "Inactive";
+
+    partial void OnRoleChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsOwnerRole));
+        OnPropertyChanged(nameof(RoleEditVisibility));
+        OnPropertyChanged(nameof(DeactivateVisibility));
+        OnPropertyChanged(nameof(ActivateVisibility));
+        OnPropertyChanged(nameof(RoleBlurb));
+    }
+
+    public static int IndexForRole(string role) => role.ToLowerInvariant() switch
+    {
+        "technician" => 1,
+        "admin" => 2,
+        _ => 0,
+    };
+
+    public static string RoleForIndex(int index) => index switch
+    {
+        1 => "technician",
+        2 => "admin",
+        _ => "counter",
+    };
+}
+
+public partial class QuotesViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public QuotesViewModel(ApiClient api) => _api = api;
+
+    public ObservableCollection<QuoteDeckItemDto> Quotes { get; } = new();
+    [ObservableProperty] private string statusFilter = "active";
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var deck = await _api.GetQuotesDeckAsync(StatusFilter);
+            Quotes.Clear();
+            foreach (var row in deck.Quotes) Quotes.Add(row);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 }
 
 public partial class SettingsViewModel : ObservableObject
@@ -1899,6 +1963,7 @@ public partial class SettingsViewModel : ObservableObject
     public ObservableCollection<PersonRow> People { get; } = new();
     public ObservableCollection<PresetDto> ServicePresets { get; } = new();
     public ObservableCollection<SquareDeviceDto> SquareDevices { get; } = new();
+    public ObservableCollection<RoleInfoDto> RoleGuide { get; } = new();
 
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private bool canManagePeople;
@@ -1922,6 +1987,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string newPassword = "";
     [ObservableProperty] private string newPin = "";
     [ObservableProperty] private int newRoleIndex;
+    [ObservableProperty] private string rolesHelp =
+        "Owner · full shop. Admin · people, pricing, Square. Counter · till + quotes. Technician · bench + quotes.";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -2077,19 +2144,82 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
+            try
+            {
+                var roles = await _api.GetRolesAsync();
+                RoleGuide.Clear();
+                foreach (var role in roles.Roles)
+                {
+                    if (role.Role is "admin" or "counter" or "technician" or "owner")
+                        RoleGuide.Add(role);
+                }
+                if (RoleGuide.Count > 0)
+                {
+                    RolesHelp = string.Join("\n", RoleGuide.Select(r =>
+                        $"{char.ToUpper(r.Role[0])}{r.Role[1..]} — {r.Summary}"));
+                }
+            }
+            catch { /* role guide is optional */ }
+
             var list = await _api.GetUsersAsync();
             People.Clear();
             foreach (var user in list.Users)
             {
+                var active = user.Active is null or 1;
                 People.Add(new PersonRow
                 {
                     Id = user.Id,
                     Name = user.Name,
                     Email = user.Email,
                     Role = user.Role,
+                    RoleIndex = PersonRow.IndexForRole(user.Role),
                     PinLabel = user.HasPin ? "PIN on" : "no PIN",
+                    IsActive = active,
                 });
             }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SetPersonRoleAsync(PersonRow? person)
+    {
+        if (person is null || person.IsOwnerRole) return;
+        Info = null; Error = null;
+        try
+        {
+            var role = PersonRow.RoleForIndex(person.RoleIndex);
+            await _api.SetUserRoleAsync(person.Id, role);
+            Info = $"{person.Name} is now {role}.";
+            await LoadPeopleAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeactivatePersonAsync(PersonRow? person)
+    {
+        if (person is null || person.IsOwnerRole) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.DeactivateUserAsync(person.Id);
+            Info = $"{person.Name} deactivated.";
+            await LoadPeopleAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ActivatePersonAsync(PersonRow? person)
+    {
+        if (person is null || person.IsOwnerRole) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.ActivateUserAsync(person.Id);
+            Info = $"{person.Name} activated.";
+            await LoadPeopleAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

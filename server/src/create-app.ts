@@ -14,9 +14,12 @@ import {
   formatAud,
   isJobBarcode,
   jobBarcodePayload,
+  permissionsForRole,
+  ROLE_SUMMARY,
   suggestedNextAction,
   type JobPriority,
   type JobStatus,
+  type Role,
 } from "@workshop/domain";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import QRCode from "qrcode";
@@ -43,6 +46,7 @@ import {
   createSupplierOrder,
   createTerminalCheckout,
   createUser,
+  setUserRole,
   declineQuote,
   deliverTerms,
   fitPart,
@@ -119,6 +123,7 @@ import {
   importPartsCsv,
   listNotifications,
   listPresets,
+  listQuotesDeck,
   listTradeIns,
   listWalkIns,
   markWalkInConverted,
@@ -524,6 +529,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return publishTerms(db, user, body.legalReviewConfirmed);
   });
 
+  app.get("/api/roles", async (request) => {
+    await actor(request);
+    const roles = (Object.keys(ROLE_SUMMARY) as Role[]).map((role) => ({
+      role,
+      summary: ROLE_SUMMARY[role],
+      permissions: permissionsForRole(role),
+    }));
+    return { roles };
+  });
+
   app.get("/api/users", async (request) => {
     const user = await actor(request);
     if (!can(user.role, "users.manage") && user.role !== "owner") throw new HttpError(403, "You do not have permission to do that.");
@@ -556,12 +571,32 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return { ok: true };
   });
 
+  app.post("/api/users/:id/activate", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    await setUserActive(db, user, params.id, true);
+    return { ok: true };
+  });
+
+  app.put("/api/users/:id/role", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ role: z.enum(["admin", "counter", "technician"]) }).parse(request.body);
+    return setUserRole(db, user, params.id, body.role);
+  });
+
   app.post("/api/users/:id/password", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ password: z.string().min(10) }).parse(request.body);
     await resetPassword(db, user, params.id, body.password);
     return { ok: true };
+  });
+
+  app.get("/api/quotes", async (request) => {
+    await actor(request);
+    const status = str((request.query as { status?: string }).status ?? "active");
+    return listQuotesDeck(db, status);
   });
 
   app.get("/api/customers", async (request) => {

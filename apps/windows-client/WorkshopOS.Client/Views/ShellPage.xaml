@@ -20,6 +20,7 @@
       <NavigationView.MenuItems>
         <NavigationViewItem Content="New ticket" Tag="new" Icon="Add" />
         <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" IsSelected="True" />
+        <NavigationViewItem Content="Quotes" Tag="quotes" Icon="Document" />
         <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
         <NavigationViewItem Content="Customers" Tag="customers" Icon="People" />
         <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />

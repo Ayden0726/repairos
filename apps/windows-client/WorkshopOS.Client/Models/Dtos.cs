@@ -725,6 +725,80 @@ public sealed class BoardJobDto
     [JsonPropertyName("device")] public string Device { get; set; } = "";
     [JsonPropertyName("tray")] public string? Tray { get; set; }
     [JsonPropertyName("partsEta")] public string? PartsEta { get; set; }
+    [JsonPropertyName("promisedOn")] public string? PromisedOn { get; set; }
+    [JsonPropertyName("partsEtaNote")] public string? PartsEtaNote { get; set; }
+}
+
+public sealed class QuotesDeckDto
+{
+    [JsonPropertyName("quotes")] public List<QuoteDeckItemDto> Quotes { get; set; } = new();
+}
+
+public sealed class QuoteDeckItemDto
+{
+    [JsonPropertyName("jobId")] public string JobId { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("jobStatus")] public string JobStatus { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("customerPhone")] public string CustomerPhone { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("quoteId")] public string? QuoteId { get; set; }
+    [JsonPropertyName("quoteStatus")] public string QuoteStatus { get; set; } = "none";
+    [JsonPropertyName("version")] public int? Version { get; set; }
+    [JsonPropertyName("totalCents")] public long? TotalCents { get; set; }
+    [JsonPropertyName("expiresOn")] public string? ExpiresOn { get; set; }
+    [JsonPropertyName("promisedOn")] public string? PromisedOn { get; set; }
+    [JsonPropertyName("partsEta")] public string? PartsEta { get; set; }
+    [JsonPropertyName("nextAction")] public string NextAction { get; set; } = "";
+
+    public string TitleLine =>
+        string.IsNullOrWhiteSpace(Device)
+            ? $"{Number} · {CustomerName}"
+            : $"{Number} · {CustomerName} · {Device}";
+
+    public string MetaLine
+    {
+        get
+        {
+            var bits = new List<string>();
+            if (!string.IsNullOrWhiteSpace(CustomerPhone)) bits.Add(CustomerPhone);
+            if (!string.IsNullOrWhiteSpace(PromisedOn)) bits.Add($"Promise {PromisedOn}");
+            if (!string.IsNullOrWhiteSpace(PartsEta)) bits.Add($"Parts {PartsEta}");
+            if (!string.IsNullOrWhiteSpace(NextAction)) bits.Add(NextAction);
+            return string.Join(" · ", bits);
+        }
+    }
+
+    public string StatusLine
+    {
+        get
+        {
+            var label = QuoteStatus switch
+            {
+                "draft" => Version is null ? "Draft quote" : $"Draft quote v{Version}",
+                "issued" => Version is null ? "Issued" : $"Issued v{Version}",
+                "approved" => Version is null ? "Approved" : $"Approved v{Version}",
+                "declined" => "Declined",
+                "none" => "No quote yet",
+                _ => QuoteStatus,
+            };
+            if (TotalCents is not null) label += $" · {Services.Money.Aud(TotalCents.Value)}";
+            if (!string.IsNullOrWhiteSpace(ExpiresOn)) label += $" · expires {ExpiresOn}";
+            return label;
+        }
+    }
+}
+
+public sealed class RolesCatalogueDto
+{
+    [JsonPropertyName("roles")] public List<RoleInfoDto> Roles { get; set; } = new();
+}
+
+public sealed class RoleInfoDto
+{
+    [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+    [JsonPropertyName("permissions")] public List<string> Permissions { get; set; } = new();
 }
 
 public sealed class SmsResultDto

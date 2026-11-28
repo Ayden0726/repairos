@@ -42,7 +42,7 @@ export function Settings({ path }: { path: string }) {
           ["shop", "Shop"],
           ["pricing", "Pricing"],
           ["services", "Services"],
-          ["integrations", "Integrations"],
+          ["integrations", "API keys"],
           ["terms", "Repair terms"],
           ["people", "People"],
           ["square", "Square"],
@@ -229,6 +229,9 @@ function Integrations() {
   const imei = data.integrations?.imei;
   return (
     <div className="grid max-w-xl gap-4">
+      <p className="text-sm text-[#526070]">
+        Paste provider keys here to unlock SMS quotes/ready messages and IMEI lookup. Keys stay on the workshop server.
+      </p>
       <form
         className="card grid gap-3"
         onSubmit={(event) => {
@@ -336,16 +339,62 @@ function Terms() {
 function People() {
   const session = useSession();
   const [users, setUsers] = useState<{ id: string; name: string; email: string; role: string; active: number }[]>([]);
+  const [roles, setRoles] = useState<{ role: string; summary: string; permissions: string[] }[]>([]);
   const [error, setError] = useState("");
-  function load() { void api<{ users: typeof users }>("/api/users").then((result) => setUsers(result.users)).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "People could not be loaded.")); }
+  function load() {
+    void api<{ users: typeof users }>("/api/users").then((result) => setUsers(result.users)).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "People could not be loaded."));
+    void api<{ roles: typeof roles }>("/api/roles").then((result) => setRoles(result.roles)).catch(() => undefined);
+  }
   useEffect(() => { load(); }, []);
   return (
     <div className="max-w-xl">
       {error ? <p className="text-[#9b2c2c]">{error}</p> : null}
+      <div className="card mb-3 grid gap-1 text-sm text-[#526070]">
+        <strong className="text-[#0b1016]">Roles &amp; permissions</strong>
+        {roles.length === 0 ? (
+          <p>Owner · full shop. Admin · people, pricing, Square. Counter · till + quotes. Technician · bench + quotes.</p>
+        ) : (
+          roles.map((role) => (
+            <p key={role.role}><span className="font-medium text-[#0b1016]">{role.role}</span> — {role.summary}</p>
+          ))
+        )}
+      </div>
       {users.map((user) => (
-        <p key={user.id} className="card mb-2">{user.name} · {user.email} · {user.role} · {user.active ? "Active" : "Inactive"}
-          {user.id !== session.user?.id ? <Button className="ml-2" size="sm" variant="secondary" onClick={() => void api(`/api/users/${user.id}/deactivate`, { method: "POST" }).then(load)}>Deactivate</Button> : null}
-        </p>
+        <div key={user.id} className="card mb-2 grid gap-2">
+          <p>{user.name} · {user.email} · {user.role} · {user.active ? "Active" : "Inactive"}</p>
+          {user.role !== "owner" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className="h-10 rounded-md border border-[#c5ceda] px-2"
+                defaultValue={user.role}
+                id={`role-${user.id}`}
+              >
+                <option value="counter">Counter</option>
+                <option value="technician">Technician</option>
+                <option value="admin">Admin</option>
+              </select>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!session.online}
+                onClick={() => {
+                  const select = document.getElementById(`role-${user.id}`) as HTMLSelectElement | null;
+                  const role = select?.value || user.role;
+                  void api(`/api/users/${user.id}/role`, { method: "PUT", body: JSON.stringify({ role }) })
+                    .then(load)
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Role was not updated."));
+                }}
+              >
+                Set role
+              </Button>
+              {user.active ? (
+                <Button size="sm" variant="secondary" disabled={!session.online || user.id === session.user?.id} onClick={() => void api(`/api/users/${user.id}/deactivate`, { method: "POST" }).then(load)}>Deactivate</Button>
+              ) : (
+                <Button size="sm" variant="secondary" disabled={!session.online} onClick={() => void api(`/api/users/${user.id}/activate`, { method: "POST" }).then(load)}>Activate</Button>
+              )}
+            </div>
+          ) : null}
+        </div>
       ))}
       <form className="card grid gap-2" onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();

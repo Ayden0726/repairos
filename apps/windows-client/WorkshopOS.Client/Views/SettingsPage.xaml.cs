@@ -35,4 +35,22 @@ public sealed partial class SettingsPage : Page
         if (sender is Button { Tag: PresetDto preset })
             await ViewModel.DeleteServiceCommand.ExecuteAsync(preset);
     }
+
+    private async void SetRole_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: PersonRow person })
+            await ViewModel.SetPersonRoleCommand.ExecuteAsync(person);
+    }
+
+    private async void Deactivate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: PersonRow person })
+            await ViewModel.DeactivatePersonCommand.ExecuteAsync(person);
+    }
+
+    private async void Activate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: PersonRow person })
+            await ViewModel.ActivatePersonCommand.ExecuteAsync(person);
+    }
 }

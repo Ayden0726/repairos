@@ -8,6 +8,8 @@ See [`VERSION.json`](../VERSION.json) and [`CHANGELOG.md`](../CHANGELOG.md).
 
 | Version | Codename | Highlights |
 | --- | --- | --- |
+| 2.0.9 | Floor Board | Quotes side tab, people/roles, Pi waiting-board kiosk |
+| 2.0.8 | Shop Hardware | Square Terminal pairing, Print center |
 | 2.0.2 | Shop Ready | One-command Linux install, release build command, GitHub sync, Docker health |
 | 2.0.1 | Fresh Bench | Setup session token, Windows server start script, named packaging |
 | 2.0.0 | v2 baseline | WinUI client + Fastify API |

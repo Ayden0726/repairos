@@ -159,8 +159,22 @@ public sealed class ApiClient
     public Task CreateUserAsync(string name, string email, string password, string role, string? pin = null) =>
         PostAsync("/api/users", new { name, email, password, role, pin });
 
+    public Task SetUserRoleAsync(string userId, string role) =>
+        PutAsync($"/api/users/{Uri.EscapeDataString(userId)}/role", new { role });
+
+    public Task ActivateUserAsync(string userId) =>
+        PostAsync($"/api/users/{Uri.EscapeDataString(userId)}/activate", new { });
+
+    public Task DeactivateUserAsync(string userId) =>
+        PostAsync($"/api/users/{Uri.EscapeDataString(userId)}/deactivate", new { });
+
     public Task ResetUserPasswordAsync(string userId, string password) =>
         PostAsync($"/api/users/{Uri.EscapeDataString(userId)}/password", new { password });
+
+    public Task<RolesCatalogueDto> GetRolesAsync() => GetAsync<RolesCatalogueDto>("/api/roles");
+
+    public Task<QuotesDeckDto> GetQuotesDeckAsync(string status = "active") =>
+        GetAsync<QuotesDeckDto>($"/api/quotes?status={Uri.EscapeDataString(status)}");
 
     public async Task LogoutAsync()
     {

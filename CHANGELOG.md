@@ -2,6 +2,14 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.9 — Floor Board (2026-11-28)
+
+- **Quotes side tab** on WinUI and Electron: deck of draft/issued/approved quotes; open a ticket to edit.
+- **People & roles:** role summaries + permissions catalogue (`GET /api/roles`); set role, activate/deactivate staff from Settings.
+- **API keys** section clarified for SMS and IMEI provider keys.
+- **Waiting board:** ETA-rich `/board` HTML; Raspberry Pi Ubuntu kiosk install that auto-opens the board on boot (`scripts/install-waiting-board-pi.sh`).
+- API / client version `2.0.9`.
+
 ## 2.0.8 — Shop Hardware (2026-11-28)
 
 - **Square Terminal:** save access token / location / environment in Settings; verify account; pair with a real Square device code; refresh pairing; list devices; owner physical test gate for live charges.

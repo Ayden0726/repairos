@@ -6,6 +6,7 @@ import { Customers } from "@/screens/Customers";
 import { Inventory } from "@/screens/Inventory";
 import { Jobs } from "@/screens/Jobs";
 import { Pos } from "@/screens/Pos";
+import { Quotes } from "@/screens/Quotes";
 import { Settings } from "@/screens/Settings";
 import { Ticket } from "@/screens/Ticket";
 import { saveApiBase, useSession } from "@/session";
@@ -122,6 +123,7 @@ function Shell({ hash }: { hash: string }) {
         </div>
         <a href="#/jobs/new" aria-current={path.startsWith("/jobs/new") ? "page" : undefined}>New repair</a>
         <a href="#/jobs" aria-current={section === "jobs" && !path.startsWith("/jobs/new") ? "page" : undefined}>Jobs</a>
+        <a href="#/quotes" aria-current={section === "quotes" ? "page" : undefined}>Quotes</a>
         <a href="#/customers" aria-current={section === "customers" ? "page" : undefined}>Customers</a>
         <a href="#/inventory" aria-current={section === "inventory" ? "page" : undefined}>Inventory</a>
         <a href="#/pos" aria-current={section === "pos" ? "page" : undefined}>POS</a>
@@ -225,6 +227,7 @@ function Screen({ path }: { path: string }) {
   const job = path.match(/^\/jobs\/(?!new$|schedule$)([^/]+)$/);
   if (path.startsWith("/jobs/new") || path === "/jobs" || path.startsWith("/jobs/schedule")) return <Jobs path={path} />;
   if (job?.[1]) return <Ticket id={decodeURIComponent(job[1])} />;
+  if (path.startsWith("/quotes")) return <Quotes />;
   if (path.startsWith("/customers")) return <Customers path={path} />;
   if (path.startsWith("/inventory")) return <Inventory path={path} />;
   if (path.startsWith("/pos")) return <Pos />;

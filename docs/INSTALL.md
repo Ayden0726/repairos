@@ -58,6 +58,16 @@ curl http://127.0.0.1:4781/health
 
 Firewall: allow **TCP 4781** from the shop LAN only.
 
+### Raspberry Pi waiting board (Ubuntu)
+
+On a Pi that should boot straight into the shop waiting board:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/install-waiting-board-pi.sh | bash
+```
+
+Enter `http://SERVER:4781/board`, then `sudo reboot`. Full notes: [WAITING_BOARD.md](WAITING_BOARD.md).
+
 ---
 
 ## Windows single-PC server

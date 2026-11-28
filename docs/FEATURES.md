@@ -18,15 +18,16 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Barcode wedge / shell search** — Scan or type; phone opens Customers, one job opens the ticket.
 - **Ticket workspace** — Workflow stage + next action; advance status buttons; notes history + status timeline; tray/bay; priority and promise editors; checks; quote (issue / approve / **decline**); payments; ready; handover; warranty; customer links.
 - **Workflow API** — `GET /api/jobs/:id/workflow` returns stage, allowed manual statuses, and suggested next actions.
+- **Quotes tab** — Side nav **Quotes** lists jobs needing attention / draft / issued / approved; open a row to edit on the ticket.
 - **Quote** — Scan parts → labour chooser / authorised labour; draft edit (remove line, qty, discount); summary with GST; issue → approve (reserves stock); decline; reissue; Quote PDF / SMS; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
-- **Integrations** — Owner/admin SMS provider keys (Generic HTTP or Twilio) and IMEI lookup API keys in Settings; new-ticket IMEI Lookup.
+- **Integrations / API keys** — Owner/admin SMS provider keys (Generic HTTP or Twilio) and IMEI lookup API keys in Settings; new-ticket IMEI Lookup.
 - **Services & prices** — Add/edit/delete repair services (labour $ + minutes); shop markup, default labour, GST, diagnostic fee.
 - **Square Terminal** — Save Square token on the server, verify account, pair Terminal with a device code, refresh pairing, record physical test before live charges.
 - **Print** — Print center + ticket actions for Brother job/test labels and A4 quote / invoice / receipt PDFs via the print queue.
 - **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
 - **Handover** — Collector name + rehearsal checklist; clears tray.
 - **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.
-- **Waiting board** — Staff page plus TV URL `/board` (no prices/names that shouldn’t be public).
+- **Waiting board** — Staff page plus TV URL `/board` with promise/parts ETAs (no prices). Raspberry Pi Ubuntu kiosk script auto-opens `/board` after install — see [WAITING_BOARD.md](WAITING_BOARD.md).
 - **Bay / tray map** — Open jobs that have a tray location.
 
 ## Customers
@@ -58,7 +59,8 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 ## Settings
 
 - Theme (system / light / dark), My PIN, connection + client version.
-- People (add staff + optional PIN).
+- People & roles (add staff, set role, activate/deactivate, role permission blurbs).
+- API keys for SMS and IMEI; Square Terminal pairing; services & prices.
 - Shop name/phone, repair terms draft/publish (Queensland legal-review checkbox; prescribed refurbished-goods notice is fixed by law).
 - Editable SMS templates (`{{shop}}`, etc.).
 

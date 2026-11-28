@@ -301,6 +301,20 @@ export async function setUserActive(db: Db, actor: Actor, userId: string, active
   await audit(db, actor.id, active ? "user.activate" : "user.deactivate", "user", userId, {});
 }
 
+export async function setUserRole(db: Db, actor: Actor, userId: string, role: Actor["role"]) {
+  assertCan(actor, "users.manage");
+  if (role === "owner") throw new HttpError(400, "There is one owner account.");
+  const target = await one(db, `SELECT id, role FROM users WHERE id = $1`, [userId]);
+  if (!target) throw new HttpError(404, "Person not found.");
+  if (str(target.role) === "owner") throw new HttpError(409, "The owner role cannot be changed here.");
+  if (userId === actor.id && actor.role !== "owner") {
+    throw new HttpError(409, "Ask another owner or admin to change your role.");
+  }
+  await db.query(`UPDATE users SET role = $2 WHERE id = $1`, [userId, role]);
+  await audit(db, actor.id, "user.role", "user", userId, { role });
+  return { id: userId, role };
+}
+
 export async function resetPassword(db: Db, actor: Actor, userId: string, password: string) {
   assertCan(actor, "users.manage");
   const passwordHash = await hashPassword(password);

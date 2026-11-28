@@ -43,6 +43,16 @@ describe("shop features", () => {
     const html = await app.inject({ method: "GET", url: "/board" });
     expect(html.statusCode).toBe(200);
     expect(html.body).toContain("Ready for pickup");
+    expect(html.body).toContain("Waiting on parts");
+    expect(html.body).toContain("auto-refresh");
+
+    const roles = await api("GET", "/api/roles");
+    expect(roles.status).toBe(200);
+    expect(roles.json.roles.some((r: { role: string }) => r.role === "counter")).toBe(true);
+
+    const quotes = await api("GET", "/api/quotes?status=all");
+    expect(quotes.status).toBe(200);
+    expect(Array.isArray(quotes.json.quotes)).toBe(true);
 
     const inbox = await api("GET", "/api/inbox");
     expect(inbox.json.walkInCount).toBeGreaterThanOrEqual(1);

@@ -28,6 +28,7 @@ public partial class App : Application
         sc.AddTransient<LoginViewModel>();
         sc.AddTransient<ShellViewModel>();
         sc.AddTransient<JobsViewModel>();
+        sc.AddTransient<QuotesViewModel>();
         sc.AddTransient<JobDetailViewModel>();
         sc.AddTransient<NewJobViewModel>();
         sc.AddTransient<CustomersViewModel>();
@@ -45,6 +46,7 @@ public partial class App : Application
         sc.AddTransient<LoginPage>();
         sc.AddTransient<ShellPage>();
         sc.AddTransient<JobsPage>();
+        sc.AddTransient<QuotesPage>();
         sc.AddTransient<JobDetailPage>();
         sc.AddTransient<NewJobPage>();
         sc.AddTransient<CustomersPage>();

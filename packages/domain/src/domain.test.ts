@@ -10,6 +10,8 @@ import {
   applyMarkup,
   benchSeconds,
   can,
+  permissionsForRole,
+  ROLE_SUMMARY,
   computeJobMoney,
   disposalAllowed,
   fitReserved,
@@ -271,5 +273,16 @@ describe("bench timer, access, barcodes, notices", () => {
     expect(DRAFT_REPAIR_TERMS).toContain("Australian Consumer Law");
     expect(DRAFT_REPAIR_TERMS).not.toContain(REFURBISHED_GOODS_NOTICE);
     expect(gstIncludedCents(5000, 1000)).toBe(455);
+  });
+});
+
+describe("roles and permissions", () => {
+  it("exposes a summary for every role and counter can quote but not manage users", () => {
+    expect(ROLE_SUMMARY.owner).toContain("Full access");
+    expect(ROLE_SUMMARY.technician).toContain("bench");
+    expect(can("counter", "quotes.edit")).toBe(true);
+    expect(can("counter", "users.manage")).toBe(false);
+    expect(permissionsForRole("technician")).toContain("quotes.edit");
+    expect(permissionsForRole("technician")).not.toContain("payments.take");
   });
 });

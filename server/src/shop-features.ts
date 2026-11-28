@@ -408,40 +408,115 @@ export function waitingBoardHtml(board: Awaited<ReturnType<typeof waitingBoard>>
   };
   for (const job of board.jobs) {
     if (job.status === "ready_for_pickup") groups.ready_for_pickup!.push(job);
-    else if (job.status === "in_repair") groups.in_repair!.push(job);
+    else if (job.status === "in_repair" || job.status === "testing") groups.in_repair!.push(job);
     else if (job.status === "waiting_parts") groups.waiting_parts!.push(job);
     else groups.other!.push(job);
   }
-  const section = (title: string, jobs: typeof board.jobs) =>
-    `<section><h2>${title}</h2><ul>${jobs
-      .map(
-        (j) =>
-          `<li><strong>${j.number}</strong> ${j.device}${j.tray ? ` · tray ${j.tray}` : ""}${
-            j.partsEta ? ` · parts ${j.partsEta}` : ""
-          }</li>`,
-      )
-      .join("")}</ul></section>`;
-  return `<!doctype html><html><head><meta charset="utf-8"/><meta http-equiv="refresh" content="20"/>
+  const card = (j: (typeof board.jobs)[number]) => {
+    const etaBits = [
+      j.promisedOn ? `Promise ${j.promisedOn}` : "",
+      j.partsEta ? `Parts ${j.partsEta}` : "",
+      j.tray ? `Tray ${j.tray}` : "",
+    ].filter(Boolean);
+    return `<li>
+      <div class="job"><span class="num">${j.number}</span><span class="dev">${j.device}</span></div>
+      ${etaBits.length ? `<div class="eta">${etaBits.join(" · ")}</div>` : ""}
+      ${j.partsEtaNote ? `<div class="note">${j.partsEtaNote}</div>` : ""}
+    </li>`;
+  };
+  const section = (title: string, jobs: typeof board.jobs, tone: string) =>
+    `<section class="${tone}"><h2>${title}<span class="count">${jobs.length}</span></h2><ul>${
+      jobs.length ? jobs.map(card).join("") : "<li class=\"empty\">Nothing here</li>"
+    }</ul></section>`;
+  const updated = board.updatedAt.slice(11, 16);
+  return `<!doctype html><html><head><meta charset="utf-8"/><meta http-equiv="refresh" content="15"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${board.shopName} · Waiting board</title>
 <style>
-  body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#0f141a;color:#f4f6f8}
-  header{padding:24px 32px;background:#1c232b}
-  h1{margin:0;font-size:42px;font-weight:600}
-  p{margin:8px 0 0;opacity:.7}
-  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;padding:24px 32px}
-  section{background:#182029;border-radius:16px;padding:20px}
-  h2{margin:0 0 12px;font-size:22px;color:#7eb6ff}
+  html,body{height:100%;margin:0}
+  body{font-family:"Segoe UI",system-ui,sans-serif;background:#0b1016;color:#f4f6f8;overflow:hidden}
+  header{display:flex;justify-content:space-between;align-items:flex-end;padding:28px 36px 18px;background:linear-gradient(180deg,#152029,#0b1016)}
+  h1{margin:0;font-size:clamp(28px,4.5vw,56px);font-weight:650;letter-spacing:-.02em}
+  .meta{opacity:.65;font-size:clamp(14px,1.6vw,22px)}
+  main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:8px 28px 28px;height:calc(100vh - 110px);box-sizing:border-box}
+  @media (max-width:1100px){main{grid-template-columns:1fr 1fr}}
+  section{background:#141c24;border:1px solid #243040;border-radius:18px;padding:18px 18px 8px;overflow:auto;min-height:0}
+  section.ready{border-color:#1f6f4a}
+  section.bench{border-color:#2a5f9e}
+  section.parts{border-color:#8a5a00}
+  h2{margin:0 0 10px;font-size:clamp(16px,1.8vw,26px);display:flex;justify-content:space-between;align-items:center}
+  .ready h2{color:#6ddea8}.bench h2{color:#7eb6ff}.parts h2{color:#f0c674}.other h2{color:#a9b4c0}
+  .count{font-size:.8em;opacity:.7;background:#0b1016;border-radius:999px;padding:2px 10px}
   ul{list-style:none;margin:0;padding:0}
-  li{padding:10px 0;border-bottom:1px solid #2a3440;font-size:20px}
+  li{padding:12px 4px;border-bottom:1px solid #243040}
   li:last-child{border:0}
+  .job{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:clamp(16px,1.7vw,24px)}
+  .num{font-weight:700}
+  .dev{opacity:.9}
+  .eta{margin-top:4px;color:#9ed0ff;font-size:clamp(13px,1.4vw,18px)}
+  .note{margin-top:2px;opacity:.65;font-size:clamp(12px,1.2vw,16px)}
+  .empty{opacity:.45;font-size:18px;border:0}
 </style></head><body>
-<header><h1>${board.shopName}</h1><p>Live board · refreshes every 20s</p></header>
+<header>
+  <div><h1>${board.shopName}</h1><div class="meta">Waiting board · no prices · auto-refresh</div></div>
+  <div class="meta">Updated ${updated}</div>
+</header>
 <main>
-${section("Ready for pickup", groups.ready_for_pickup!)}
-${section("On the bench", groups.in_repair!)}
-${section("Waiting on parts", groups.waiting_parts!)}
-${section("In progress", groups.other!)}
+${section("Ready for pickup", groups.ready_for_pickup!, "ready")}
+${section("On the bench", groups.in_repair!, "bench")}
+${section("Waiting on parts", groups.waiting_parts!, "parts")}
+${section("In progress", groups.other!, "other")}
 </main></body></html>`;
+}
+
+export async function listQuotesDeck(db: Db, statusFilter?: string) {
+  const rows = await many(
+    db,
+    `SELECT j.id AS job_id, j.number, j.status AS job_status, j.brand, j.model, j.promised_on, j.parts_eta, j.next_action,
+            c.name AS customer_name, c.phone AS customer_phone,
+            q.id AS quote_id, q.status AS quote_status, q.version, q.total_cents, q.expires_on, q.issued_at
+     FROM jobs j
+     JOIN customers c ON c.id = j.customer_id
+     LEFT JOIN LATERAL (
+       SELECT * FROM quotes qq WHERE qq.job_id = j.id
+       ORDER BY CASE qq.status WHEN 'draft' THEN 0 WHEN 'issued' THEN 1 WHEN 'approved' THEN 2 ELSE 3 END, qq.version DESC
+       LIMIT 1
+     ) q ON true
+     WHERE j.status NOT IN ('collected','cancelled')
+     ORDER BY
+       CASE COALESCE(q.status,'none')
+         WHEN 'issued' THEN 0
+         WHEN 'draft' THEN 1
+         WHEN 'approved' THEN 2
+         ELSE 3
+       END,
+       j.updated_at DESC
+     LIMIT 200`,
+  );
+  const mapped = rows.map((row) => ({
+    jobId: str(row.job_id),
+    number: str(row.number),
+    jobStatus: str(row.job_status),
+    customerName: str(row.customer_name),
+    customerPhone: str(row.customer_phone ?? ""),
+    device: `${str(row.brand)} ${str(row.model)}`.trim(),
+    quoteId: row.quote_id ? str(row.quote_id) : null,
+    quoteStatus: row.quote_status ? str(row.quote_status) : "none",
+    version: row.version == null ? null : Number(row.version),
+    totalCents: row.total_cents == null ? null : Number(row.total_cents),
+    expiresOn: row.expires_on ? str(row.expires_on) : null,
+    promisedOn: row.promised_on ? str(row.promised_on) : null,
+    partsEta: row.parts_eta ? str(row.parts_eta) : null,
+    nextAction: str(row.next_action ?? ""),
+  }));
+  const filter = (statusFilter ?? "active").toLowerCase();
+  const filtered =
+    filter === "all"
+      ? mapped
+      : filter === "active"
+        ? mapped.filter((row) => row.quoteStatus === "draft" || row.quoteStatus === "issued" || row.jobStatus === "awaiting_approval" || row.jobStatus === "diagnosing")
+        : mapped.filter((row) => row.quoteStatus === filter);
+  return { quotes: filtered };
 }
 
 export async function trayMap(db: Db) {
