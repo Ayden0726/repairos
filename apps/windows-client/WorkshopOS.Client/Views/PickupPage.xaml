@@ -19,6 +19,32 @@
       </Grid>
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Uncollected ladder (day 3 / 7 / 14)" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.LadderHeader, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ListView ItemsSource="{x:Bind ViewModel.LadderSteps, Mode=OneWay}" SelectionMode="None" MaxHeight="220">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:UncollectedStepDto">
+                <Grid ColumnSpacing="8" Padding="0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Content="Send SMS" Tag="{x:Bind Id}" Click="LadderSend_Click" Padding="10,4" />
+                  <Button Grid.Column="2" Content="Storage fee" Tag="{x:Bind JobId}" Click="StorageFee_Click" Padding="10,4" />
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
       <ListView ItemsSource="{x:Bind ViewModel.Jobs, Mode=OneWay}" SelectionMode="None">
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="models:PickupJobDto">

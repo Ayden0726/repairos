@@ -39,6 +39,29 @@ export async function migrate(db: Db): Promise<void> {
     at TEXT NOT NULL,
     actor_id TEXT
   )`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lead_source TEXT NOT NULL DEFAULT ''`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS shop_id TEXT`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS express_lane TEXT NOT NULL DEFAULT ''`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS storage_fee_enabled INTEGER NOT NULL DEFAULT 0`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS shift_handoffs (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    job_id TEXT,
+    from_actor_id TEXT,
+    created_at TEXT NOT NULL,
+    ack_at TEXT,
+    ack_actor_id TEXT
+  )`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS uncollected_ladder (
+    id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    day_offset INTEGER NOT NULL,
+    due_on TEXT NOT NULL,
+    sent_at TEXT,
+    sent_by TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (job_id, day_offset)
+  )`);
 }
 
 type PgQueryable = {

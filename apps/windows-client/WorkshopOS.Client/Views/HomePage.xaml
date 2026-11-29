@@ -116,6 +116,33 @@
                 </DataTemplate>
               </ListView.ItemTemplate>
             </ListView>
+            <TextBlock Text="Day sheet / shops" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBlock Text="{x:Bind ViewModel.DaySheetHeader, Mode=OneWay}" FontSize="12"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+            <ListView ItemsSource="{x:Bind ViewModel.DaySheetShops, Mode=OneWay}" MaxHeight="100" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:DaySheetShopDto">
+                  <TextBlock Text="{x:Bind DisplayLine}" Padding="0,4" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock Text="Tech handoffs" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBlock Text="{x:Bind ViewModel.HandoffHeader, Mode=OneWay}" FontSize="12"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+            <ListView ItemsSource="{x:Bind ViewModel.OpenHandoffs, Mode=OneWay}" MaxHeight="120" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:HandoffNoteDto">
+                  <Grid ColumnSpacing="8" Padding="0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Ack" Tag="{x:Bind Id}" Click="AckHandoff_Click" Padding="8,2" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
           </StackPanel>
         </Border>
       </Grid>

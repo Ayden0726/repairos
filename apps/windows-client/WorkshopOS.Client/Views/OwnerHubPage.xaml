@@ -28,6 +28,29 @@
         </StackPanel>
       </Border>
 
+      <TextBlock Text="Referral / walk-in sources (7 days)" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="{x:Bind ViewModel.ReferralHeader, Mode=OneWay}" FontSize="12"
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      <ListView ItemsSource="{x:Bind ViewModel.ReferralLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
+
+      <TextBlock Text="Trade-ins → inventory" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="Convert an open trade-in into a stocked SKU for the shelf."
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <ListView ItemsSource="{x:Bind ViewModel.OpenTradeIns, Mode=OneWay}" SelectionMode="None" MaxHeight="180">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="models:TradeInDto">
+            <Grid ColumnSpacing="8" Padding="0,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Stock as part" Tag="{x:Bind Id}" Click="StockTradeIn_Click" Padding="10,4" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+
       <TextBlock Text="Lost &amp; found / tray audit" FontWeight="SemiBold" FontSize="18" />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBox Width="360" PlaceholderText="Found case / SIM / orphan note" Text="{x:Bind ViewModel.LostFoundNote, Mode=TwoWay}" />

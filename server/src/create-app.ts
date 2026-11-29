@@ -199,6 +199,26 @@ import {
   warrantyForJob,
 } from "./shop-desk.js";
 import {
+  ackHandoffNote,
+  convertTradeInToPart,
+  createHandoffNote,
+  ensureBenchPackDefaults,
+  listCounterScripts,
+  listExpressLanes,
+  listHandoffNotes,
+  listReferralSources,
+  listShopSites,
+  multiShopDaySheet,
+  partsEtaBoard,
+  photoCompare,
+  referralReport,
+  runUncollectedStep,
+  saveCounterScripts,
+  saveShopSites,
+  setStorageFee,
+  uncollectedLadder,
+} from "./bench-pack.js";
+import {
   integrationsPublicStatus,
   lookupImei,
   updateImeiIntegration,
@@ -264,6 +284,7 @@ const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
 export async function createApp(db: Db, options: { dataDir: string } = { dataDir: "./data" }) {
   await ensureStandoutDefaults(db);
+  await ensureBenchPackDefaults(db);
   const app = Fastify({ logger: false });
   app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
     done(null, typeof body === "string" ? body : body.toString("utf8"));
@@ -774,6 +795,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         estimateMinutes: z.number().int().optional(),
         priority: z.enum(["normal", "urgent", "same_day"]).optional(),
         brief: z.string().optional(),
+        leadSource: z.string().optional(),
+        shopId: z.string().optional(),
+        expressLane: z.string().optional(),
         intakeChecks: z
           .array(
             z.object({
@@ -902,6 +926,119 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.get("/api/promise-nudges", async (request) => {
     await actor(request);
     return promiseNudges(db);
+  });
+
+  app.get("/api/express-lanes", async (request) => {
+    await actor(request);
+    return listExpressLanes(db);
+  });
+
+  app.get("/api/parts-eta-board", async (request) => {
+    await actor(request);
+    return partsEtaBoard(db);
+  });
+
+  app.get("/api/handoffs", async (request) => {
+    await actor(request);
+    const includeAcked = str((request.query as { all?: string }).all ?? "") === "1";
+    return listHandoffNotes(db, includeAcked);
+  });
+
+  app.post("/api/handoffs", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ body: z.string().min(1), jobId: z.string().optional() }).parse(request.body);
+    return createHandoffNote(db, user, body.body, body.jobId);
+  });
+
+  app.post("/api/handoffs/:id/ack", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return ackHandoffNote(db, user, params.id);
+  });
+
+  app.get("/api/uncollected/ladder", async (request) => {
+    await actor(request);
+    return uncollectedLadder(db);
+  });
+
+  app.post("/api/uncollected/ladder/:id/send", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return runUncollectedStep(db, user, params.id);
+  });
+
+  app.post("/api/jobs/:id/storage-fee", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ enabled: z.boolean() }).parse(request.body);
+    return setStorageFee(db, user, params.id, body.enabled);
+  });
+
+  app.get("/api/counter-scripts", async (request) => {
+    await actor(request);
+    return listCounterScripts(db);
+  });
+
+  app.put("/api/counter-scripts", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({ scripts: z.array(z.object({ id: z.string().optional(), title: z.string(), body: z.string() })) })
+      .parse(request.body);
+    return saveCounterScripts(db, user, body.scripts);
+  });
+
+  app.get("/api/jobs/:id/photo-compare", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return photoCompare(db, params.id);
+  });
+
+  app.get("/api/referral-sources", async (request) => {
+    await actor(request);
+    return listReferralSources(db);
+  });
+
+  app.get("/api/reports/referrals", async (request) => {
+    const user = await actor(request);
+    const days = Number((request.query as { days?: string }).days ?? "7") || 7;
+    return referralReport(db, user, days);
+  });
+
+  app.get("/api/shops", async (request) => {
+    await actor(request);
+    return listShopSites(db);
+  });
+
+  app.put("/api/shops", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        shops: z.array(
+          z.object({
+            id: z.string().optional(),
+            name: z.string(),
+            code: z.string().optional(),
+            active: z.boolean().optional(),
+          }),
+        ),
+      })
+      .parse(request.body);
+    return saveShopSites(
+      db,
+      user,
+      body.shops.map((s) => ({
+        id: s.id ?? "",
+        name: s.name,
+        code: s.code ?? s.name,
+        active: s.active !== false,
+      })),
+    );
+  });
+
+  app.get("/api/day-sheet", async (request) => {
+    await actor(request);
+    const day = str((request.query as { day?: string }).day ?? "");
+    return multiShopDaySheet(db, day || undefined);
   });
 
   app.get("/api/jobs/:id", async (request) => {
@@ -1235,7 +1372,20 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ template: z.enum(["quote", "parts_delay", "ready", "eta_update", "checkin", "pickup_nudge"]) })
+      .object({
+        template: z.enum([
+          "quote",
+          "parts_delay",
+          "ready",
+          "eta_update",
+          "checkin",
+          "pickup_nudge",
+          "parts_arrived",
+          "uncollected_d3",
+          "uncollected_d7",
+          "uncollected_d14",
+        ]),
+      })
       .parse(request.body);
     return sendJobSms(db, user, params.id, body.template);
   });
@@ -2162,6 +2312,15 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
       })
       .parse(request.body);
     return createTradeIn(db, user, body);
+  });
+
+  app.post("/api/trade-ins/:id/to-part", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ sku: z.string().optional(), costCents: z.number().int().nonnegative().optional(), bin: z.string().optional() })
+      .parse(request.body ?? {});
+    return convertTradeInToPart(db, user, params.id, body);
   });
 
   app.put("/api/jobs/:id/parts-eta", async (request) => {

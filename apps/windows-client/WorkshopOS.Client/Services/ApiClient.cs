@@ -607,6 +607,29 @@ public sealed class ApiClient
     public Task CompleteShiftAsync(string kind, IEnumerable<string> checkedSteps, string? note = null) =>
         PostAsync($"/api/shift/{kind}", new { @checked = checkedSteps, note });
 
+    public Task<ExpressLanesDto> GetExpressLanesAsync() => GetAsync<ExpressLanesDto>("/api/express-lanes");
+    public Task<PartsEtaBoardDto> GetPartsEtaBoardAsync() => GetAsync<PartsEtaBoardDto>("/api/parts-eta-board");
+    public Task<HandoffsDto> GetHandoffsAsync(bool includeAcked = false) =>
+        GetAsync<HandoffsDto>(includeAcked ? "/api/handoffs?all=1" : "/api/handoffs");
+    public Task CreateHandoffAsync(string body, string? jobId = null) =>
+        PostAsync("/api/handoffs", new { body, jobId });
+    public Task AckHandoffAsync(string id) => PostAsync($"/api/handoffs/{Uri.EscapeDataString(id)}/ack", new { });
+    public Task<UncollectedLadderDto> GetUncollectedLadderAsync() => GetAsync<UncollectedLadderDto>("/api/uncollected/ladder");
+    public Task SendUncollectedStepAsync(string stepId) =>
+        PostAsync($"/api/uncollected/ladder/{Uri.EscapeDataString(stepId)}/send", new { });
+    public Task SetStorageFeeAsync(string jobId, bool enabled) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/storage-fee", new { enabled });
+    public Task<CounterScriptsDto> GetCounterScriptsAsync() => GetAsync<CounterScriptsDto>("/api/counter-scripts");
+    public Task<PhotoCompareDto> GetPhotoCompareAsync(string jobId) =>
+        GetAsync<PhotoCompareDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/photo-compare");
+    public Task<ReferralSourcesDto> GetReferralSourcesAsync() => GetAsync<ReferralSourcesDto>("/api/referral-sources");
+    public Task<ReferralReportDto> GetReferralReportAsync(int days = 7) =>
+        GetAsync<ReferralReportDto>($"/api/reports/referrals?days={days}");
+    public Task<ShopSitesDto> GetShopsAsync() => GetAsync<ShopSitesDto>("/api/shops");
+    public Task<DaySheetDto> GetDaySheetAsync() => GetAsync<DaySheetDto>("/api/day-sheet");
+    public Task<TradeInToPartDto> ConvertTradeInToPartAsync(string id, string? sku = null) =>
+        PostAsync<TradeInToPartDto>($"/api/trade-ins/{Uri.EscapeDataString(id)}/to-part", new { sku });
+
     public async Task<byte[]> DownloadBytesAsync(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");

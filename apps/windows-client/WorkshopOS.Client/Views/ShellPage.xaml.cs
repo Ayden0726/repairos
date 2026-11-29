@@ -57,6 +57,7 @@ public sealed partial class ShellPage : Page
             case "quotes": ContentFrame.Navigate(typeof(QuotesPage)); break;
             case "queue": ContentFrame.Navigate(typeof(QueuePage)); break;
             case "pickup": ContentFrame.Navigate(typeof(PickupPage)); break;
+            case "parts": ContentFrame.Navigate(typeof(PartsEtaPage)); break;
             case "calendar": ContentFrame.Navigate(typeof(CalendarPage)); break;
             case "customers": ContentFrame.Navigate(typeof(CustomersPage)); break;
             case "bays": ContentFrame.Navigate(typeof(BayMapPage)); break;

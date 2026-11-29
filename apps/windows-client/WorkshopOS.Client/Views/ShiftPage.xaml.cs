@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WorkshopOS.Client.ViewModels;
 
@@ -12,5 +13,11 @@ public sealed partial class ShiftPage : Page
         ViewModel = App.Services.GetRequiredService<ShiftViewModel>();
         InitializeComponent();
         Loaded += async (_, _) => await ViewModel.LoadOpenCommand.ExecuteAsync(null);
+    }
+
+    private async void Ack_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.AckHandoffAsync(id);
     }
 }

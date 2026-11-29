@@ -41,6 +41,24 @@ public sealed partial class JobDetailPage : Page
         await ViewModel.UploadPhotoFromPathAsync(file.Path);
     }
 
+    private async void AttachHandoverPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add(".jpg");
+        picker.FileTypeFilter.Add(".jpeg");
+        picker.FileTypeFilter.Add(".png");
+        picker.FileTypeFilter.Add(".webp");
+        var window = App.MainWindowInstance;
+        if (window is not null)
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        }
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return;
+        await ViewModel.UploadPhotoFromPathAsync(file.Path, "handover");
+    }
+
     private async void CheckBox_Checked(object sender, RoutedEventArgs e)
     {
         if (sender is CheckBox { Tag: string id }) await ViewModel.ToggleCheckAsync(id, true);

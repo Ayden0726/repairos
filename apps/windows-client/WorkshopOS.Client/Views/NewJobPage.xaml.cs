@@ -62,6 +62,15 @@ public sealed partial class NewJobPage : Page
             ViewModel.ApplyFaultChip(chip);
     }
 
+    private void ExpressLane_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+        {
+            var lane = ViewModel.ExpressLanes.FirstOrDefault(l => l.Id == id);
+            if (lane is not null) ViewModel.ApplyExpressLane(lane);
+        }
+    }
+
     private async void Promise_LostFocus(object sender, RoutedEventArgs e) =>
         await ViewModel.CheckPromiseCommand.ExecuteAsync(null);
 

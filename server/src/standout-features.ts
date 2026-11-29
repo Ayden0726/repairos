@@ -31,6 +31,12 @@ export const DEFAULT_SMS_TEMPLATES = {
   eta_update: "{{shop}}: ETA update for {{number}} ({{device}}) — {{wait}}{{eta}}.",
   checkin: "{{shop}}: we've checked in your {{device}} as {{number}}. We'll update you on the quote/repair.{{eta}}",
   pickup_nudge: "{{shop}}: friendly reminder — your {{device}} ({{number}}) is ready to collect.",
+  parts_arrived: "{{shop}}: good news — parts for {{number}} ({{device}}) have arrived. We'll start work shortly.",
+  uncollected_d3: "{{shop}}: friendly reminder — your {{device}} ({{number}}) is ready to collect.",
+  uncollected_d7:
+    "{{shop}}: your {{device}} ({{number}}) has been ready for a week. Please collect soon to avoid storage fees.",
+  uncollected_d14:
+    "{{shop}}: final notice — {{device}} ({{number}}) has been ready 14 days. Storage fees may apply; contact us today.",
 };
 
 export const DEFAULT_HANDOVER_SCRIPT = [
@@ -634,7 +640,7 @@ export async function saveSmsTemplates(db: Db, actor: Actor, templates: typeof D
 
 export async function renderSmsTemplate(
   db: Db,
-  template: "quote" | "parts_delay" | "ready" | "eta_update" | "checkin" | "pickup_nudge",
+  template: keyof typeof DEFAULT_SMS_TEMPLATES | string,
   vars: { shop: string; number: string; device: string; eta?: string; balance?: string; wait?: string },
 ) {
   const templates = await getSmsTemplates(db);

@@ -134,5 +134,61 @@ describe("counter hub 2.0.12", () => {
 
     const nudges = await api("GET", "/api/promise-nudges");
     expect(nudges.status).toBe(200);
+
+    const lanes = await api("GET", "/api/express-lanes");
+    expect(lanes.status).toBe(200);
+    expect(lanes.json.lanes.length).toBeGreaterThanOrEqual(3);
+
+    const scripts = await api("GET", "/api/counter-scripts");
+    expect(scripts.status).toBe(200);
+    expect(scripts.json.scripts.length).toBeGreaterThan(0);
+
+    const etaBoard = await api("GET", "/api/parts-eta-board");
+    expect(etaBoard.status).toBe(200);
+
+    const handoff = await api("POST", "/api/handoffs", { body: "Left battery adhesive half-done on tray B2" });
+    expect(handoff.status).toBe(200);
+    const handoffs = await api("GET", "/api/handoffs");
+    expect(handoffs.json.notes.some((n: { id: string }) => n.id === handoff.json.id)).toBe(true);
+    const ack = await api("POST", `/api/handoffs/${handoff.json.id}/ack`, {});
+    expect(ack.status).toBe(200);
+
+    const ladder = await api("GET", "/api/uncollected/ladder");
+    expect(ladder.status).toBe(200);
+
+    const compare = await api("GET", `/api/jobs/${booked.json.id}/photo-compare`);
+    expect(compare.status).toBe(200);
+
+    const referralJob = await api("POST", "/api/jobs", {
+      customer: { name: "Referral Pat", phone: "0400444000" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "iPhone 14",
+      fault: "Battery",
+      intakeMode: "assessment",
+      leadSource: "Google",
+      expressLane: "battery",
+      intakeChecks: [{ label: "Powers on", result: "pass" }],
+    });
+    expect(referralJob.status).toBe(200);
+
+    const referrals = await api("GET", "/api/reports/referrals?days=7");
+    expect(referrals.status).toBe(200);
+    expect(referrals.json.total).toBeGreaterThan(0);
+
+    const daySheet = await api("GET", "/api/day-sheet");
+    expect(daySheet.status).toBe(200);
+    expect(daySheet.json.shops.length).toBeGreaterThan(0);
+
+    const trade = await api("POST", "/api/trade-ins", {
+      customerName: "Trade Sam",
+      model: "iPhone 12",
+      grade: "B",
+      payoutCents: 12000,
+    });
+    expect(trade.status).toBe(200);
+    const stocked = await api("POST", `/api/trade-ins/${trade.json.id}/to-part`, {});
+    expect(stocked.status).toBe(200);
+    expect(stocked.json.sku).toBeTruthy();
   });
 });

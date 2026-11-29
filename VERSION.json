@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.14",
-  "codename": "Floor Ops",
+  "version": "2.0.15",
+  "codename": "Bench Pack",
   "released": "2026-11-29",
-  "notes": "Check-in pack, quote templates, pickup queue, warranty window, PIN lock, till count, lost & found, bench sticky, customer history."
+  "notes": "Express lanes, parts ETA board, tech handoffs, uncollected ladder, counter scripts, photo compare, referrals, trade-in to stock, multi-shop day sheet."
 }

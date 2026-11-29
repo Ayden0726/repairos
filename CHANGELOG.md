@@ -2,6 +2,19 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.15 — Bench Pack (2026-11-30)
+
+- **Express lanes:** Screen / Battery / Liquid one-tap intake with focused tests + quote template.
+- **Parts ETA board:** open supplier orders and ticket ETAs; SMS when parts land.
+- **Tech handoffs:** leave notes for the next shift with acknowledge.
+- **Uncollected ladder:** day 3 / 7 / 14 SMS plus storage-fee flag on pickup.
+- **Counter scripts:** objection cards on Shift (deposit, timing, data, OEM, warranty).
+- **Photo compare:** intake vs handover lists on the ticket before sign-off.
+- **Referral source:** track on book-in; weekly owner report.
+- **Trade-in → stock:** convert graded buybacks into inventory SKUs.
+- **Multi-shop day sheet:** Home aggregates open / ready / due per shop site.
+- API / client version `2.0.15`.
+
 ## 2.0.14 — Floor Ops (2026-11-30)
 
 - **Check-in pack:** one action for terms + customer SMS + label.

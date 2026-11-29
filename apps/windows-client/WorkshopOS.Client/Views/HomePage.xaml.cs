@@ -46,4 +46,10 @@ public sealed partial class HomePage : Page
                 Frame?.Navigate(typeof(JobDetailPage), ViewModel.LastConvertedJobId);
         }
     }
+
+    private async void AckHandoff_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.AckHandoffAsync(id);
+    }
 }

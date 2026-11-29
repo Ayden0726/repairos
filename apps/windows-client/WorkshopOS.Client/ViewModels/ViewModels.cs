@@ -986,6 +986,9 @@ public partial class NewJobViewModel : ObservableObject
 
     public Action<string>? Created { get; set; }
     public ObservableCollection<string> FaultChips { get; } = new();
+    public ObservableCollection<ExpressLaneDto> ExpressLanes { get; } = new();
+    public ObservableCollection<string> ReferralSources { get; } = new();
+    public ObservableCollection<ShopSiteDto> Shops { get; } = new();
     public ObservableCollection<CustomerDto> CustomerMatches { get; } = new();
     public ObservableCollection<string> Brands { get; } = new();
     public ObservableCollection<string> Models { get; } = new();
@@ -1023,6 +1026,10 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private bool printLabelAfter = true;
     [ObservableProperty] private bool deliverTermsAfter = true;
     [ObservableProperty] private bool sendCheckInSms = true;
+    [ObservableProperty] private string? selectedExpressLaneId;
+    [ObservableProperty] private string? selectedLeadSource;
+    [ObservableProperty] private string? selectedShopId;
+    [ObservableProperty] private string expressHint = "Tap Screen / Battery / Liquid to pre-fill fault and tests.";
 
     [RelayCommand]
     private async Task LoadCatalogAsync()
@@ -1075,6 +1082,58 @@ public partial class NewJobViewModel : ObservableObject
                 PhotoSlots.Add(new PhotoSlotItem { Kind = "back", Label = "Back of device", Required = true });
                 PhotoSlots.Add(new PhotoSlotItem { Kind = "damage", Label = "Damage close-up", Required = true });
             }
+        }
+        await LoadBenchPackAsync();
+    }
+
+    private async Task LoadBenchPackAsync()
+    {
+        try
+        {
+            var lanes = await _api.GetExpressLanesAsync();
+            ExpressLanes.Clear();
+            foreach (var lane in lanes.Lanes) ExpressLanes.Add(lane);
+        }
+        catch { /* optional */ }
+        try
+        {
+            var sources = await _api.GetReferralSourcesAsync();
+            ReferralSources.Clear();
+            foreach (var s in sources.Sources) ReferralSources.Add(s);
+            if (string.IsNullOrWhiteSpace(SelectedLeadSource) && ReferralSources.Count > 0)
+                SelectedLeadSource = ReferralSources[0];
+        }
+        catch { /* optional */ }
+        try
+        {
+            var shops = await _api.GetShopsAsync();
+            Shops.Clear();
+            foreach (var shop in shops.Shops) Shops.Add(shop);
+            if (string.IsNullOrWhiteSpace(SelectedShopId) && Shops.Count > 0)
+                SelectedShopId = Shops[0].Id;
+        }
+        catch { /* optional */ }
+    }
+
+    public void ApplyExpressLane(ExpressLaneDto lane)
+    {
+        SelectedExpressLaneId = lane.Id;
+        Fault = lane.Fault;
+        ExpressHint = $"Express: {lane.Label} — tests focused for this repair.";
+        var wanted = new HashSet<string>(lane.Tests, StringComparer.OrdinalIgnoreCase);
+        foreach (var test in IntakeTests)
+        {
+            if (wanted.Contains(test.Label))
+            {
+                test.IsPass = false;
+                test.IsFail = false;
+                test.IsNa = false;
+            }
+        }
+        foreach (var label in lane.Tests)
+        {
+            if (IntakeTests.All(t => !string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase)))
+                IntakeTests.Add(new IntakeTestItem { Id = label, Label = label });
         }
     }
 
@@ -1347,8 +1406,28 @@ public partial class NewJobViewModel : ObservableObject
                 imei = Imei.Trim(),
                 serialNumber = SerialNumber.Trim(),
                 promisedOn = string.IsNullOrWhiteSpace(PromisedOn) ? null : PromisedOn.Trim(),
+                leadSource = string.IsNullOrWhiteSpace(SelectedLeadSource) ? null : SelectedLeadSource.Trim(),
+                shopId = string.IsNullOrWhiteSpace(SelectedShopId) ? null : SelectedShopId.Trim(),
+                expressLane = string.IsNullOrWhiteSpace(SelectedExpressLaneId) ? null : SelectedExpressLaneId.Trim(),
                 intakeChecks,
             });
+
+            if (!string.IsNullOrWhiteSpace(SelectedExpressLaneId))
+            {
+                try
+                {
+                    var templates = await _api.GetQuoteTemplatesAsync();
+                    var lane = ExpressLanes.FirstOrDefault(l => l.Id == SelectedExpressLaneId);
+                    var match = templates.Templates.FirstOrDefault(t =>
+                        lane != null &&
+                        t.Fault.Contains(lane.TemplateFault, StringComparison.OrdinalIgnoreCase) &&
+                        (string.IsNullOrWhiteSpace(Make) || t.Brand.Contains(Make, StringComparison.OrdinalIgnoreCase)) &&
+                        (string.IsNullOrWhiteSpace(Model) || t.Model.Contains(Model.Split(' ').FirstOrDefault() ?? Model, StringComparison.OrdinalIgnoreCase)));
+                    if (match != null)
+                        await _api.ApplyQuoteTemplateAsync(job.Id, match.Id);
+                }
+                catch { /* template optional */ }
+            }
 
             foreach (var slot in PhotoSlots.Where(s => !string.IsNullOrWhiteSpace(s.Path)))
             {
@@ -1441,6 +1520,9 @@ public partial class JobDetailViewModel : ObservableObject
     public ObservableCollection<LabourChoiceDto> LabourChoices { get; } = new();
     public ObservableCollection<QuoteTemplateDto> QuoteTemplates { get; } = new();
     public ObservableCollection<string> CustomerHistoryLines { get; } = new();
+    public ObservableCollection<PhotoCompareItemDto> IntakePhotos { get; } = new();
+    public ObservableCollection<PhotoCompareItemDto> HandoverPhotos { get; } = new();
+    [ObservableProperty] private string photoCompareHeader = "";
 
     partial void OnShowLabourChooserChanged(bool value) =>
         LabourChooserVisibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -1557,6 +1639,18 @@ public partial class JobDetailViewModel : ObservableObject
                     CustomerHistoryLines.Add(row.DisplayLine);
             }
             catch { CustomerHistoryLines.Clear(); }
+            try
+            {
+                var compare = await _api.GetPhotoCompareAsync(JobId);
+                IntakePhotos.Clear();
+                HandoverPhotos.Clear();
+                foreach (var p in compare.Intake) IntakePhotos.Add(p);
+                foreach (var p in compare.Handover) HandoverPhotos.Add(p);
+                PhotoCompareHeader = HandoverPhotos.Count == 0
+                    ? $"Intake photos: {IntakePhotos.Count} — add handover photos before the customer signs"
+                    : $"Compare · {IntakePhotos.Count} intake · {HandoverPhotos.Count} handover";
+            }
+            catch { PhotoCompareHeader = ""; IntakePhotos.Clear(); HandoverPhotos.Clear(); }
             WaitPageUrl = string.IsNullOrWhiteSpace(Bundle.Job.Number) ? "" : _api.PublicWaitUrl(Bundle.Job.Number);
             OfflineHint = _api.PendingOffline > 0
                 ? $"{_api.PendingOffline} offline change(s) queued — notes, tray, and checks sync when the server answers."
@@ -1597,12 +1691,14 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
-    public async Task UploadPhotoFromPathAsync(string path)
+    public async Task UploadPhotoFromPathAsync(string path, string kind = "intake")
     {
         try
         {
-            await _api.UploadJobPhotoAsync(JobId, path, "intake");
-            Info = "Intake photo attached.";
+            await _api.UploadJobPhotoAsync(JobId, path, kind);
+            Info = kind.StartsWith("handover", StringComparison.OrdinalIgnoreCase)
+                ? "Handover photo attached."
+                : "Intake photo attached.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -2740,8 +2836,10 @@ public partial class PickupViewModel : ObservableObject
     private readonly ApiClient _api;
     public PickupViewModel(ApiClient api) => _api = api;
     public ObservableCollection<PickupJobDto> Jobs { get; } = new();
+    public ObservableCollection<UncollectedStepDto> LadderSteps { get; } = new();
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string ladderHeader = "";
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -2753,6 +2851,18 @@ public partial class PickupViewModel : ObservableObject
             Jobs.Clear();
             foreach (var job in queue.Jobs) Jobs.Add(job);
             Info = Jobs.Count == 0 ? "Nothing waiting for pickup." : $"{Jobs.Count} ready for pickup.";
+            try
+            {
+                var ladder = await _api.GetUncollectedLadderAsync();
+                LadderSteps.Clear();
+                foreach (var step in ladder.Steps.Where(s => string.IsNullOrWhiteSpace(s.SentAt)))
+                    LadderSteps.Add(step);
+                var due = LadderSteps.Count(s => s.Due);
+                LadderHeader = due > 0
+                    ? $"{due} uncollected SMS due (day 3 / 7 / 14)"
+                    : LadderSteps.Count == 0 ? "No uncollected ladder steps pending" : $"{LadderSteps.Count} upcoming ladder steps";
+            }
+            catch { LadderHeader = ""; }
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2763,6 +2873,28 @@ public partial class PickupViewModel : ObservableObject
         {
             await _api.RecordPickupContactAsync(jobId, kind);
             Info = kind == "sms" ? "Pickup SMS sent / logged." : $"{kind} logged.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SendLadderAsync(string stepId)
+    {
+        try
+        {
+            await _api.SendUncollectedStepAsync(stepId);
+            Info = "Uncollected ladder SMS sent.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task ToggleStorageFeeAsync(string jobId, bool enabled)
+    {
+        try
+        {
+            await _api.SetStorageFeeAsync(jobId, enabled);
+            Info = enabled ? "Storage fee flagged on ticket." : "Storage fee cleared.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -2786,12 +2918,16 @@ public partial class HomeViewModel : ObservableObject
     public ObservableCollection<HomeJobDto> OpenJobs { get; } = new();
     public ObservableCollection<HomeReminderDto> Reminders { get; } = new();
     public ObservableCollection<HomeJobDto> PromiseNudges { get; } = new();
+    public ObservableCollection<DaySheetShopDto> DaySheetShops { get; } = new();
+    public ObservableCollection<HandoffNoteDto> OpenHandoffs { get; } = new();
     [ObservableProperty] private string greeting = "Hello";
     [ObservableProperty] private string subtitle = "Shop floor snapshot";
     [ObservableProperty] private string appointmentsHeader = "";
     [ObservableProperty] private string openHeader = "";
     [ObservableProperty] private string readyHeader = "";
     [ObservableProperty] private string promiseHeader = "";
+    [ObservableProperty] private string daySheetHeader = "";
+    [ObservableProperty] private string handoffHeader = "";
     [ObservableProperty] private string? lastConvertedJobId;
     [ObservableProperty] private string? error;
 
@@ -2858,6 +2994,36 @@ public partial class HomeViewModel : ObservableObject
                     : $"{PromiseNudges.Count} past promise date";
             }
             catch { PromiseHeader = ""; }
+            try
+            {
+                var sheet = await _api.GetDaySheetAsync();
+                DaySheetShops.Clear();
+                foreach (var shop in sheet.Shops) DaySheetShops.Add(shop);
+                DaySheetHeader = sheet.Shops.Count <= 1
+                    ? $"Day sheet · {sheet.Totals.Open} open · {sheet.Totals.Ready} ready · {sheet.Totals.Due} due"
+                    : $"{sheet.Shops.Count} shops · {sheet.Totals.Open} open · {sheet.Totals.Ready} ready · {sheet.Totals.Due} due";
+            }
+            catch { DaySheetHeader = ""; }
+            try
+            {
+                var handoffs = await _api.GetHandoffsAsync();
+                OpenHandoffs.Clear();
+                foreach (var note in handoffs.Notes) OpenHandoffs.Add(note);
+                HandoffHeader = OpenHandoffs.Count == 0
+                    ? "No open tech handoffs"
+                    : $"{OpenHandoffs.Count} handoff note(s) need acknowledgement";
+            }
+            catch { HandoffHeader = ""; }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task AckHandoffAsync(string noteId)
+    {
+        try
+        {
+            await _api.AckHandoffAsync(noteId);
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3755,8 +3921,11 @@ public partial class ShiftViewModel : ObservableObject
     private readonly ApiClient _api;
     public ShiftViewModel(ApiClient api) => _api = api;
     public ObservableCollection<ShiftStepItem> Steps { get; } = new();
+    public ObservableCollection<HandoffNoteDto> Handoffs { get; } = new();
+    public ObservableCollection<CounterScriptDto> Scripts { get; } = new();
     [ObservableProperty] private string kind = "open";
     [ObservableProperty] private string title = "Open shift";
+    [ObservableProperty] private string handoffDraft = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -3778,8 +3947,27 @@ public partial class ShiftViewModel : ObservableObject
             Info = kind == "open"
                 ? (shift.LastOpenAt is null ? "No open recorded yet." : $"Last open {shift.LastOpenAt}")
                 : (shift.LastCloseAt is null ? "No close recorded yet." : $"Last close {shift.LastCloseAt}");
+            await LoadBenchExtrasAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadBenchExtrasAsync()
+    {
+        try
+        {
+            var handoffs = await _api.GetHandoffsAsync();
+            Handoffs.Clear();
+            foreach (var note in handoffs.Notes) Handoffs.Add(note);
+        }
+        catch { /* optional */ }
+        try
+        {
+            var scripts = await _api.GetCounterScriptsAsync();
+            Scripts.Clear();
+            foreach (var script in scripts.Scripts) Scripts.Add(script);
+        }
+        catch { /* optional */ }
     }
 
     [RelayCommand]
@@ -3790,6 +3978,32 @@ public partial class ShiftViewModel : ObservableObject
             var checkedSteps = Steps.Where(s => s.IsChecked).Select(s => s.Label).ToList();
             await _api.CompleteShiftAsync(Kind, checkedSteps);
             Info = Kind == "open" ? "Shift opened." : "Shift closed.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task LeaveHandoffAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(HandoffDraft))
+                throw new InvalidOperationException("Write a handoff for the next shift.");
+            await _api.CreateHandoffAsync(HandoffDraft.Trim());
+            HandoffDraft = "";
+            Info = "Handoff left for the next tech.";
+            await LoadBenchExtrasAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task AckHandoffAsync(string id)
+    {
+        try
+        {
+            await _api.AckHandoffAsync(id);
+            Info = "Handoff acknowledged.";
+            await LoadBenchExtrasAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -4124,12 +4338,15 @@ public partial class OwnerHubViewModel : ObservableObject
     public ObservableCollection<string> Lines { get; } = new();
     public ObservableCollection<UncollectedReviewDto> Reviews { get; } = new();
     public ObservableCollection<string> LostFoundLines { get; } = new();
+    public ObservableCollection<string> ReferralLines { get; } = new();
+    public ObservableCollection<TradeInDto> OpenTradeIns { get; } = new();
     [ObservableProperty] private string csvText = "sku,name,cost\nSCR-IP15,iPhone 15 screen,45.00";
     [ObservableProperty] private string countedCash = "";
     [ObservableProperty] private string countedCard = "";
     [ObservableProperty] private string cashNote = "";
     [ObservableProperty] private string cashResult = "";
     [ObservableProperty] private string lostFoundNote = "";
+    [ObservableProperty] private string referralHeader = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -4164,6 +4381,35 @@ public partial class OwnerHubViewModel : ObservableObject
             LostFoundLines.Clear();
             foreach (var tray in lost.Trays.Take(20)) LostFoundLines.Add(tray.DisplayLine);
             foreach (var note in lost.Notes.Take(8)) LostFoundLines.Add($"Note · {note.Body}");
+
+            try
+            {
+                var referrals = await _api.GetReferralReportAsync(7);
+                ReferralLines.Clear();
+                ReferralHeader = $"Referrals last 7 days · {referrals.Total} tickets";
+                foreach (var row in referrals.Sources) ReferralLines.Add(row.DisplayLine);
+            }
+            catch { ReferralHeader = ""; }
+
+            try
+            {
+                var trades = await _api.GetTradeInsAsync();
+                OpenTradeIns.Clear();
+                foreach (var row in trades.TradeIns.Where(t => !string.Equals(t.Status, "stocked", StringComparison.OrdinalIgnoreCase)).Take(20))
+                    OpenTradeIns.Add(row);
+            }
+            catch { /* optional */ }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task StockTradeInAsync(string tradeInId)
+    {
+        try
+        {
+            var part = await _api.ConvertTradeInToPartAsync(tradeInId);
+            Info = $"Trade-in stocked as {part.Sku} · {part.Name}.";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -4235,6 +4481,35 @@ public partial class OwnerHubViewModel : ObservableObject
             var result = await _api.GetAccountingExportAsync(ExportFrom.Trim(), ExportTo.Trim());
             AccountingCsv = result.Csv;
             Info = $"Accounting CSV ready · {result.Rows} payment row(s) · {result.From} to {result.To}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class PartsEtaViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public PartsEtaViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<PartsEtaOrderDto> Orders { get; } = new();
+    public ObservableCollection<PartsEtaJobDto> JobEtas { get; } = new();
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var board = await _api.GetPartsEtaBoardAsync();
+            Orders.Clear();
+            foreach (var row in board.Orders) Orders.Add(row);
+            JobEtas.Clear();
+            foreach (var row in board.JobEtas) JobEtas.Add(row);
+            var overdue = Orders.Count(o => o.Overdue) + JobEtas.Count(j => j.Overdue);
+            Info = overdue > 0
+                ? $"{Orders.Count} open order(s) · {JobEtas.Count} ticket ETA(s) · {overdue} overdue"
+                : $"{Orders.Count} open order(s) · {JobEtas.Count} ticket ETA(s)";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

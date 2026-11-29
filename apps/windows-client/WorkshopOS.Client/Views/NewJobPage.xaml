@@ -108,6 +108,44 @@
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="10" Padding="14">
         <StackPanel Spacing="10">
+          <TextBlock Text="3b · Express lane" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.ExpressHint, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{x:Bind ViewModel.ExpressLanes, Mode=OneWay}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <ItemsWrapGrid Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="models:ExpressLaneDto">
+                <Button Content="{x:Bind Label}" Tag="{x:Bind Id}" Margin="0,0,8,8" Padding="12,6"
+                        Click="ExpressLane_Click" Style="{StaticResource AccentButtonStyle}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ComboBox Header="How did they find us?"
+                      ItemsSource="{x:Bind ViewModel.ReferralSources, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.SelectedLeadSource, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" />
+            <ComboBox Grid.Column="1" Header="Shop"
+                      ItemsSource="{x:Bind ViewModel.Shops, Mode=OneWay}"
+                      SelectedValue="{x:Bind ViewModel.SelectedShopId, Mode=TwoWay}"
+                      SelectedValuePath="Id"
+                      DisplayMemberPath="Name"
+                      HorizontalAlignment="Stretch" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="10">
           <TextBlock Text="4 · Photos (required)" FontWeight="SemiBold" />
           <TextBlock Text="Take front, back, and a damage close-up before check-in — same flow as a proper counter booking."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />

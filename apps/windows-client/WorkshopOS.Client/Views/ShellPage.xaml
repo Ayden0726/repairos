@@ -24,6 +24,7 @@
         <NavigationViewItem Content="Quotes" Tag="quotes" Icon="Document" />
         <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
         <NavigationViewItem Content="Pickup" Tag="pickup" Icon="Shop" />
+        <NavigationViewItem Content="Parts ETA" Tag="parts" Icon="Clock" />
         <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" />
         <NavigationViewItem Content="Customers" Tag="customers" Icon="People" />
         <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />

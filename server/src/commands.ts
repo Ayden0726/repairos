@@ -402,6 +402,9 @@ export async function createJob(
     priority?: JobPriority;
     brief?: string;
     intakeChecks?: { label: string; result?: "pass" | "fail" | "na" | null }[];
+    leadSource?: string;
+    shopId?: string;
+    expressLane?: string;
   },
 ) {
   if (!["phone", "tablet", "laptop", "desktop"].includes(input.deviceType)) {
@@ -420,8 +423,8 @@ export async function createJob(
     const at = nowIso();
     const faultText = input.brief?.trim() ? `${input.fault.trim()}\n${input.brief.trim()}` : input.fault.trim();
     await tx.query(
-      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, brief, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$19,$19)`,
+      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, brief, lead_source, shop_id, express_lane, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$22)`,
       [
         jobId,
         number,
@@ -441,6 +444,9 @@ export async function createJob(
         input.estimateMinutes ?? 0,
         priority,
         (input.brief ?? "").trim(),
+        (input.leadSource ?? "").trim(),
+        input.shopId?.trim() || null,
+        (input.expressLane ?? "").trim(),
         at,
       ],
     );
@@ -1370,7 +1376,18 @@ export async function receiveSupplier(db: Db, actor: Actor, orderId: string, qty
     const received = num(order.qty_received) + qty;
     const status = received >= num(order.qty) ? "received" : "partial";
     await tx.query(`UPDATE supplier_orders SET qty_received = $2, status = $3 WHERE id = $1`, [orderId, received, status]);
-    return { ...allocation, status, qtyReceived: received };
+    const result = { ...allocation, status, qtyReceived: received, jobId: job ? str(job.id) : null };
+    return result;
+  }).then(async (result) => {
+    if (result.jobId && result.status === "received") {
+      try {
+        const { notifyPartsArrived } = await import("./bench-pack.js");
+        await notifyPartsArrived(db, actor, result.jobId);
+      } catch {
+        /* SMS is best-effort */
+      }
+    }
+    return result;
   });
 }
 
@@ -1693,7 +1710,17 @@ export async function sendJobSms(
   db: Db,
   actor: Actor,
   jobId: string,
-  template: "quote" | "parts_delay" | "ready" | "eta_update" | "checkin" | "pickup_nudge",
+  template:
+    | "quote"
+    | "parts_delay"
+    | "ready"
+    | "eta_update"
+    | "checkin"
+    | "pickup_nudge"
+    | "parts_arrived"
+    | "uncollected_d3"
+    | "uncollected_d7"
+    | "uncollected_d14",
 ) {
   const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [jobId]);
   if (!job) throw new HttpError(404, "Job not found.");
@@ -1720,7 +1747,11 @@ export async function sendJobSms(
             ? `checkin:${str(job.id)}`
             : template === "pickup_nudge"
               ? `pickup:${str(job.id)}:${str(job.updated_at).slice(0, 13)}`
-              : `ready:${str(job.id)}:${str(job.updated_at)}`;
+              : template === "parts_arrived"
+                ? `parts_arrived:${str(job.id)}:${order ? str(order.id) : "none"}:${nowIso().slice(0, 13)}`
+                : template.startsWith("uncollected_")
+                  ? `${template}:${str(job.id)}`
+                  : `ready:${str(job.id)}:${str(job.updated_at)}`;
   const existing = await one(db, `SELECT * FROM sms_messages WHERE dedupe_key = $1`, [dedupe]);
   if (existing) return { id: str(existing.id), status: str(existing.status), duplicate: true };
   const shop = await setting(db, "shop", DEFAULT_SHOP);
@@ -1792,7 +1823,15 @@ export async function markReady(db: Db, actor: Actor, jobId: string, exceptionRe
       actor.id,
       str(job.status),
     ]);
-    return { status: "ready_for_pickup", jobId: str(job.id), number: str(job.number), brand: str(job.brand), model: str(job.model) };
+    return { status: "ready_for_pickup" as const, jobId: str(job.id), number: str(job.number), brand: str(job.brand), model: str(job.model) };
+  }).then(async (result) => {
+    try {
+      const { scheduleUncollectedLadder } = await import("./bench-pack.js");
+      await scheduleUncollectedLadder(db, result.jobId);
+    } catch {
+      /* ladder is best-effort */
+    }
+    return result;
   });
 }
 

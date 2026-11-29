@@ -38,4 +38,16 @@ public sealed partial class PickupPage : Page
         if (sender is Button { Tag: string id })
             await ViewModel.ContactAsync(id, "voicemail");
     }
+
+    private async void LadderSend_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.SendLadderAsync(id);
+    }
+
+    private async void StorageFee_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.ToggleStorageFeeAsync(id, true);
+    }
 }
