@@ -183,6 +183,22 @@ import {
 } from "./counter-hub.js";
 import { getDeviceCatalog } from "./device-catalog.js";
 import {
+  addLostFoundNote,
+  applyQuoteTemplate,
+  cashUpCount,
+  customerHistory,
+  listQuoteTemplates,
+  lostAndFound,
+  pickupQueue,
+  promiseNudges,
+  recordPickupContact,
+  runCheckInPack,
+  saveQuoteTemplates,
+  setBenchSticky,
+  setJobWarrantyDays,
+  warrantyForJob,
+} from "./shop-desk.js";
+import {
   integrationsPublicStatus,
   lookupImei,
   updateImeiIntegration,
@@ -776,6 +792,118 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return getDeviceCatalog();
   });
 
+  app.post("/api/jobs/:id/checkin-pack", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ sms: z.boolean().optional(), terms: z.boolean().optional(), label: z.boolean().optional() })
+      .parse(request.body ?? {});
+    return runCheckInPack(db, user, params.id, body);
+  });
+
+  app.get("/api/quote-templates", async (request) => {
+    await actor(request);
+    return listQuoteTemplates(db);
+  });
+
+  app.put("/api/quote-templates", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        templates: z.array(
+          z.object({
+            id: z.string().optional(),
+            name: z.string(),
+            brand: z.string(),
+            model: z.string(),
+            fault: z.string(),
+            sku: z.string().optional(),
+            labourCents: z.number().int().nonnegative(),
+            partQty: z.number().int().positive().optional(),
+            note: z.string().optional(),
+          }),
+        ),
+      })
+      .parse(request.body);
+    return saveQuoteTemplates(db, user, body.templates);
+  });
+
+  app.post("/api/jobs/:id/quote-template", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ templateId: z.string() }).parse(request.body);
+    return applyQuoteTemplate(db, user, params.id, body.templateId);
+  });
+
+  app.get("/api/pickup-queue", async (request) => {
+    await actor(request);
+    return pickupQueue(db);
+  });
+
+  app.post("/api/jobs/:id/pickup-contact", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ kind: z.enum(["sms", "call", "voicemail", "other"]), note: z.string().optional() })
+      .parse(request.body);
+    return recordPickupContact(db, user, params.id, body.kind, body.note);
+  });
+
+  app.get("/api/jobs/:id/warranty", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return warrantyForJob(db, params.id);
+  });
+
+  app.post("/api/jobs/:id/warranty-days", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ warrantyDays: z.number().int().positive().max(3650) }).parse(request.body);
+    return setJobWarrantyDays(db, user, params.id, body.warrantyDays);
+  });
+
+  app.post("/api/reports/cash-up/count", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        day: z.string().optional(),
+        countedCashCents: z.number().int().nonnegative(),
+        countedCardCents: z.number().int().nonnegative().optional(),
+        note: z.string().optional(),
+      })
+      .parse(request.body);
+    return cashUpCount(db, user, body);
+  });
+
+  app.get("/api/lost-found", async (request) => {
+    await actor(request);
+    return lostAndFound(db);
+  });
+
+  app.post("/api/lost-found/notes", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ body: z.string().min(1) }).parse(request.body);
+    return addLostFoundNote(db, user, body.body);
+  });
+
+  app.post("/api/jobs/:id/bench-sticky", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ sticky: z.string() }).parse(request.body);
+    return setBenchSticky(db, user, params.id, body.sticky);
+  });
+
+  app.get("/api/customers/:id/history", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return customerHistory(db, params.id);
+  });
+
+  app.get("/api/promise-nudges", async (request) => {
+    await actor(request);
+    return promiseNudges(db);
+  });
+
   app.get("/api/jobs/:id", async (request) => {
     await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
@@ -1106,7 +1234,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/messages", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ template: z.enum(["quote", "parts_delay", "ready", "eta_update"]) }).parse(request.body);
+    const body = z
+      .object({ template: z.enum(["quote", "parts_delay", "ready", "eta_update", "checkin", "pickup_nudge"]) })
+      .parse(request.body);
     return sendJobSms(db, user, params.id, body.template);
   });
 

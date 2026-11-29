@@ -23,6 +23,7 @@
         <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" />
         <NavigationViewItem Content="Quotes" Tag="quotes" Icon="Document" />
         <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
+        <NavigationViewItem Content="Pickup" Tag="pickup" Icon="Shop" />
         <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" />
         <NavigationViewItem Content="Customers" Tag="customers" Icon="People" />
         <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />
@@ -37,6 +38,7 @@
       <NavigationView.PaneFooter>
         <StackPanel Padding="12,8" Spacing="6">
           <TextBlock Text="{x:Bind ViewModel.UserDisplay, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
+          <Button Content="Lock screen" Click="Lock_Click" HorizontalAlignment="Stretch" />
           <Button Content="Sign out" Command="{x:Bind ViewModel.LogoutCommand}" HorizontalAlignment="Stretch" />
         </StackPanel>
       </NavigationView.PaneFooter>
@@ -134,5 +136,24 @@
     <StackPanel x:Name="ToastHost"
                 HorizontalAlignment="Right" VerticalAlignment="Top"
                 Margin="0,64,20,0" Spacing="10" Width="340" IsHitTestVisible="False" />
+
+    <!-- PIN lock overlay for shared counter PCs -->
+    <Grid x:Name="LockOverlay" Visibility="Collapsed" Background="#EE111111">
+      <Border Width="420" Padding="24" CornerRadius="12"
+              Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
+              VerticalAlignment="Center" HorizontalAlignment="Center">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Screen locked" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock Text="Enter a staff PIN to unlock this counter PC without a full sign-out."
+                     TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <ComboBox x:Name="LockStaffBox" Header="Staff" HorizontalAlignment="Stretch"
+                    DisplayMemberPath="Name" SelectedValuePath="Id" />
+          <PasswordBox x:Name="LockPinBox" Header="PIN" PasswordChanged="LockPin_Changed" />
+          <TextBlock x:Name="LockError" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+          <Button Content="Unlock" Click="Unlock_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+      </Border>
+    </Grid>
   </Grid>
 </Page>

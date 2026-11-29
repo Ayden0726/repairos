@@ -501,6 +501,40 @@ public sealed class ApiClient
 
     public Task<DeviceCatalogDto> GetDeviceCatalogAsync() => GetAsync<DeviceCatalogDto>("/api/device-catalog");
 
+    public Task<object> CheckInPackAsync(string jobId, bool sms = true, bool terms = true) =>
+        PostAsync<object>($"/api/jobs/{Uri.EscapeDataString(jobId)}/checkin-pack", new { sms, terms, label = true });
+
+    public Task<QuoteTemplatesDto> GetQuoteTemplatesAsync() => GetAsync<QuoteTemplatesDto>("/api/quote-templates");
+
+    public Task ApplyQuoteTemplateAsync(string jobId, string templateId) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote-template", new { templateId });
+
+    public Task<PickupQueueDto> GetPickupQueueAsync() => GetAsync<PickupQueueDto>("/api/pickup-queue");
+
+    public Task RecordPickupContactAsync(string jobId, string kind, string? note = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/pickup-contact", new { kind, note });
+
+    public Task<WarrantyInfoDto> GetWarrantyAsync(string jobId) =>
+        GetAsync<WarrantyInfoDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/warranty");
+
+    public Task SetWarrantyDaysAsync(string jobId, int warrantyDays) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/warranty-days", new { warrantyDays });
+
+    public Task<CashUpCountDto> CountCashUpAsync(long countedCashCents, long? countedCardCents = null, string? note = null, string? day = null) =>
+        PostAsync<CashUpCountDto>("/api/reports/cash-up/count", new { countedCashCents, countedCardCents, note, day });
+
+    public Task<LostFoundDto> GetLostFoundAsync() => GetAsync<LostFoundDto>("/api/lost-found");
+
+    public Task AddLostFoundNoteAsync(string body) => PostAsync("/api/lost-found/notes", new { body });
+
+    public Task SetBenchStickyAsync(string jobId, string sticky) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/bench-sticky", new { sticky });
+
+    public Task<CustomerHistoryDto> GetCustomerHistoryAsync(string customerId) =>
+        GetAsync<CustomerHistoryDto>($"/api/customers/{Uri.EscapeDataString(customerId)}/history");
+
+    public Task<PromiseNudgesDto> GetPromiseNudgesAsync() => GetAsync<PromiseNudgesDto>("/api/promise-nudges");
+
     public Task<SoftQuoteResponseDto> CreateSoftQuoteAsync(object body) =>
         PostAsync<SoftQuoteResponseDto>("/api/quotes/soft", body);
 
@@ -534,9 +568,6 @@ public sealed class ApiClient
         PostAsync($"/api/parts/{Uri.EscapeDataString(partId)}/stock", new { kind, qty, note });
 
     public Task SaveSupplierAsync(object body) => PostAsync("/api/suppliers", body);
-
-    public Task<DeadStockReportDto> GetDeadStockAsync(int days = 90) =>
-        GetAsync<DeadStockReportDto>($"/api/reports/dead-stock?days={days}");
 
     public Task<StocktakeSessionDto> StartStocktakeAsync() =>
         PostAsync<StocktakeSessionDto>("/api/stocktake/start", new { });

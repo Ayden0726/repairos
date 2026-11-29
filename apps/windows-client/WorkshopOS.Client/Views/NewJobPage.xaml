@@ -216,7 +216,8 @@
 
       <StackPanel Spacing="8">
         <CheckBox Content="Queue Brother label after check-in" IsChecked="{x:Bind ViewModel.PrintLabelAfter, Mode=TwoWay}" />
-        <CheckBox Content="Mark terms as given in person on check-in" IsChecked="{x:Bind ViewModel.DeliverTermsAfter, Mode=TwoWay}" />
+        <CheckBox Content="Check-in pack: mark terms given" IsChecked="{x:Bind ViewModel.DeliverTermsAfter, Mode=TwoWay}" />
+        <CheckBox Content="Check-in pack: send customer SMS" IsChecked="{x:Bind ViewModel.SendCheckInSms, Mode=TwoWay}" />
         <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
         <Button Content="Check in ticket" Command="{x:Bind ViewModel.CreateCommand}"
                 Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Padding="20,10" />

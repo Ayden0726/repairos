@@ -240,6 +240,9 @@ public sealed class JobDetailDto
     [JsonPropertyName("terms_delivered_at")] public string? TermsDeliveredAt { get; set; }
     [JsonPropertyName("quote_only")] public int QuoteOnly { get; set; }
     [JsonPropertyName("brief")] public string? Brief { get; set; }
+    [JsonPropertyName("bench_sticky")] public string? BenchSticky { get; set; }
+    [JsonPropertyName("warranty_days")] public int? WarrantyDays { get; set; }
+    [JsonPropertyName("warranty_starts_on")] public string? WarrantyStartsOn { get; set; }
 
     public bool IsSoftQuote => QuoteOnly == 1;
 }
@@ -1342,4 +1345,137 @@ public sealed class ChecklistTemplateItemDto
 {
     [JsonPropertyName("phase")] public string Phase { get; set; } = "post";
     [JsonPropertyName("label")] public string Label { get; set; } = "";
+}
+
+public sealed class QuoteTemplatesDto
+{
+    [JsonPropertyName("templates")] public List<QuoteTemplateDto> Templates { get; set; } = new();
+}
+
+public sealed class QuoteTemplateDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
+    [JsonPropertyName("sku")] public string? Sku { get; set; }
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+    [JsonPropertyName("note")] public string? Note { get; set; }
+
+    public string DisplayLine =>
+        $"{Name} · {Brand} {Model} · labour A${LabourCents / 100.0:0.00}"
+        + (string.IsNullOrWhiteSpace(Sku) ? "" : $" · SKU {Sku}");
+}
+
+public sealed class PickupQueueDto
+{
+    [JsonPropertyName("jobs")] public List<PickupJobDto> Jobs { get; set; } = new();
+}
+
+public sealed class PickupJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("customerPhone")] public string CustomerPhone { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("daysWaiting")] public int DaysWaiting { get; set; }
+    [JsonPropertyName("lastContactAt")] public string? LastContactAt { get; set; }
+    [JsonPropertyName("lastContactKind")] public string? LastContactKind { get; set; }
+
+    public string TitleLine => $"{Number} · {CustomerName} · {Device}";
+    public string MetaLine =>
+        $"Waiting {DaysWaiting}d"
+        + (string.IsNullOrWhiteSpace(Tray) ? "" : $" · tray {Tray}")
+        + (string.IsNullOrWhiteSpace(CustomerPhone) ? "" : $" · {CustomerPhone}")
+        + (string.IsNullOrWhiteSpace(LastContactKind) ? " · no contact yet" : $" · last {LastContactKind}");
+}
+
+public sealed class WarrantyInfoDto
+{
+    [JsonPropertyName("warrantyDays")] public int WarrantyDays { get; set; }
+    [JsonPropertyName("startsOn")] public string? StartsOn { get; set; }
+    [JsonPropertyName("endsOn")] public string? EndsOn { get; set; }
+    [JsonPropertyName("daysLeft")] public int? DaysLeft { get; set; }
+    [JsonPropertyName("active")] public bool Active { get; set; }
+    [JsonPropertyName("fitted")] public List<WarrantyFittedDto> Fitted { get; set; } = new();
+    [JsonPropertyName("claims")] public List<WarrantyClaimDto> Claims { get; set; } = new();
+}
+
+public sealed class WarrantyFittedDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("qty")] public int Qty { get; set; }
+}
+
+public sealed class WarrantyClaimDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("issue")] public string Issue { get; set; } = "";
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+}
+
+public sealed class CashUpCountDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
+    [JsonPropertyName("expectedCashCents")] public long ExpectedCashCents { get; set; }
+    [JsonPropertyName("expectedCardCents")] public long ExpectedCardCents { get; set; }
+    [JsonPropertyName("countedCashCents")] public long CountedCashCents { get; set; }
+    [JsonPropertyName("countedCardCents")] public long CountedCardCents { get; set; }
+    [JsonPropertyName("varianceCashCents")] public long VarianceCashCents { get; set; }
+    [JsonPropertyName("varianceCardCents")] public long VarianceCardCents { get; set; }
+    [JsonPropertyName("varianceLabel")] public string VarianceLabel { get; set; } = "";
+    [JsonPropertyName("jobsClosed")] public int JobsClosed { get; set; }
+}
+
+public sealed class LostFoundDto
+{
+    [JsonPropertyName("trays")] public List<LostFoundTrayDto> Trays { get; set; } = new();
+    [JsonPropertyName("notes")] public List<LostFoundNoteDto> Notes { get; set; } = new();
+}
+
+public sealed class LostFoundTrayDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("tray")] public string Tray { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+
+    public string DisplayLine => $"Tray {Tray} · {Number} · {CustomerName} · {Device} · {Status}";
+}
+
+public sealed class LostFoundNoteDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("at")] public string At { get; set; } = "";
+}
+
+public sealed class CustomerHistoryDto
+{
+    [JsonPropertyName("customer")] public CustomerDto Customer { get; set; } = new();
+    [JsonPropertyName("jobs")] public List<CustomerHistoryJobDto> Jobs { get; set; } = new();
+}
+
+public sealed class CustomerHistoryJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
+
+    public string DisplayLine => $"{Number} · {Device} · {Status} · {Fault}";
+}
+
+public sealed class PromiseNudgesDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("jobs")] public List<HomeJobDto> Jobs { get; set; } = new();
 }

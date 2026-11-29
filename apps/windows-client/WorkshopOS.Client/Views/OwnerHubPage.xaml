@@ -6,15 +6,34 @@
   <ScrollViewer Padding="20">
     <StackPanel MaxWidth="800" Spacing="16">
       <TextBlock Text="Owner hub" FontSize="26" FontWeight="SemiBold" />
-      <TextBlock Text="Cash-up, dead stock, tech throughput, uncollected reviews, and supplier CSV import."
+      <TextBlock Text="Cash-up with till count, dead stock, tech throughput, lost &amp; found trays, uncollected reviews, and supplier CSV import."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" />
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="10">
-        <ListView ItemsSource="{x:Bind ViewModel.Lines, Mode=OneWay}" SelectionMode="None" MaxHeight="320" />
+        <StackPanel Spacing="8">
+          <TextBlock Text="Daily till count" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Counted cash $" Width="140" Text="{x:Bind ViewModel.CountedCash, Mode=TwoWay}" />
+            <TextBox Header="Counted card $ (opt)" Width="160" Text="{x:Bind ViewModel.CountedCard, Mode=TwoWay}" />
+            <TextBox Header="Note" Width="200" Text="{x:Bind ViewModel.CashNote, Mode=TwoWay}" />
+            <Button Content="Compare till" Command="{x:Bind ViewModel.CountTillCommand}"
+                    Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" />
+          </StackPanel>
+          <TextBlock Text="{x:Bind ViewModel.CashResult, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <ListView ItemsSource="{x:Bind ViewModel.Lines, Mode=OneWay}" SelectionMode="None" MaxHeight="280" />
+        </StackPanel>
       </Border>
+
+      <TextBlock Text="Lost &amp; found / tray audit" FontWeight="SemiBold" FontSize="18" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBox Width="360" PlaceholderText="Found case / SIM / orphan note" Text="{x:Bind ViewModel.LostFoundNote, Mode=TwoWay}" />
+        <Button Content="Add note" Command="{x:Bind ViewModel.AddLostFoundNoteCommand}" />
+      </StackPanel>
+      <ListView ItemsSource="{x:Bind ViewModel.LostFoundLines, Mode=OneWay}" SelectionMode="None" MaxHeight="180" />
 
       <TextBlock Text="Uncollected goods calendar" FontWeight="SemiBold" FontSize="18" />
       <ListView ItemsSource="{x:Bind ViewModel.Reviews, Mode=OneWay}" SelectionMode="None">

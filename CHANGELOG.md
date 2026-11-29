@@ -2,6 +2,17 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.14 — Floor Ops (2026-11-30)
+
+- **Check-in pack:** one action for terms + customer SMS + label.
+- **Quote templates:** brand/model/fault templates that attach parts/labour.
+- **Pickup queue:** ready list with SMS nudge, called, and voicemail logging.
+- **Warranty window:** days remaining after handover; fitted parts listed.
+- **PIN lock:** lock the counter PC and unlock with another staff PIN.
+- **Till count:** compare counted cash/card to expected payments.
+- **Extras:** bench sticky notes, customer history on ticket, lost & found trays, past-promise nudges on Home.
+- API / client version `2.0.14`.
+
 ## 2.0.13 — Intake Desk (2026-11-30)
 
 - **Book-in:** brand → model dropdowns (large phone/tablet catalog), required intake photos, pre-repair OK/Fail/N/A function tests.

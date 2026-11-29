@@ -29,6 +29,8 @@ export const DEFAULT_SMS_TEMPLATES = {
   parts_delay: "{{shop}}: update on {{number}} ({{device}}) — {{wait}}{{eta}}.",
   ready: "{{shop}}: your {{device}} is ready to collect. Quote {{number}}.{{balance}}",
   eta_update: "{{shop}}: ETA update for {{number}} ({{device}}) — {{wait}}{{eta}}.",
+  checkin: "{{shop}}: we've checked in your {{device}} as {{number}}. We'll update you on the quote/repair.{{eta}}",
+  pickup_nudge: "{{shop}}: friendly reminder — your {{device}} ({{number}}) is ready to collect.",
 };
 
 export const DEFAULT_HANDOVER_SCRIPT = [
@@ -632,17 +634,26 @@ export async function saveSmsTemplates(db: Db, actor: Actor, templates: typeof D
 
 export async function renderSmsTemplate(
   db: Db,
-  template: "quote" | "parts_delay" | "ready" | "eta_update",
+  template: "quote" | "parts_delay" | "ready" | "eta_update" | "checkin" | "pickup_nudge",
   vars: { shop: string; number: string; device: string; eta?: string; balance?: string; wait?: string },
 ) {
   const templates = await getSmsTemplates(db);
-  const raw = (templates as Record<string, string>)[template] ?? DEFAULT_SMS_TEMPLATES[template];
+  const raw =
+    (templates as Record<string, string>)[template] ??
+    (DEFAULT_SMS_TEMPLATES as Record<string, string>)[template] ??
+    DEFAULT_SMS_TEMPLATES.ready;
+  const etaBit =
+    template === "checkin" && vars.eta
+      ? ` Promise ${vars.eta}.`
+      : vars.eta
+        ? ` (ETA ${vars.eta})`
+        : "";
   return raw
     .replaceAll("{{shop}}", vars.shop)
     .replaceAll("{{number}}", vars.number)
     .replaceAll("{{device}}", vars.device)
     .replaceAll("{{wait}}", vars.wait ?? "")
-    .replaceAll("{{eta}}", vars.eta ? ` (ETA ${vars.eta})` : "")
+    .replaceAll("{{eta}}", etaBit)
     .replaceAll("{{balance}}", vars.balance ?? "");
 }
 

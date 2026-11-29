@@ -18,6 +18,7 @@ public sealed partial class HomePage : Page
 
     private void NewTicket_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(NewJobPage));
     private void NewQuote_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(QuotesPage), "new");
+    private void Pickup_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(PickupPage));
     private void WalkIn_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(QueuePage));
     private void Calendar_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(CalendarPage));
 

@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.13",
-  "codename": "Intake Desk",
+  "version": "2.0.14",
+  "codename": "Floor Ops",
   "released": "2026-11-29",
-  "notes": "Brand/model dropdowns, required photos, pre-repair tests, quote parts/print, inventory add dialog, home greeting."
+  "notes": "Check-in pack, quote templates, pickup queue, warranty window, PIN lock, till count, lost & found, bench sticky, customer history."
 }

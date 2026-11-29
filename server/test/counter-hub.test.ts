@@ -112,5 +112,27 @@ describe("counter hub 2.0.12", () => {
     const bundle = await api("GET", `/api/jobs/${booked.json.id}`);
     expect(bundle.status).toBe(200);
     expect(bundle.json.checks.some((c: { phase: string; label: string }) => c.phase === "pre" && c.label === "Powers on")).toBe(true);
+
+    const pack = await api("POST", `/api/jobs/${booked.json.id}/checkin-pack`, { sms: false, terms: false });
+    expect(pack.status).toBe(200);
+    expect(pack.json.labelPath).toContain("/label.pdf");
+
+    const templates = await api("GET", "/api/quote-templates");
+    expect(templates.status).toBe(200);
+    expect(templates.json.templates.length).toBeGreaterThan(0);
+
+    const pickup = await api("GET", "/api/pickup-queue");
+    expect(pickup.status).toBe(200);
+    expect(Array.isArray(pickup.json.jobs)).toBe(true);
+
+    const warranty = await api("GET", `/api/jobs/${booked.json.id}/warranty`);
+    expect(warranty.status).toBe(200);
+    expect(warranty.json.warrantyDays).toBeGreaterThan(0);
+
+    const lost = await api("GET", "/api/lost-found");
+    expect(lost.status).toBe(200);
+
+    const nudges = await api("GET", "/api/promise-nudges");
+    expect(nudges.status).toBe(200);
   });
 });

@@ -56,6 +56,7 @@ public sealed partial class ShellPage : Page
             case "jobs": ContentFrame.Navigate(typeof(JobsPage)); break;
             case "quotes": ContentFrame.Navigate(typeof(QuotesPage)); break;
             case "queue": ContentFrame.Navigate(typeof(QueuePage)); break;
+            case "pickup": ContentFrame.Navigate(typeof(PickupPage)); break;
             case "calendar": ContentFrame.Navigate(typeof(CalendarPage)); break;
             case "customers": ContentFrame.Navigate(typeof(CustomersPage)); break;
             case "bays": ContentFrame.Navigate(typeof(BayMapPage)); break;
@@ -74,10 +75,43 @@ public sealed partial class ShellPage : Page
         if (!string.IsNullOrWhiteSpace(ViewModel.ReadyJobId))
             OpenJob(ViewModel.ReadyJobId!);
         else
-            ContentFrame.Navigate(typeof(JobsPage));
+            ContentFrame.Navigate(typeof(PickupPage));
     }
 
     private void OpenWalkIns_Click(object sender, RoutedEventArgs e) => ContentFrame.Navigate(typeof(QueuePage));
+
+    private async void Lock_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var staff = await ViewModel.LoadLockStaffAsync();
+            LockStaffBox.ItemsSource = staff;
+            if (staff.Count > 0) LockStaffBox.SelectedIndex = 0;
+        }
+        catch { /* still show lock */ }
+        LockPinBox.Password = "";
+        LockError.Text = "";
+        LockOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void LockPin_Changed(object sender, RoutedEventArgs e) => LockError.Text = "";
+
+    private async void Unlock_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var userId = LockStaffBox.SelectedValue as string;
+            if (string.IsNullOrWhiteSpace(userId))
+                throw new InvalidOperationException("Pick a staff member.");
+            await ViewModel.UnlockWithPinAsync(userId, LockPinBox.Password);
+            LockOverlay.Visibility = Visibility.Collapsed;
+            LockPinBox.Password = "";
+        }
+        catch (Exception ex)
+        {
+            LockError.Text = ex.Message;
+        }
+    }
 
     private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();
     private void Search_KeyDown(object sender, KeyRoutedEventArgs e)

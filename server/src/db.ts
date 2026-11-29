@@ -28,6 +28,17 @@ export async function migrate(db: Db): Promise<void> {
   await db.exec(`ALTER TABLE square_devices ADD COLUMN IF NOT EXISTS location_id TEXT`);
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS quote_only INTEGER NOT NULL DEFAULT 0`);
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS brief TEXT NOT NULL DEFAULT ''`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS warranty_days INTEGER NOT NULL DEFAULT 90`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS warranty_starts_on TEXT`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS bench_sticky TEXT NOT NULL DEFAULT ''`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS job_contacts (
+    id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL,
+    actor_id TEXT
+  )`);
 }
 
 type PgQueryable = {

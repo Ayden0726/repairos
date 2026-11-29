@@ -1693,7 +1693,7 @@ export async function sendJobSms(
   db: Db,
   actor: Actor,
   jobId: string,
-  template: "quote" | "parts_delay" | "ready" | "eta_update",
+  template: "quote" | "parts_delay" | "ready" | "eta_update" | "checkin" | "pickup_nudge",
 ) {
   const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [jobId]);
   if (!job) throw new HttpError(404, "Job not found.");
@@ -1716,7 +1716,11 @@ export async function sendJobSms(
         ? `parts:${str(job.id)}:${order ? str(order.id) : "none"}:${etaText}`
         : template === "eta_update"
           ? `eta:${str(job.id)}:${etaText}:${str(job.updated_at).slice(0, 16)}`
-          : `ready:${str(job.id)}:${str(job.updated_at)}`;
+          : template === "checkin"
+            ? `checkin:${str(job.id)}`
+            : template === "pickup_nudge"
+              ? `pickup:${str(job.id)}:${str(job.updated_at).slice(0, 13)}`
+              : `ready:${str(job.id)}:${str(job.updated_at)}`;
   const existing = await one(db, `SELECT * FROM sms_messages WHERE dedupe_key = $1`, [dedupe]);
   if (existing) return { id: str(existing.id), status: str(existing.status), duplicate: true };
   const shop = await setting(db, "shop", DEFAULT_SHOP);
@@ -1730,7 +1734,7 @@ export async function sendJobSms(
     shop: shop.name,
     number: str(job.number),
     device: `${str(job.brand)} ${str(job.model)}`.trim(),
-    eta: etaText,
+    eta: job.promised_on ? str(job.promised_on) : etaText,
     balance: readyExtra,
     wait: waitLabel,
   });
@@ -1860,11 +1864,14 @@ export async function handover(db: Db, actor: Actor, jobId: string, input: { col
       actor.id,
       job.tray ? str(job.tray) : null,
     ]);
-    await tx.query(`UPDATE jobs SET status = 'collected', tray = NULL, next_action = $2, updated_at = $3 WHERE id = $1`, [
-      str(job.id),
-      suggestedNextAction("collected"),
-      at,
-    ]);
+    const today = brisbaneToday();
+    await tx.query(
+      `UPDATE jobs SET status = 'collected', tray = NULL, next_action = $2, updated_at = $3,
+         warranty_starts_on = COALESCE(warranty_starts_on, $4),
+         warranty_days = CASE WHEN COALESCE(warranty_days, 0) = 0 THEN 90 ELSE warranty_days END
+       WHERE id = $1`,
+      [str(job.id), suggestedNextAction("collected"), at, today],
+    );
     await releaseReservations(tx, str(job.id), actor.id);
     await tx.query(`INSERT INTO job_events(id, job_id, at, actor_id, from_status, to_status, note) VALUES ($1,$2,$3,$4,'ready_for_pickup','collected','Handed over')`, [
       id(),

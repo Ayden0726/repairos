@@ -19,7 +19,8 @@
         <StackPanel Spacing="8">
           <TextBlock Text="Workflow" FontWeight="SemiBold" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="Start diagnosing" Command="{x:Bind ViewModel.StartDiagnosingCommand}" Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Check-in pack" Command="{x:Bind ViewModel.CheckInPackCommand}" Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Start diagnosing" Command="{x:Bind ViewModel.StartDiagnosingCommand}" />
             <Button Content="Ready + SMS" Command="{x:Bind ViewModel.SmsReadyCommand}" />
             <Button Content="ETA SMS" Command="{x:Bind ViewModel.SmsEtaCommand}" />
             <Button Content="Parts delay SMS" Command="{x:Bind ViewModel.SmsPartsDelayCommand}" />
@@ -29,6 +30,16 @@
             <Button Content="Test label" Command="{x:Bind ViewModel.PrintTestLabelCommand}" />
             <Button Content="Status link" Command="{x:Bind ViewModel.StatusLinkCommand}" />
           </StackPanel>
+          <TextBox Header="Bench sticky (tech note on this ticket)" Text="{x:Bind ViewModel.BenchSticky, Mode=TwoWay}" />
+          <Button Content="Save sticky" Command="{x:Bind ViewModel.SaveBenchStickyCommand}" HorizontalAlignment="Left" />
+          <TextBlock Text="{x:Bind ViewModel.WarrantyText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Warranty days" Width="120" Text="{x:Bind ViewModel.WarrantyDaysText, Mode=TwoWay}" />
+            <Button Content="Save warranty" Command="{x:Bind ViewModel.SaveWarrantyDaysCommand}" VerticalAlignment="Bottom" />
+          </StackPanel>
+          <TextBlock Text="Customer history" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <ListView ItemsSource="{x:Bind ViewModel.CustomerHistoryLines, Mode=OneWay}" MaxHeight="120" />
           <TextBlock Text="Advance status" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
           <ItemsControl ItemsSource="{x:Bind ViewModel.AllowedStatuses, Mode=OneWay}">
             <ItemsControl.ItemsPanel>
@@ -165,6 +176,10 @@
                        FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.QuoteStatusText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopAccentBrush}" />
             <TextBlock Text="{x:Bind ViewModel.QuotePolicyText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <ComboBox Header="Quote template (brand/model/fault)" ItemsSource="{x:Bind ViewModel.QuoteTemplates, Mode=OneWay}"
+                      SelectedValuePath="Id" DisplayMemberPath="DisplayLine"
+                      SelectedValue="{x:Bind ViewModel.SelectedQuoteTemplateId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+            <Button Content="Apply quote template" Command="{x:Bind ViewModel.ApplyQuoteTemplateCommand}" HorizontalAlignment="Left" />
             <ComboBox Header="Labour / fault preset" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
                       SelectedValuePath="Id" DisplayMemberPath="RepairType"
                       SelectedValue="{x:Bind ViewModel.SelectedPresetId, Mode=TwoWay}" HorizontalAlignment="Stretch" />

@@ -918,6 +918,23 @@ public partial class ShellViewModel : ObservableObject
         IsBannerOpen = false;
     }
 
+    public async Task<List<StaffPickItem>> LoadLockStaffAsync()
+    {
+        var staff = await _api.GetStaffForLoginAsync();
+        return staff.Staff
+            .Where(s => s.HasPin)
+            .Select(s => new StaffPickItem { Id = s.Id, Name = s.Name, HasPin = true })
+            .ToList();
+    }
+
+    public async Task UnlockWithPinAsync(string userId, string pin)
+    {
+        var digits = new string((pin ?? "").Where(char.IsDigit).ToArray());
+        if (digits.Length < 4) throw new InvalidOperationException("Enter a 4–6 digit PIN.");
+        await _api.PinLoginAsync(userId, digits);
+        UserDisplay = _session.User is null ? "" : $"{_session.User.Name} · {_session.User.Role}";
+    }
+
     [RelayCommand]
     private async Task LogoutAsync()
     {
@@ -1004,7 +1021,8 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool printLabelAfter = true;
-    [ObservableProperty] private bool deliverTermsAfter;
+    [ObservableProperty] private bool deliverTermsAfter = true;
+    [ObservableProperty] private bool sendCheckInSms = true;
 
     [RelayCommand]
     private async Task LoadCatalogAsync()
@@ -1337,10 +1355,16 @@ public partial class NewJobViewModel : ObservableObject
                 await _api.UploadJobPhotoAsync(job.Id, slot.Path!, slot.Kind);
             }
 
-            if (DeliverTermsAfter)
+            try
             {
-                try { await _api.DeliverTermsAsync(job.Id); }
-                catch { /* terms can be given on the ticket */ }
+                await _api.CheckInPackAsync(job.Id, SendCheckInSms, DeliverTermsAfter);
+            }
+            catch
+            {
+                if (DeliverTermsAfter)
+                {
+                    try { await _api.DeliverTermsAsync(job.Id); } catch { /* optional */ }
+                }
             }
             if (PrintLabelAfter)
             {
@@ -1406,11 +1430,17 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string checklistTemplateKey = "general";
     [ObservableProperty] private string newCheckLabel = "";
     [ObservableProperty] private string convertDeposit = "";
+    [ObservableProperty] private string benchSticky = "";
+    [ObservableProperty] private string warrantyText = "";
+    [ObservableProperty] private string warrantyDaysText = "90";
+    [ObservableProperty] private string? selectedQuoteTemplateId;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     public ObservableCollection<QuoteLineDto> QuoteLines { get; } = new();
     public ObservableCollection<LabourChoiceDto> LabourChoices { get; } = new();
+    public ObservableCollection<QuoteTemplateDto> QuoteTemplates { get; } = new();
+    public ObservableCollection<string> CustomerHistoryLines { get; } = new();
 
     partial void OnShowLabourChooserChanged(bool value) =>
         LabourChooserVisibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -1498,6 +1528,35 @@ public partial class JobDetailViewModel : ObservableObject
             PhotoLabels.Clear();
             foreach (var a in Bundle.Attachments)
                 PhotoLabels.Add($"{a.Kind}: {a.Filename}");
+            BenchSticky = Bundle.Job.BenchSticky ?? "";
+            try
+            {
+                var templates = await _api.GetQuoteTemplatesAsync();
+                QuoteTemplates.Clear();
+                foreach (var t in templates.Templates) QuoteTemplates.Add(t);
+            }
+            catch { /* optional */ }
+            try
+            {
+                var warranty = await _api.GetWarrantyAsync(JobId);
+                WarrantyDaysText = warranty.WarrantyDays.ToString();
+                WarrantyText = warranty.StartsOn is null
+                    ? $"Warranty window: {warranty.WarrantyDays} days (starts at handover)"
+                    : warranty.Active
+                        ? $"Warranty active · {warranty.DaysLeft} day(s) left · ends {warranty.EndsOn}"
+                        : $"Warranty ended {warranty.EndsOn}";
+                if (warranty.Fitted.Count > 0)
+                    WarrantyText += " · fitted " + string.Join(", ", warranty.Fitted.Select(f => f.Name));
+            }
+            catch { WarrantyText = ""; }
+            try
+            {
+                var history = await _api.GetCustomerHistoryAsync(Bundle.Customer.Id);
+                CustomerHistoryLines.Clear();
+                foreach (var row in history.Jobs.Take(8))
+                    CustomerHistoryLines.Add(row.DisplayLine);
+            }
+            catch { CustomerHistoryLines.Clear(); }
             WaitPageUrl = string.IsNullOrWhiteSpace(Bundle.Job.Number) ? "" : _api.PublicWaitUrl(Bundle.Job.Number);
             OfflineHint = _api.PendingOffline > 0
                 ? $"{_api.PendingOffline} offline change(s) queued — notes, tray, and checks sync when the server answers."
@@ -2076,6 +2135,59 @@ public partial class JobDetailViewModel : ObservableObject
     {
         await SetCheckAsync(checkId, done ? "pass" : "fail");
     }
+
+    [RelayCommand]
+    private async Task CheckInPackAsync()
+    {
+        try
+        {
+            await _api.CheckInPackAsync(JobId);
+            if (PrintLabelAfter || true)
+                await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", "Job label", JobId);
+            Info = "Check-in pack: terms + SMS + label queued.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ApplyQuoteTemplateAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedQuoteTemplateId))
+                throw new InvalidOperationException("Pick a quote template.");
+            await _api.ApplyQuoteTemplateAsync(JobId, SelectedQuoteTemplateId!);
+            Info = "Template applied — review lines, then Issue and Print.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveBenchStickyAsync()
+    {
+        try
+        {
+            await _api.SetBenchStickyAsync(JobId, BenchSticky);
+            Info = "Bench sticky saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveWarrantyDaysAsync()
+    {
+        try
+        {
+            if (!int.TryParse(WarrantyDaysText, out var days) || days <= 0)
+                throw new InvalidOperationException("Enter warranty days.");
+            await _api.SetWarrantyDaysAsync(JobId, days);
+            Info = $"Warranty set to {days} days.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 }
 
 public partial class CustomersViewModel : ObservableObject
@@ -2623,6 +2735,40 @@ public partial class QuotesViewModel : ObservableObject
     }
 }
 
+public partial class PickupViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public PickupViewModel(ApiClient api) => _api = api;
+    public ObservableCollection<PickupJobDto> Jobs { get; } = new();
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var queue = await _api.GetPickupQueueAsync();
+            Jobs.Clear();
+            foreach (var job in queue.Jobs) Jobs.Add(job);
+            Info = Jobs.Count == 0 ? "Nothing waiting for pickup." : $"{Jobs.Count} ready for pickup.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task ContactAsync(string jobId, string kind)
+    {
+        try
+        {
+            await _api.RecordPickupContactAsync(jobId, kind);
+            Info = kind == "sms" ? "Pickup SMS sent / logged." : $"{kind} logged.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
 public partial class HomeViewModel : ObservableObject
 {
     private readonly ApiClient _api;
@@ -2639,11 +2785,13 @@ public partial class HomeViewModel : ObservableObject
     public ObservableCollection<HomeJobDto> DueJobs { get; } = new();
     public ObservableCollection<HomeJobDto> OpenJobs { get; } = new();
     public ObservableCollection<HomeReminderDto> Reminders { get; } = new();
+    public ObservableCollection<HomeJobDto> PromiseNudges { get; } = new();
     [ObservableProperty] private string greeting = "Hello";
     [ObservableProperty] private string subtitle = "Shop floor snapshot";
     [ObservableProperty] private string appointmentsHeader = "";
     [ObservableProperty] private string openHeader = "";
     [ObservableProperty] private string readyHeader = "";
+    [ObservableProperty] private string promiseHeader = "";
     [ObservableProperty] private string? lastConvertedJobId;
     [ObservableProperty] private string? error;
 
@@ -2689,6 +2837,27 @@ public partial class HomeViewModel : ObservableObject
             foreach (var row in home.OpenJobs) OpenJobs.Add(row);
             Reminders.Clear();
             foreach (var row in home.Reminders) Reminders.Add(row);
+            try
+            {
+                var nudges = await _api.GetPromiseNudgesAsync();
+                PromiseNudges.Clear();
+                foreach (var row in nudges.Jobs)
+                {
+                    PromiseNudges.Add(new HomeJobDto
+                    {
+                        Id = row.Id,
+                        Number = row.Number,
+                        CustomerName = row.CustomerName,
+                        Device = row.Device,
+                        Status = row.Status,
+                        PromisedOn = row.PromisedOn,
+                    });
+                }
+                PromiseHeader = PromiseNudges.Count == 0
+                    ? "No overdue promises"
+                    : $"{PromiseNudges.Count} past promise date";
+            }
+            catch { PromiseHeader = ""; }
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3954,7 +4123,13 @@ public partial class OwnerHubViewModel : ObservableObject
     public OwnerHubViewModel(ApiClient api) => _api = api;
     public ObservableCollection<string> Lines { get; } = new();
     public ObservableCollection<UncollectedReviewDto> Reviews { get; } = new();
+    public ObservableCollection<string> LostFoundLines { get; } = new();
     [ObservableProperty] private string csvText = "sku,name,cost\nSCR-IP15,iPhone 15 screen,45.00";
+    [ObservableProperty] private string countedCash = "";
+    [ObservableProperty] private string countedCard = "";
+    [ObservableProperty] private string cashNote = "";
+    [ObservableProperty] private string cashResult = "";
+    [ObservableProperty] private string lostFoundNote = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -3984,6 +4159,43 @@ public partial class OwnerHubViewModel : ObservableObject
             var cal = await _api.GetUncollectedCalendarAsync();
             Reviews.Clear();
             foreach (var review in cal.Reviews) Reviews.Add(review);
+
+            var lost = await _api.GetLostFoundAsync();
+            LostFoundLines.Clear();
+            foreach (var tray in lost.Trays.Take(20)) LostFoundLines.Add(tray.DisplayLine);
+            foreach (var note in lost.Notes.Take(8)) LostFoundLines.Add($"Note · {note.Body}");
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CountTillAsync()
+    {
+        try
+        {
+            if (!decimal.TryParse(CountedCash, out var cashDollars))
+                throw new InvalidOperationException("Enter counted cash dollars.");
+            long? cardCents = null;
+            if (!string.IsNullOrWhiteSpace(CountedCard) && decimal.TryParse(CountedCard, out var cardDollars))
+                cardCents = (long)Math.Round(cardDollars * 100m);
+            var result = await _api.CountCashUpAsync((long)Math.Round(cashDollars * 100m), cardCents, CashNote.Trim());
+            CashResult = $"{result.VarianceLabel} · expected cash {Money.Aud(result.ExpectedCashCents)} · counted {Money.Aud(result.CountedCashCents)}";
+            Info = "Till count saved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AddLostFoundNoteAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(LostFoundNote)) throw new InvalidOperationException("Enter a lost & found note.");
+            await _api.AddLostFoundNoteAsync(LostFoundNote.Trim());
+            LostFoundNote = "";
+            Info = "Lost & found note saved.";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
