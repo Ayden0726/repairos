@@ -667,7 +667,14 @@ public sealed class DeadStockPartDto
     [JsonPropertyName("sku")] public string Sku { get; set; } = "";
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("onHand")] public int OnHand { get; set; }
+    [JsonPropertyName("bin")] public string Bin { get; set; } = "";
+    [JsonPropertyName("tiedUpCents")] public long TiedUpCents { get; set; }
     [JsonPropertyName("lastFitted")] public string? LastFitted { get; set; }
+
+    public string DisplayLine =>
+        string.IsNullOrWhiteSpace(LastFitted)
+            ? $"{Name} · {Sku} · qty {OnHand}"
+            : $"{Name} · {Sku} · qty {OnHand} · last fit {LastFitted}";
 }
 
 public sealed class TechThroughputDto
@@ -1176,22 +1183,6 @@ public sealed class DeadStockReportDto
 {
     [JsonPropertyName("days")] public int Days { get; set; }
     [JsonPropertyName("parts")] public List<DeadStockPartDto> Parts { get; set; } = new();
-}
-
-public sealed class DeadStockPartDto
-{
-    [JsonPropertyName("id")] public string Id { get; set; } = "";
-    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
-    [JsonPropertyName("name")] public string Name { get; set; } = "";
-    [JsonPropertyName("onHand")] public int OnHand { get; set; }
-    [JsonPropertyName("bin")] public string Bin { get; set; } = "";
-    [JsonPropertyName("tiedUpCents")] public long TiedUpCents { get; set; }
-    [JsonPropertyName("lastFitted")] public string? LastFitted { get; set; }
-
-    public string DisplayLine =>
-        string.IsNullOrWhiteSpace(LastFitted)
-            ? $"{Name} · {Sku} · qty {OnHand}"
-            : $"{Name} · {Sku} · qty {OnHand} · last fit {LastFitted}";
 }
 
 public sealed class StocktakeSessionDto
