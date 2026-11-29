@@ -45,3 +45,16 @@ This Cloud Agent pushes to Origin. To publish the public GitHub repo
   curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
 
 Docs: docs/GITHUB_SYNC.md · docs/INSTALL.md · README.md
+
+────────────────────────────────────────────────────────────
+Floor Flow 2.0.11 (if GitHub is still on 2.0.4)
+────────────────────────────────────────────────────────────
+
+On Windows, from your repairos clone:
+
+  powershell -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri https://d.uguu.se/kVoETNgRBbon.bin -OutFile $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle; Set-Location $HOME\repairos; git fetch $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle +main:floor-flow; git checkout main; git reset --hard floor-flow; git push origin main --force; git tag -f v2.0.11; git push origin v2.0.11 --force; powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-2.0.11.ps1"
+
+Or after the tree is on disk:
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\import-floor-flow-from-bundle.ps1
+
