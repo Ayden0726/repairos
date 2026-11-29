@@ -18,8 +18,9 @@
         </StackPanel>
       </NavigationView.PaneHeader>
       <NavigationView.MenuItems>
+        <NavigationViewItem Content="Home" Tag="home" Icon="Home" IsSelected="True" />
         <NavigationViewItem Content="New ticket" Tag="new" Icon="Add" />
-        <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" IsSelected="True" />
+        <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" />
         <NavigationViewItem Content="Quotes" Tag="quotes" Icon="Document" />
         <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
         <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" />

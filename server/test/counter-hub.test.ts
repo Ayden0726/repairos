@@ -1,0 +1,93 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { createApp } from "../src/create-app.js";
+import { openMemory } from "../src/db.js";
+
+let app: FastifyInstance;
+let token: string;
+
+async function api(method: string, url: string, body?: unknown) {
+  const response = await app.inject({
+    method: method as "GET",
+    url,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      authorization: `Bearer ${token}`,
+    },
+    payload: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null };
+}
+
+beforeAll(async () => {
+  app = await createApp(await openMemory(), { dataDir: "/tmp/wos-counter-hub" });
+  await app.ready();
+  await api("POST", "/api/setup", { name: "Owner", email: "owner@counter.hub", password: "password1234" });
+  const login = await api("POST", "/api/auth/login", { email: "owner@counter.hub", password: "password1234" });
+  token = login.json.token;
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe("counter hub 2.0.12", () => {
+  it("home dashboard, soft quote convert, checklist seed, inventory browse", async () => {
+    const home = await api("GET", "/api/home");
+    expect(home.status).toBe(200);
+    expect(home.json.day).toBeTruthy();
+    expect(Array.isArray(home.json.reminders)).toBe(true);
+    expect(home.json.counts).toBeTruthy();
+
+    const soft = await api("POST", "/api/quotes/soft", {
+      customer: { name: "Sam Soft", phone: "0400222000" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "iPhone 14",
+      fault: "Cracked OLED — quote only",
+      expiresInDays: 14,
+    });
+    expect(soft.status).toBe(200);
+    expect(soft.json.quoteOnly).toBe(true);
+    expect(soft.json.quoteId).toBeTruthy();
+
+    const jobs = await api("GET", "/api/jobs");
+    expect(jobs.status).toBe(200);
+    expect(jobs.json.jobs.some((j: { id: string }) => j.id === soft.json.id)).toBe(false);
+
+    const quoteJobs = await api("GET", "/api/jobs?filter=quotes");
+    expect(quoteJobs.status).toBe(200);
+    expect(quoteJobs.json.jobs.some((j: { id: string }) => j.id === soft.json.id)).toBe(true);
+
+    const convert = await api("POST", `/api/jobs/${soft.json.id}/convert-ticket`, {});
+    expect(convert.status).toBe(200);
+    expect(convert.json.quoteOnly).toBe(false);
+
+    const seed = await api("POST", `/api/jobs/${soft.json.id}/checks/seed`, { templateKey: "screen" });
+    expect(seed.status).toBe(200);
+    expect(seed.json.added).toBeGreaterThan(0);
+
+    const part = await api("POST", "/api/parts", {
+      sku: "OLED-14",
+      barcode: "OLED-14",
+      name: "iPhone 14 OLED",
+      models: "iPhone 14",
+      costCents: 12000,
+      bin: "A1",
+      reorderPoint: 2,
+      supplier: "Mobile Parts Co",
+    });
+    expect(part.status).toBe(200);
+
+    const browse = await api("GET", "/api/inventory?model=iPhone%2014");
+    expect(browse.status).toBe(200);
+    expect(browse.json.parts.some((p: { sku: string }) => p.sku === "OLED-14")).toBe(true);
+
+    const supplier = await api("POST", "/api/suppliers", { name: "Mobile Parts Co", phone: "1300000000" });
+    expect(supplier.status).toBe(200);
+
+    const stocktake = await api("POST", "/api/stocktake/start", {});
+    expect(stocktake.status).toBe(200);
+    expect(stocktake.json.id).toBeTruthy();
+  });
+});

@@ -1225,6 +1225,11 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private bool showLabourChooser;
     [ObservableProperty] private Visibility labourChooserVisibility = Visibility.Collapsed;
     [ObservableProperty] private bool quoteIsDraft;
+    [ObservableProperty] private bool isSoftQuote;
+    [ObservableProperty] private Visibility softQuoteVisibility = Visibility.Collapsed;
+    [ObservableProperty] private string checklistTemplateKey = "general";
+    [ObservableProperty] private string newCheckLabel = "";
+    [ObservableProperty] private string convertDeposit = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
@@ -1257,8 +1262,11 @@ public partial class JobDetailViewModel : ObservableObject
             StageText = $"Stage: {stageLabel}";
             NextActionText = Bundle.Workflow?.NextAction ?? Bundle.Job.NextAction ?? TicketLabels.Status(Bundle.Job.Status);
             DeviceSummary = $"{Bundle.Job.DeviceType ?? "device"} · IMEI {Bundle.Job.Imei ?? "—"} · S/N {Bundle.Job.SerialNumber ?? "—"}";
+            IsSoftQuote = Bundle.Job.IsSoftQuote;
+            SoftQuoteVisibility = IsSoftQuote ? Visibility.Visible : Visibility.Collapsed;
             IntakeSummary =
                 $"Priority: {Bundle.Workflow?.PriorityLabel ?? TicketLabels.Priority(Bundle.Job.Priority)}"
+                + (IsSoftQuote ? " · Soft quote (not on floor)" : "")
                 + $" · Intake: {(Bundle.Job.IntakeMode == "repair" ? "Accepted for repair" : "Assessment")}"
                 + (string.IsNullOrWhiteSpace(Bundle.Job.Damage) ? "" : $" · Damage: {Bundle.Job.Damage}")
                 + (string.IsNullOrWhiteSpace(Bundle.Job.Accessories) ? "" : $" · Acc: {Bundle.Job.Accessories}")
@@ -1831,10 +1839,66 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    [RelayCommand]
+    private async Task QuoteApproveLinkAsync()
+    {
+        try
+        {
+            var link = await _api.SigningLinkAsync(JobId, "quote");
+            Info = link.LocalOnly ? $"Quote approve link (local): {link.Url}" : $"Send to customer: {link.Url}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ConvertToTicketAsync()
+    {
+        try
+        {
+            long? deposit = null;
+            if (!string.IsNullOrWhiteSpace(ConvertDeposit) && decimal.TryParse(ConvertDeposit, out var dollars))
+                deposit = (long)Math.Round(dollars * 100m);
+            await _api.ConvertQuoteToTicketAsync(JobId, deposit, DepositMethod);
+            Info = "Converted to a floor ticket.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SeedChecklistAsync()
+    {
+        try
+        {
+            await _api.SeedChecksAsync(JobId, ChecklistTemplateKey.Trim());
+            Info = $"Loaded {ChecklistTemplateKey} checklist.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AddChecklistItemAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(NewCheckLabel)) throw new InvalidOperationException("Enter a checklist item.");
+            await _api.AddCheckAsync(JobId, NewCheckLabel.Trim());
+            NewCheckLabel = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     public async Task SetCheckAsync(string checkId, string result)
     {
         try { await _api.RecordCheckAsync(JobId, checkId, result); await LoadAsync(); }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task ToggleCheckAsync(string checkId, bool done)
+    {
+        await SetCheckAsync(checkId, done ? "pass" : "fail");
     }
 }
 
@@ -1896,18 +1960,233 @@ public partial class InventoryViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     public InventoryViewModel(ApiClient api) => _api = api;
-    public ObservableCollection<PartDto> Parts { get; } = new();
+    public ObservableCollection<InventoryPartDto> Parts { get; } = new();
+    public ObservableCollection<DeadStockPartDto> DeadStock { get; } = new();
     [ObservableProperty] private string query = "";
+    [ObservableProperty] private string modelFilter = "";
+    [ObservableProperty] private bool lowOnly;
+    [ObservableProperty] private string newSku = "";
+    [ObservableProperty] private string newBarcode = "";
+    [ObservableProperty] private string newName = "";
+    [ObservableProperty] private string newModels = "";
+    [ObservableProperty] private string newCost = "0";
+    [ObservableProperty] private string newSell = "";
+    [ObservableProperty] private string newBin = "";
+    [ObservableProperty] private string newReorder = "2";
+    [ObservableProperty] private string newSupplier = "";
+    [ObservableProperty] private string? editingPartId;
+    [ObservableProperty] private string? stocktakeSessionId;
+    [ObservableProperty] private string stocktakePartId = "";
+    [ObservableProperty] private string stocktakeQty = "0";
+    [ObservableProperty] private string stocktakeInfo = "";
+    [ObservableProperty] private Visibility stocktakeVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility deadStockVisibility = Visibility.Collapsed;
+    [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+
+    partial void OnLowOnlyChanged(bool value) => _ = LoadAsync();
 
     [RelayCommand]
     private async Task LoadAsync()
     {
+        Error = null;
         try
         {
-            var result = await _api.GetPartsAsync(string.IsNullOrWhiteSpace(Query) ? null : Query);
+            var result = await _api.BrowseInventoryAsync(
+                string.IsNullOrWhiteSpace(Query) ? null : Query,
+                string.IsNullOrWhiteSpace(ModelFilter) ? null : ModelFilter,
+                LowOnly);
             Parts.Clear();
             foreach (var p in result.Parts) Parts.Add(p);
+            var active = await _api.GetActiveStocktakeAsync();
+            if (active.Session is not null)
+            {
+                StocktakeSessionId = active.Session.Id;
+                StocktakeVisibility = Visibility.Visible;
+                var counted = active.Session.Parts.Count(p => p.CountedQty != null);
+                StocktakeInfo = $"Session {active.Session.Id[..8]}… · {counted}/{active.Session.Parts.Count} counted";
+            }
+            else
+            {
+                StocktakeSessionId = null;
+                StocktakeVisibility = Visibility.Collapsed;
+            }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public void LoadIntoForm(InventoryPartDto part)
+    {
+        EditingPartId = part.Id;
+        NewSku = part.Sku;
+        NewBarcode = part.Barcode;
+        NewName = part.Name;
+        NewModels = part.Models;
+        NewCost = (part.CostCents / 100m).ToString("0.00");
+        NewSell = part.SellCents is null ? "" : (part.SellCents.Value / 100m).ToString("0.00");
+        NewBin = part.Bin;
+        NewReorder = part.ReorderPoint.ToString();
+        NewSupplier = part.Supplier;
+        Info = $"Editing {part.Name}";
+    }
+
+    [RelayCommand]
+    private void ClearForm()
+    {
+        EditingPartId = null;
+        NewSku = NewBarcode = NewName = NewModels = NewSell = NewBin = NewSupplier = "";
+        NewCost = "0";
+        NewReorder = "2";
+        Info = null;
+    }
+
+    [RelayCommand]
+    private async Task SavePartAsync()
+    {
+        try
+        {
+            if (!decimal.TryParse(NewCost, out var costDollars)) throw new InvalidOperationException("Enter cost in dollars.");
+            long? sellCents = null;
+            if (!string.IsNullOrWhiteSpace(NewSell))
+            {
+                if (!decimal.TryParse(NewSell, out var sellDollars)) throw new InvalidOperationException("Enter sell price in dollars.");
+                sellCents = (long)Math.Round(sellDollars * 100m);
+            }
+            var costCents = (long)Math.Round(costDollars * 100m);
+            var reorder = int.TryParse(NewReorder, out var rp) ? rp : 0;
+            if (string.IsNullOrWhiteSpace(EditingPartId))
+            {
+                await _api.CreatePartAsync(new
+                {
+                    sku = NewSku.Trim(),
+                    barcode = string.IsNullOrWhiteSpace(NewBarcode) ? NewSku.Trim() : NewBarcode.Trim(),
+                    name = NewName.Trim(),
+                    models = NewModels.Trim(),
+                    supplier = NewSupplier.Trim(),
+                    costCents,
+                    manualSellCents = sellCents,
+                    bin = NewBin.Trim(),
+                    reorderPoint = reorder,
+                });
+                Info = "Part created.";
+            }
+            else
+            {
+                await _api.PatchPartAsync(EditingPartId, new
+                {
+                    costCents,
+                    manualSellCents = sellCents,
+                    bin = NewBin.Trim(),
+                    supplier = NewSupplier.Trim(),
+                    reorderPoint = reorder,
+                });
+                Info = "Part updated.";
+            }
+            ClearForm();
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveSupplierAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(NewSupplier)) throw new InvalidOperationException("Enter a supplier name.");
+            await _api.SaveSupplierAsync(new { name = NewSupplier.Trim() });
+            Info = "Supplier saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task ReceiveAsync(string partId, int qty)
+    {
+        try
+        {
+            await _api.AdjustStockAsync(partId, "receive", qty, "Counter receive");
+            Info = "Stock received.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task CountAsync(string partId, int qty)
+    {
+        try
+        {
+            await _api.AdjustStockAsync(partId, "count", qty, "Manual count");
+            Info = "Count saved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task OpenLabelAsync(string partId)
+    {
+        try
+        {
+            var bytes = await _api.DownloadBytesAsync($"/api/parts/{Uri.EscapeDataString(partId)}/label.pdf");
+            var path = Path.Combine(Path.GetTempPath(), $"part-label-{partId}.pdf");
+            await File.WriteAllBytesAsync(path, bytes);
+            Info = $"Label saved: {path}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task StartStocktakeAsync()
+    {
+        try
+        {
+            var session = await _api.StartStocktakeAsync();
+            StocktakeSessionId = session.Id;
+            StocktakeVisibility = Visibility.Visible;
+            StocktakeInfo = $"Started · {session.Parts.Count} parts";
+            Info = "Stocktake started — enter counts then Apply.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RecordStocktakeCountAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(StocktakeSessionId)) throw new InvalidOperationException("Start a stocktake first.");
+            if (!int.TryParse(StocktakeQty, out var qty)) throw new InvalidOperationException("Enter a whole number count.");
+            await _api.RecordStocktakeCountAsync(StocktakeSessionId, StocktakePartId.Trim(), qty);
+            Info = "Count recorded.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ApplyStocktakeAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(StocktakeSessionId)) throw new InvalidOperationException("No active stocktake.");
+            await _api.ApplyStocktakeAsync(StocktakeSessionId);
+            Info = "Stocktake applied.";
+            StocktakeSessionId = null;
+            StocktakeVisibility = Visibility.Collapsed;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task LoadDeadStockAsync()
+    {
+        try
+        {
+            var report = await _api.GetDeadStockAsync();
+            DeadStock.Clear();
+            foreach (var row in report.Parts) DeadStock.Add(row);
+            DeadStockVisibility = DeadStock.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Info = DeadStock.Count == 0 ? "No dead stock in the last 90 days." : $"{DeadStock.Count} slow movers.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2060,6 +2339,13 @@ public partial class QuotesViewModel : ObservableObject
 
     public ObservableCollection<QuoteDeckItemDto> Quotes { get; } = new();
     [ObservableProperty] private string statusFilter = "active";
+    [ObservableProperty] private string newName = "";
+    [ObservableProperty] private string newPhone = "";
+    [ObservableProperty] private string newMake = "";
+    [ObservableProperty] private string newModel = "";
+    [ObservableProperty] private string newFault = "";
+    [ObservableProperty] private string expiresDays = "14";
+    [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
     [RelayCommand]
@@ -2071,6 +2357,82 @@ public partial class QuotesViewModel : ObservableObject
             var deck = await _api.GetQuotesDeckAsync(StatusFilter);
             Quotes.Clear();
             foreach (var row in deck.Quotes) Quotes.Add(row);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CreateSoftQuoteAsync()
+    {
+        Error = null;
+        try
+        {
+            int? days = int.TryParse(ExpiresDays, out var d) ? d : 14;
+            var created = await _api.CreateSoftQuoteAsync(new
+            {
+                customer = new { name = NewName.Trim(), phone = NewPhone.Trim() },
+                deviceType = "phone",
+                brand = NewMake.Trim(),
+                model = NewModel.Trim(),
+                fault = NewFault.Trim(),
+                expiresInDays = days,
+            });
+            Info = $"Soft quote {created.Number} created" + (created.ExpiresOn is null ? "." : $" · expires {created.ExpiresOn}.");
+            NewName = NewPhone = NewMake = NewModel = NewFault = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class HomeViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public HomeViewModel(ApiClient api) => _api = api;
+
+    public ObservableCollection<HomeAppointmentDto> Appointments { get; } = new();
+    public ObservableCollection<HomeJobDto> DueJobs { get; } = new();
+    public ObservableCollection<HomeJobDto> OpenJobs { get; } = new();
+    public ObservableCollection<HomeReminderDto> Reminders { get; } = new();
+    [ObservableProperty] private string subtitle = "Shop floor snapshot";
+    [ObservableProperty] private string appointmentsHeader = "";
+    [ObservableProperty] private string openHeader = "";
+    [ObservableProperty] private string readyHeader = "";
+    [ObservableProperty] private string? lastConvertedJobId;
+    [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var home = await _api.GetHomeAsync();
+            Subtitle = $"Brisbane · {home.Day} · {home.Counts.Open} open · {home.Counts.Ready} ready · {home.Counts.Appointments} bookings";
+            AppointmentsHeader = home.Appointments.Count == 0 ? "No appointments today" : $"{home.Appointments.Count} booking(s)";
+            OpenHeader = $"{home.Counts.Open} on the floor";
+            ReadyHeader = home.Counts.Ready > 0
+                ? $"{home.Counts.Ready} ready for pickup · {home.Counts.Overdue} overdue · {home.Counts.LowStock} low stock · {home.Counts.QuotesWaiting} quotes waiting"
+                : $"{home.Counts.Overdue} overdue · {home.Counts.LowStock} low stock · {home.Counts.QuotesWaiting} quotes waiting";
+            Appointments.Clear();
+            foreach (var row in home.Appointments) Appointments.Add(row);
+            DueJobs.Clear();
+            foreach (var row in home.DueJobs) DueJobs.Add(row);
+            OpenJobs.Clear();
+            foreach (var row in home.OpenJobs) OpenJobs.Add(row);
+            Reminders.Clear();
+            foreach (var row in home.Reminders) Reminders.Add(row);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task CheckInAppointmentAsync(string appointmentId)
+    {
+        try
+        {
+            await _api.ConvertAppointmentAsync(appointmentId);
+            LastConvertedJobId = null;
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

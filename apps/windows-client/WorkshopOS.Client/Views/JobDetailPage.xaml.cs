@@ -41,6 +41,16 @@ public sealed partial class JobDetailPage : Page
         await ViewModel.UploadPhotoFromPathAsync(file.Path);
     }
 
+    private async void CheckBox_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { Tag: string id }) await ViewModel.ToggleCheckAsync(id, true);
+    }
+
+    private async void CheckBox_Unchecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { Tag: string id }) await ViewModel.ToggleCheckAsync(id, false);
+    }
+
     private async void CheckPass_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string id }) await ViewModel.SetCheckAsync(id, "pass");

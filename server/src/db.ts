@@ -19,11 +19,15 @@ export async function migrate(db: Db): Promise<void> {
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parts_eta_note TEXT NOT NULL DEFAULT ''`);
   await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal'`);
   await db.exec(`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS expires_on TEXT`);
+  await db.exec(`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS total_cents INTEGER`);
+  await db.exec(`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS gst_cents INTEGER`);
   await db.exec(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_hash TEXT`);
   await db.exec(`ALTER TABLE square_devices ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'paired'`);
   await db.exec(`ALTER TABLE square_devices ADD COLUMN IF NOT EXISTS device_code TEXT`);
   await db.exec(`ALTER TABLE square_devices ADD COLUMN IF NOT EXISTS code_id TEXT`);
   await db.exec(`ALTER TABLE square_devices ADD COLUMN IF NOT EXISTS location_id TEXT`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS quote_only INTEGER NOT NULL DEFAULT 0`);
+  await db.exec(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS brief TEXT NOT NULL DEFAULT ''`);
 }
 
 type PgQueryable = {

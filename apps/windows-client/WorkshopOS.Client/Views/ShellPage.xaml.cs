@@ -31,7 +31,7 @@ public sealed partial class ShellPage : Page
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        ContentFrame.Navigate(typeof(JobsPage));
+        ContentFrame.Navigate(typeof(HomePage));
         _ = ViewModel.StartAsync();
     }
 
@@ -51,6 +51,7 @@ public sealed partial class ShellPage : Page
     {
         switch (tag)
         {
+            case "home": ContentFrame.Navigate(typeof(HomePage)); break;
             case "new": ContentFrame.Navigate(typeof(NewJobPage)); break;
             case "jobs": ContentFrame.Navigate(typeof(JobsPage)); break;
             case "quotes": ContentFrame.Navigate(typeof(QuotesPage)); break;

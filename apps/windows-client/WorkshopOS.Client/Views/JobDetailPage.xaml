@@ -121,20 +121,34 @@
                 </DataTemplate>
               </ListView.ItemTemplate>
             </ListView>
-            <ListView ItemsSource="{x:Bind ViewModel.Checks, Mode=OneWay}" Height="160">
+            <TextBlock Text="Test checklist" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ComboBox Width="140" SelectedValue="{x:Bind ViewModel.ChecklistTemplateKey, Mode=TwoWay}" SelectedValuePath="Tag">
+                <ComboBoxItem Content="General" Tag="general" IsSelected="True" />
+                <ComboBoxItem Content="Screen" Tag="screen" />
+                <ComboBoxItem Content="Battery" Tag="battery" />
+                <ComboBoxItem Content="Liquid" Tag="liquid" />
+              </ComboBox>
+              <Button Content="Load template" Command="{x:Bind ViewModel.SeedChecklistCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Width="220" PlaceholderText="Add a test item" Text="{x:Bind ViewModel.NewCheckLabel, Mode=TwoWay}" />
+              <Button Content="Add" Command="{x:Bind ViewModel.AddChecklistItemCommand}" />
+            </StackPanel>
+            <ListView ItemsSource="{x:Bind ViewModel.Checks, Mode=OneWay}" Height="180">
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="models:CheckDto">
                   <Grid ColumnSpacing="8" Padding="0,4">
                     <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Content="pass" Tag="{x:Bind Id}" Click="CheckPass_Click" Padding="8,2" />
-                    <Button Grid.Column="2" Content="fail" Tag="{x:Bind Id}" Click="CheckFail_Click" Padding="8,2" />
-                    <Button Grid.Column="3" Content="na" Tag="{x:Bind Id}" Click="CheckNa_Click" Padding="8,2" />
+                    <CheckBox IsChecked="{x:Bind IsDone, Mode=OneWay}" Tag="{x:Bind Id}"
+                              Checked="CheckBox_Checked" Unchecked="CheckBox_Unchecked" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind ResultLabel}" FontSize="11"
+                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" VerticalAlignment="Center" />
                   </Grid>
                 </DataTemplate>
               </ListView.ItemTemplate>
@@ -217,8 +231,23 @@
               <Button Content="Invoice PDF" Command="{x:Bind ViewModel.InvoicePdfCommand}" />
               <Button Content="Receipt PDF" Command="{x:Bind ViewModel.ReceiptPdfCommand}" />
               <Button Content="Quote SMS" Command="{x:Bind ViewModel.SmsQuoteCommand}" />
+              <Button Content="Customer approve link" Command="{x:Bind ViewModel.QuoteApproveLinkCommand}" />
               <Button Content="Reissue" Command="{x:Bind ViewModel.ReissueQuoteCommand}" />
             </StackPanel>
+            <Border Background="{ThemeResource WorkshopPageBackgroundBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                    BorderThickness="1" CornerRadius="6" Padding="8"
+                    Visibility="{x:Bind ViewModel.SoftQuoteVisibility, Mode=OneWay}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Soft quote → floor ticket" FontWeight="SemiBold" />
+                <TextBlock Text="After the customer approves, convert this into a live repair ticket. Optional deposit on convert."
+                           FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBox Header="Deposit $" Width="120" Text="{x:Bind ViewModel.ConvertDeposit, Mode=TwoWay}" PlaceholderText="optional" />
+                  <Button Content="Convert to ticket" Command="{x:Bind ViewModel.ConvertToTicketCommand}"
+                          Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
 
             <TextBlock Text="Payments / handover" FontWeight="SemiBold" Margin="0,8,0,0" />
             <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}" />

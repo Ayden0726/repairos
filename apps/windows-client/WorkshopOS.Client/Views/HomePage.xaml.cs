@@ -1,0 +1,48 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using WorkshopOS.Client.Models;
+using WorkshopOS.Client.ViewModels;
+
+namespace WorkshopOS.Client.Views;
+
+public sealed partial class HomePage : Page
+{
+    public HomeViewModel ViewModel { get; }
+
+    public HomePage()
+    {
+        ViewModel = App.Services.GetRequiredService<HomeViewModel>();
+        InitializeComponent();
+        Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
+    }
+
+    private void NewTicket_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(NewJobPage));
+    private void NewQuote_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(QuotesPage), "new");
+    private void WalkIn_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(QueuePage));
+    private void Calendar_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(CalendarPage));
+
+    private void Job_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is HomeJobDto job)
+            Frame?.Navigate(typeof(JobDetailPage), job.Id);
+    }
+
+    private void Reminder_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not HomeReminderDto rem || string.IsNullOrWhiteSpace(rem.Href)) return;
+        if (rem.Href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
+            Frame?.Navigate(typeof(JobDetailPage), rem.Href[4..]);
+        else if (rem.Href.StartsWith("part:", StringComparison.OrdinalIgnoreCase))
+            Frame?.Navigate(typeof(InventoryPage));
+    }
+
+    private async void CheckIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+        {
+            await ViewModel.CheckInAppointmentAsync(id);
+            if (!string.IsNullOrWhiteSpace(ViewModel.LastConvertedJobId))
+                Frame?.Navigate(typeof(JobDetailPage), ViewModel.LastConvertedJobId);
+        }
+    }
+}

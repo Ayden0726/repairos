@@ -165,6 +165,23 @@ import {
   techWorkload,
 } from "./experience.js";
 import {
+  addChecklistItem,
+  applyStocktake,
+  convertQuoteToTicket,
+  createSoftQuote,
+  getActiveStocktake,
+  homeDashboard,
+  inventoryBrowse,
+  listChecklistTemplates,
+  listSuppliers,
+  photoPrompts,
+  recordStocktakeCount,
+  saveChecklistTemplates,
+  saveSupplier,
+  seedJobChecklist,
+  startStocktake,
+} from "./counter-hub.js";
+import {
   integrationsPublicStatus,
   lookupImei,
   updateImeiIntegration,
@@ -689,6 +706,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       where += ` AND j.promised_on IS NOT NULL AND j.promised_on < $${params.length} AND j.status NOT IN ('collected','cancelled')`;
     }
     if (!filter && !q) where += ` AND j.status NOT IN ('collected','cancelled')`;
+    if (filter !== "quotes") where += ` AND COALESCE(j.quote_only, 0) = 0`;
+    else where += ` AND COALESCE(j.quote_only, 0) = 1`;
     const rows = await many(
       db,
       `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone FROM jobs j JOIN customers c ON c.id = j.customer_id ${where}
@@ -1819,6 +1838,120 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.get("/api/experience/brief", async (request) => {
     await actor(request);
     return experienceBrief(db);
+  });
+
+  app.get("/api/home", async (request) => {
+    await actor(request);
+    const day = str((request.query as { day?: string }).day ?? "");
+    return homeDashboard(db, day || undefined);
+  });
+
+  app.post("/api/quotes/soft", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        customerId: z.string().optional(),
+        customer: z.object({ name: z.string(), phone: z.string().optional(), email: z.string().optional() }).optional(),
+        deviceType: z.enum(["phone", "tablet", "laptop", "desktop"]),
+        brand: z.string(),
+        model: z.string(),
+        imei: z.string().optional(),
+        serialNumber: z.string().optional(),
+        fault: z.string(),
+        damage: z.string().optional(),
+        accessories: z.string().optional(),
+        expiresInDays: z.number().int().positive().optional(),
+      })
+      .parse(request.body);
+    return createSoftQuote(db, user, body);
+  });
+
+  app.post("/api/jobs/:id/convert-ticket", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        depositCents: z.number().int().nonnegative().optional(),
+        depositMethod: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return convertQuoteToTicket(db, user, params.id, body);
+  });
+
+  app.get("/api/checklist-templates", async (request) => {
+    await actor(request);
+    return listChecklistTemplates(db);
+  });
+
+  app.put("/api/checklist-templates", async (request) => {
+    const user = await actor(request);
+    const body = z.record(z.array(z.object({ phase: z.string(), label: z.string() }))).parse(request.body);
+    return saveChecklistTemplates(db, user, body);
+  });
+
+  app.post("/api/jobs/:id/checks/seed", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ templateKey: z.string().default("general") }).parse(request.body ?? {});
+    return seedJobChecklist(db, user, params.id, body.templateKey);
+  });
+
+  app.post("/api/jobs/:id/checks/add", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ label: z.string().min(1), phase: z.string().optional() }).parse(request.body);
+    return addChecklistItem(db, user, params.id, body.label, body.phase);
+  });
+
+  app.get("/api/photo-prompts", async (request) => {
+    await actor(request);
+    return photoPrompts();
+  });
+
+  app.get("/api/inventory", async (request) => {
+    await actor(request);
+    const q = request.query as { q?: string; model?: string; lowOnly?: string };
+    return inventoryBrowse(db, {
+      q: q.q,
+      model: q.model,
+      lowOnly: q.lowOnly === "1" || q.lowOnly === "true",
+    });
+  });
+
+  app.get("/api/suppliers", async (request) => {
+    await actor(request);
+    return listSuppliers(db);
+  });
+
+  app.post("/api/suppliers", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({ name: z.string().min(1), phone: z.string().optional(), email: z.string().optional(), notes: z.string().optional() })
+      .parse(request.body);
+    return saveSupplier(db, user, body);
+  });
+
+  app.post("/api/stocktake/start", async (request) => {
+    const user = await actor(request);
+    return startStocktake(db, user);
+  });
+
+  app.get("/api/stocktake/active", async (request) => {
+    await actor(request);
+    return getActiveStocktake(db);
+  });
+
+  app.post("/api/stocktake/:id/count", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ partId: z.string(), countedQty: z.number().int().nonnegative() }).parse(request.body);
+    return recordStocktakeCount(db, user, params.id, body.partId, body.countedQty);
+  });
+
+  app.post("/api/stocktake/:id/apply", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return applyStocktake(db, user, params.id);
   });
 
   app.get("/api/inbox", async (request) => {

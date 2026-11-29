@@ -2,6 +2,14 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.12 — Counter Hub (2026-11-29)
+
+- **Home:** calendar, open jobs, ready pickup, reminders (overdue / low stock / quotes / parts ETA), quick actions.
+- **Tickets:** clearer brief description, tick-box checklists with templates, soft-quote convert to floor ticket.
+- **Quotes:** soft quotes off the board, expiry days, customer approve link, optional deposit on convert.
+- **Inventory:** add/edit/receive/count, by-device filter, low stock, stocktake, suppliers, labels, dead stock.
+- API / client version `2.0.12`.
+
 ## 2.0.11 — Floor Flow (2026-11-28)
 
 - **Counter:** deposits (cash/card/transfer), ETA + parts-delay SMS, intake photo attach, appointment calendar, editable fault chips.

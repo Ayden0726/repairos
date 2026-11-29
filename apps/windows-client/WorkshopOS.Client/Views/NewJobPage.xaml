@@ -6,7 +6,7 @@
   <ScrollViewer Padding="16">
     <StackPanel MaxWidth="720" Spacing="14">
       <TextBlock Text="New repair ticket" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="Scan the device, confirm the customer, capture fault and promise date, then check in. Returning customers are reused instead of duplicated."
+      <TextBlock Text="Quick intake: customer, device, short description of what’s wrong, then check in. Attach intake photos on the ticket after create. For a quote-only job that stays off the floor, use Quotes → New soft quote."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
@@ -96,8 +96,9 @@
               BorderThickness="1" CornerRadius="8" Padding="14">
         <StackPanel Spacing="10">
           <TextBlock Text="4 · Fault &amp; promise" FontWeight="SemiBold" />
-          <TextBox Header="Reported fault *" Text="{x:Bind ViewModel.Fault, Mode=TwoWay}"
-                   TextWrapping="Wrap" AcceptsReturn="True" Height="80" />
+          <TextBox Header="Brief description *" Text="{x:Bind ViewModel.Fault, Mode=TwoWay}"
+                   PlaceholderText="What’s wrong? One or two lines is enough."
+                   TextWrapping="Wrap" AcceptsReturn="True" Height="72" />
           <ItemsControl ItemsSource="{x:Bind ViewModel.FaultChips, Mode=OneWay}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>

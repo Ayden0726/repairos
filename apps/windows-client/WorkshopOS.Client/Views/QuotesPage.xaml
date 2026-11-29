@@ -3,43 +3,69 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
-  <Grid Padding="16" RowSpacing="12">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-    <StackPanel Spacing="4">
-      <TextBlock Text="Quotes" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="Open a ticket to edit the quote — scan parts, issue, approve, PDF, or SMS."
-                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+  <ScrollViewer Padding="16">
+    <StackPanel Spacing="12" MaxWidth="820">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Quotes" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock Text="Create a soft quote (not on the floor board). When the customer approves, convert it into a live ticket."
+                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBlock Text="New soft quote" FontWeight="SemiBold" />
+          <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Customer name *" Text="{x:Bind ViewModel.NewName, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Phone" Text="{x:Bind ViewModel.NewPhone, Mode=TwoWay}" />
+          </Grid>
+          <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Make *" Text="{x:Bind ViewModel.NewMake, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Model *" Text="{x:Bind ViewModel.NewModel, Mode=TwoWay}" />
+            <TextBox Grid.Column="2" Header="Expires in days" Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
+          </Grid>
+          <TextBox Header="Brief description *" Text="{x:Bind ViewModel.NewFault, Mode=TwoWay}"
+                   PlaceholderText="Cracked screen — customer wants OLED quote" />
+          <Button Content="Create soft quote" Command="{x:Bind ViewModel.CreateSoftQuoteCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <ComboBox x:Name="FilterBox" Width="220" SelectionChanged="FilterBox_SelectionChanged">
+          <ComboBoxItem Content="Needs attention" Tag="active" IsSelected="True" />
+          <ComboBoxItem Content="Draft" Tag="draft" />
+          <ComboBoxItem Content="Issued" Tag="issued" />
+          <ComboBoxItem Content="Approved" Tag="approved" />
+          <ComboBoxItem Content="All open jobs" Tag="all" />
+        </ComboBox>
+        <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
+      </StackPanel>
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+      <ListView ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}"
+                IsItemClickEnabled="True" ItemClick="Quotes_ItemClick" SelectionMode="None">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="models:QuoteDeckItemDto">
+            <StackPanel Padding="10,8" Spacing="2">
+              <TextBlock Text="{x:Bind TitleLine}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Bind MetaLine}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                         TextWrapping="Wrap" FontSize="12" />
+              <TextBlock Text="{x:Bind StatusLine}" Foreground="{ThemeResource WorkshopAccentBrush}"
+                         TextWrapping="Wrap" FontSize="12" />
+            </StackPanel>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
     </StackPanel>
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-      <ComboBox x:Name="FilterBox" Width="220" SelectionChanged="FilterBox_SelectionChanged">
-        <ComboBoxItem Content="Needs attention" Tag="active" IsSelected="True" />
-        <ComboBoxItem Content="Draft" Tag="draft" />
-        <ComboBoxItem Content="Issued" Tag="issued" />
-        <ComboBoxItem Content="Approved" Tag="approved" />
-        <ComboBoxItem Content="All open jobs" Tag="all" />
-      </ComboBox>
-      <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
-    </StackPanel>
-    <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.Error, Mode=OneWay}"
-               Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-    <ListView Grid.Row="3" ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}"
-              IsItemClickEnabled="True" ItemClick="Quotes_ItemClick">
-      <ListView.ItemTemplate>
-        <DataTemplate x:DataType="models:QuoteDeckItemDto">
-          <StackPanel Padding="10,8" Spacing="2">
-            <TextBlock Text="{x:Bind TitleLine}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Text="{x:Bind MetaLine}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
-                       TextWrapping="Wrap" FontSize="12" />
-            <TextBlock Text="{x:Bind StatusLine}" Foreground="{ThemeResource WorkshopAccentBrush}"
-                       TextWrapping="Wrap" FontSize="12" />
-          </StackPanel>
-        </DataTemplate>
-      </ListView.ItemTemplate>
-    </ListView>
-  </Grid>
+  </ScrollViewer>
 </Page>

@@ -493,6 +493,60 @@ public sealed class ApiClient
 
     public Task<ExperienceBriefDto> GetExperienceBriefAsync() => GetAsync<ExperienceBriefDto>("/api/experience/brief");
 
+    public Task<HomeDashboardDto> GetHomeAsync(string? day = null)
+    {
+        var path = "/api/home" + (string.IsNullOrWhiteSpace(day) ? "" : $"?day={Uri.EscapeDataString(day)}");
+        return GetAsync<HomeDashboardDto>(path);
+    }
+
+    public Task<SoftQuoteResponseDto> CreateSoftQuoteAsync(object body) =>
+        PostAsync<SoftQuoteResponseDto>("/api/quotes/soft", body);
+
+    public Task ConvertQuoteToTicketAsync(string jobId, long? depositCents = null, string? method = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/convert-ticket", new { depositCents, depositMethod = method });
+
+    public Task SeedChecksAsync(string jobId, string templateKey = "general") =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/checks/seed", new { templateKey });
+
+    public Task AddCheckAsync(string jobId, string label, string phase = "post") =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/checks/add", new { label, phase });
+
+    public Task<ChecklistTemplatesDto> GetChecklistTemplatesAsync() => GetAsync<ChecklistTemplatesDto>("/api/checklist-templates");
+
+    public Task<InventoryBrowseDto> BrowseInventoryAsync(string? q = null, string? model = null, bool lowOnly = false)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        if (!string.IsNullOrWhiteSpace(model)) qs.Add($"model={Uri.EscapeDataString(model)}");
+        if (lowOnly) qs.Add("lowOnly=1");
+        var path = "/api/inventory" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
+        return GetAsync<InventoryBrowseDto>(path);
+    }
+
+    public Task CreatePartAsync(object body) => PostAsync("/api/parts", body);
+
+    public Task PatchPartAsync(string id, object body) =>
+        PatchAsync($"/api/parts/{Uri.EscapeDataString(id)}", body);
+
+    public Task AdjustStockAsync(string partId, string kind, int qty, string? note = null) =>
+        PostAsync($"/api/parts/{Uri.EscapeDataString(partId)}/stock", new { kind, qty, note });
+
+    public Task SaveSupplierAsync(object body) => PostAsync("/api/suppliers", body);
+
+    public Task<DeadStockReportDto> GetDeadStockAsync(int days = 90) =>
+        GetAsync<DeadStockReportDto>($"/api/reports/dead-stock?days={days}");
+
+    public Task<StocktakeSessionDto> StartStocktakeAsync() =>
+        PostAsync<StocktakeSessionDto>("/api/stocktake/start", new { });
+
+    public Task<StocktakeActiveDto> GetActiveStocktakeAsync() => GetAsync<StocktakeActiveDto>("/api/stocktake/active");
+
+    public Task RecordStocktakeCountAsync(string sessionId, string partId, int countedQty) =>
+        PostAsync($"/api/stocktake/{Uri.EscapeDataString(sessionId)}/count", new { partId, countedQty });
+
+    public Task ApplyStocktakeAsync(string sessionId) =>
+        PostAsync($"/api/stocktake/{Uri.EscapeDataString(sessionId)}/apply", new { });
+
     public Task<WhosNextDto> GetWhosNextAsync() => GetAsync<WhosNextDto>("/api/whos-next");
     public Task<PromiseLoadDto> GetPromiseLoadAsync(string date) => GetAsync<PromiseLoadDto>($"/api/promise-load?date={Uri.EscapeDataString(date)}");
     public Task<IntakeLookupDto> IntakeLookupAsync(string raw) => PostAsync<IntakeLookupDto>("/api/intake/lookup", new { raw });

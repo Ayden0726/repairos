@@ -237,6 +237,10 @@ public sealed class JobDetailDto
     [JsonPropertyName("parts_eta")] public string? PartsEta { get; set; }
     [JsonPropertyName("parts_eta_note")] public string? PartsEtaNote { get; set; }
     [JsonPropertyName("terms_delivered_at")] public string? TermsDeliveredAt { get; set; }
+    [JsonPropertyName("quote_only")] public int QuoteOnly { get; set; }
+    [JsonPropertyName("brief")] public string? Brief { get; set; }
+
+    public bool IsSoftQuote => QuoteOnly == 1;
 }
 
 public sealed class JobMoneyDto
@@ -349,6 +353,9 @@ public sealed class CheckDto
     [JsonPropertyName("label")] public string Label { get; set; } = "";
     [JsonPropertyName("phase")] public string Phase { get; set; } = "";
     [JsonPropertyName("result")] public string? Result { get; set; }
+
+    public bool IsDone => string.Equals(Result, "pass", StringComparison.OrdinalIgnoreCase);
+    public string ResultLabel => string.IsNullOrWhiteSpace(Result) ? "Not done" : Result!;
 }
 
 public sealed class PaymentDto
@@ -1053,4 +1060,176 @@ public sealed class AttachmentDto
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("filename")] public string Filename { get; set; } = "";
+}
+
+public sealed class HomeDashboardDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("appointments")] public List<HomeAppointmentDto> Appointments { get; set; } = new();
+    [JsonPropertyName("dueJobs")] public List<HomeJobDto> DueJobs { get; set; } = new();
+    [JsonPropertyName("openJobs")] public List<HomeJobDto> OpenJobs { get; set; } = new();
+    [JsonPropertyName("readyJobs")] public List<HomeJobDto> ReadyJobs { get; set; } = new();
+    [JsonPropertyName("reminders")] public List<HomeReminderDto> Reminders { get; set; } = new();
+    [JsonPropertyName("counts")] public HomeCountsDto Counts { get; set; } = new();
+}
+
+public sealed class HomeCountsDto
+{
+    [JsonPropertyName("open")] public int Open { get; set; }
+    [JsonPropertyName("ready")] public int Ready { get; set; }
+    [JsonPropertyName("appointments")] public int Appointments { get; set; }
+    [JsonPropertyName("lowStock")] public int LowStock { get; set; }
+    [JsonPropertyName("overdue")] public int Overdue { get; set; }
+    [JsonPropertyName("quotesWaiting")] public int QuotesWaiting { get; set; }
+}
+
+public sealed class HomeAppointmentDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("customerPhone")] public string CustomerPhone { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
+    [JsonPropertyName("startsAt")] public string StartsAt { get; set; } = "";
+
+    public string DisplayLine
+    {
+        get
+        {
+            var time = StartsAt.Length >= 16 ? StartsAt[11..16] : StartsAt;
+            return $"{time} · {CustomerName} · {Device} · {Fault}";
+        }
+    }
+}
+
+public sealed class HomeJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("customerPhone")] public string? CustomerPhone { get; set; }
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("fault")] public string? Fault { get; set; }
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("priority")] public string? Priority { get; set; }
+    [JsonPropertyName("promisedOn")] public string? PromisedOn { get; set; }
+    [JsonPropertyName("waitLabel")] public string? WaitLabel { get; set; }
+
+    public string DisplayLine =>
+        string.IsNullOrWhiteSpace(WaitLabel)
+            ? $"{Number} · {CustomerName} · {Device}{(string.IsNullOrWhiteSpace(Status) ? "" : $" · {Status}")}"
+            : $"{Number} · {CustomerName} · {Device} · {WaitLabel}";
+
+    public string TitleLine => $"{Number} · {CustomerName} · {Device}";
+
+    public string MetaLine
+    {
+        get
+        {
+            var bits = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Status)) bits.Add(Status!);
+            if (!string.IsNullOrWhiteSpace(Priority) && Priority != "normal") bits.Add(Priority!);
+            if (!string.IsNullOrWhiteSpace(Fault)) bits.Add(Fault!);
+            if (!string.IsNullOrWhiteSpace(Tray)) bits.Add($"Tray {Tray}");
+            if (!string.IsNullOrWhiteSpace(PromisedOn)) bits.Add($"Promise {PromisedOn}");
+            return string.Join(" · ", bits);
+        }
+    }
+}
+
+public sealed class HomeReminderDto
+{
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("detail")] public string Detail { get; set; } = "";
+    [JsonPropertyName("href")] public string Href { get; set; } = "";
+}
+
+public sealed class InventoryBrowseDto
+{
+    [JsonPropertyName("parts")] public List<InventoryPartDto> Parts { get; set; } = new();
+}
+
+public sealed class InventoryPartDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("barcode")] public string Barcode { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("models")] public string Models { get; set; } = "";
+    [JsonPropertyName("supplier")] public string Supplier { get; set; } = "";
+    [JsonPropertyName("bin")] public string Bin { get; set; } = "";
+    [JsonPropertyName("costCents")] public long CostCents { get; set; }
+    [JsonPropertyName("sellCents")] public long? SellCents { get; set; }
+    [JsonPropertyName("onHand")] public int OnHand { get; set; }
+    [JsonPropertyName("reserved")] public int Reserved { get; set; }
+    [JsonPropertyName("available")] public int Available { get; set; }
+    [JsonPropertyName("reorderPoint")] public int ReorderPoint { get; set; }
+    [JsonPropertyName("low")] public bool Low { get; set; }
+
+    public string CostLabel => $"A${CostCents / 100.0:0.00}";
+    public string LowLabel => Low ? "LOW STOCK" : "";
+}
+
+public sealed class DeadStockReportDto
+{
+    [JsonPropertyName("days")] public int Days { get; set; }
+    [JsonPropertyName("parts")] public List<DeadStockPartDto> Parts { get; set; } = new();
+}
+
+public sealed class DeadStockPartDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("onHand")] public int OnHand { get; set; }
+    [JsonPropertyName("bin")] public string Bin { get; set; } = "";
+    [JsonPropertyName("tiedUpCents")] public long TiedUpCents { get; set; }
+    [JsonPropertyName("lastFitted")] public string? LastFitted { get; set; }
+
+    public string DisplayLine =>
+        string.IsNullOrWhiteSpace(LastFitted)
+            ? $"{Name} · {Sku} · qty {OnHand}"
+            : $"{Name} · {Sku} · qty {OnHand} · last fit {LastFitted}";
+}
+
+public sealed class StocktakeSessionDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("startedAt")] public string? StartedAt { get; set; }
+    [JsonPropertyName("parts")] public List<StocktakePartDto> Parts { get; set; } = new();
+}
+
+public sealed class StocktakePartDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("systemQty")] public int SystemQty { get; set; }
+    [JsonPropertyName("countedQty")] public int? CountedQty { get; set; }
+}
+
+public sealed class StocktakeActiveDto
+{
+    [JsonPropertyName("session")] public StocktakeSessionDto? Session { get; set; }
+}
+
+public sealed class SoftQuoteResponseDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("quoteId")] public string? QuoteId { get; set; }
+    [JsonPropertyName("expiresOn")] public string? ExpiresOn { get; set; }
+}
+
+public sealed class ChecklistTemplatesDto
+{
+    [JsonPropertyName("templates")] public Dictionary<string, List<ChecklistTemplateItemDto>> Templates { get; set; } = new();
+}
+
+public sealed class ChecklistTemplateItemDto
+{
+    [JsonPropertyName("phase")] public string Phase { get; set; } = "post";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
 }
