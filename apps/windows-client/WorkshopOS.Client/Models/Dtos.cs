@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace WorkshopOS.Client.Models;
 
@@ -1212,6 +1213,124 @@ public sealed class SoftQuoteResponseDto
     [JsonPropertyName("number")] public string Number { get; set; } = "";
     [JsonPropertyName("quoteId")] public string? QuoteId { get; set; }
     [JsonPropertyName("expiresOn")] public string? ExpiresOn { get; set; }
+}
+
+public sealed class DeviceCatalogDto
+{
+    [JsonPropertyName("brands")] public List<DeviceBrandDto> Brands { get; set; } = new();
+    [JsonPropertyName("intakeTests")] public List<DeviceIntakeTestDto> IntakeTests { get; set; } = new();
+    [JsonPropertyName("photoRequirements")] public List<PhotoRequirementDto> PhotoRequirements { get; set; } = new();
+    [JsonPropertyName("repairGuideAud")] public List<RepairGuideDto> RepairGuideAud { get; set; } = new();
+}
+
+public sealed class DeviceBrandDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("models")] public List<string> Models { get; set; } = new();
+}
+
+public sealed class DeviceIntakeTestDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+}
+
+public sealed class PhotoRequirementDto
+{
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("required")] public bool Required { get; set; }
+}
+
+public sealed class RepairGuideDto
+{
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
+    [JsonPropertyName("labourFrom")] public int LabourFrom { get; set; }
+    [JsonPropertyName("labourTo")] public int LabourTo { get; set; }
+    [JsonPropertyName("note")] public string Note { get; set; } = "";
+
+    public string DisplayLine => $"{Fault}: labour about A${LabourFrom}–A${LabourTo} · {Note}";
+}
+
+public partial class IntakeTestItem : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+{
+    public string Id { get; init; } = "";
+    public string Label { get; init; } = "";
+
+    private bool _isPass;
+    private bool _isFail;
+    private bool _isNa;
+    private bool _suppress;
+
+    public bool IsPass
+    {
+        get => _isPass;
+        set
+        {
+            if (_suppress) { SetProperty(ref _isPass, value); return; }
+            if (!SetProperty(ref _isPass, value)) return;
+            if (value)
+            {
+                _suppress = true;
+                IsFail = false;
+                IsNa = false;
+                _suppress = false;
+            }
+        }
+    }
+
+    public bool IsFail
+    {
+        get => _isFail;
+        set
+        {
+            if (_suppress) { SetProperty(ref _isFail, value); return; }
+            if (!SetProperty(ref _isFail, value)) return;
+            if (value)
+            {
+                _suppress = true;
+                IsPass = false;
+                IsNa = false;
+                _suppress = false;
+            }
+        }
+    }
+
+    public bool IsNa
+    {
+        get => _isNa;
+        set
+        {
+            if (_suppress) { SetProperty(ref _isNa, value); return; }
+            if (!SetProperty(ref _isNa, value)) return;
+            if (value)
+            {
+                _suppress = true;
+                IsPass = false;
+                IsFail = false;
+                _suppress = false;
+            }
+        }
+    }
+
+    public string? Result =>
+        IsPass ? "pass" : IsFail ? "fail" : IsNa ? "na" : null;
+}
+
+public partial class PhotoSlotItem : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+{
+    public string Kind { get; init; } = "";
+    public string Label { get; init; } = "";
+    public bool Required { get; init; }
+
+    [ObservableProperty] private string? path;
+
+    public string RequiredMark => Required ? "*" : "";
+    public string StatusText => string.IsNullOrWhiteSpace(Path)
+        ? (Required ? "needed" : "optional")
+        : System.IO.Path.GetFileName(Path)!;
+
+    partial void OnPathChanged(string? value) => OnPropertyChanged(nameof(StatusText));
 }
 
 public sealed class ChecklistTemplatesDto

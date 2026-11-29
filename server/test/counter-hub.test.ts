@@ -89,5 +89,28 @@ describe("counter hub 2.0.12", () => {
     const stocktake = await api("POST", "/api/stocktake/start", {});
     expect(stocktake.status).toBe(200);
     expect(stocktake.json.id).toBeTruthy();
+
+    const catalog = await api("GET", "/api/device-catalog");
+    expect(catalog.status).toBe(200);
+    expect(catalog.json.brands.length).toBeGreaterThan(10);
+    expect(catalog.json.intakeTests.length).toBeGreaterThan(5);
+    expect(catalog.json.brands.some((b: { name: string }) => b.name === "Apple")).toBe(true);
+
+    const booked = await api("POST", "/api/jobs", {
+      customer: { name: "Intake Desk", phone: "0400333000" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "iPhone 15",
+      fault: "Screen",
+      intakeMode: "assessment",
+      intakeChecks: [
+        { label: "Powers on", result: "pass" },
+        { label: "Touch / digitizer", result: "fail" },
+      ],
+    });
+    expect(booked.status).toBe(200);
+    const bundle = await api("GET", `/api/jobs/${booked.json.id}`);
+    expect(bundle.status).toBe(200);
+    expect(bundle.json.checks.some((c: { phase: string; label: string }) => c.phase === "pre" && c.label === "Powers on")).toBe(true);
   });
 });

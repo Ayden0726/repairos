@@ -400,6 +400,8 @@ export async function createJob(
     appointmentId?: string;
     estimateMinutes?: number;
     priority?: JobPriority;
+    brief?: string;
+    intakeChecks?: { label: string; result?: "pass" | "fail" | "na" | null }[];
   },
 ) {
   if (!["phone", "tablet", "laptop", "desktop"].includes(input.deviceType)) {
@@ -416,9 +418,10 @@ export async function createJob(
     const jobId = id();
     const number = await nextJobNumber(tx);
     const at = nowIso();
+    const faultText = input.brief?.trim() ? `${input.fault.trim()}\n${input.brief.trim()}` : input.fault.trim();
     await tx.query(
-      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$18)`,
+      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, brief, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$19,$19)`,
       [
         jobId,
         number,
@@ -428,7 +431,7 @@ export async function createJob(
         input.model.trim(),
         (input.imei ?? "").trim(),
         (input.serialNumber ?? "").trim(),
-        input.fault.trim(),
+        faultText,
         input.damage ?? "",
         input.accessories ?? "",
         input.intakeMode,
@@ -437,6 +440,7 @@ export async function createJob(
         input.appointmentId ?? null,
         input.estimateMinutes ?? 0,
         priority,
+        (input.brief ?? "").trim(),
         at,
       ],
     );
@@ -447,7 +451,28 @@ export async function createJob(
       actor.id,
       `${input.intakeMode === "assessment" ? "Assessment only" : "Accepted for repair once terms are given"} · ${JOB_PRIORITY_LABEL[priority]}`,
     ]);
-    await audit(tx, actor.id, "job.create", "job", jobId, { number, priority });
+    if (input.intakeChecks?.length) {
+      for (const check of input.intakeChecks) {
+        const label = check.label.trim();
+        if (!label) continue;
+        const result = check.result === "pass" || check.result === "fail" || check.result === "na" ? check.result : null;
+        await tx.query(
+          `INSERT INTO checklist_items(id, job_id, phase, label, result, actor_id, at) VALUES ($1,$2,'pre',$3,$4,$5,$6)`,
+          [id(), jobId, label, result, result ? actor.id : null, result ? at : null],
+        );
+      }
+      const failed = input.intakeChecks.filter((c) => c.result === "fail").map((c) => c.label);
+      if (failed.length) {
+        await tx.query(`INSERT INTO job_notes(id, job_id, at, actor_id, body) VALUES ($1,$2,$3,$4,$5)`, [
+          id(),
+          jobId,
+          at,
+          actor.id,
+          `Pre-repair tests not working: ${failed.join(", ")}`,
+        ]);
+      }
+    }
+    await audit(tx, actor.id, "job.create", "job", jobId, { number, priority, intakeChecks: input.intakeChecks?.length ?? 0 });
     return { id: jobId, number, priority, status: "checked_in" as const, nextAction: suggestedNextAction("checked_in") };
   });
 }

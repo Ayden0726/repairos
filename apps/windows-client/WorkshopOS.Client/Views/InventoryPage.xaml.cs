@@ -16,6 +16,62 @@ public sealed partial class InventoryPage : Page
         Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
     }
 
+    private async void AddPart_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ClearForm();
+        await ShowPartEditorAsync("Add part");
+    }
+
+    private async void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: InventoryPartDto part }) return;
+        ViewModel.LoadIntoForm(part);
+        await ShowPartEditorAsync($"Edit · {part.Name}");
+    }
+
+    private async Task ShowPartEditorAsync(string title)
+    {
+        var sku = Field("SKU *", ViewModel.NewSku);
+        var barcode = Field("Barcode *", ViewModel.NewBarcode);
+        var name = Field("Name *", ViewModel.NewName);
+        var models = Field("Models", ViewModel.NewModels);
+        var cost = Field("Cost $", ViewModel.NewCost);
+        var sell = Field("Sell $ (optional)", ViewModel.NewSell);
+        var bin = Field("Bin", ViewModel.NewBin);
+        var reorder = Field("Reorder at", ViewModel.NewReorder);
+        var supplier = Field("Supplier", ViewModel.NewSupplier);
+
+        var panel = new StackPanel { Spacing = 8, Width = 420 };
+        foreach (var box in new[] { sku, barcode, name, models, cost, sell, bin, reorder, supplier })
+            panel.Children.Add(box);
+
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new ScrollViewer { Content = panel, MaxHeight = 520 },
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        ViewModel.NewSku = sku.Text ?? "";
+        ViewModel.NewBarcode = barcode.Text ?? "";
+        ViewModel.NewName = name.Text ?? "";
+        ViewModel.NewModels = models.Text ?? "";
+        ViewModel.NewCost = cost.Text ?? "0";
+        ViewModel.NewSell = sell.Text ?? "";
+        ViewModel.NewBin = bin.Text ?? "";
+        ViewModel.NewReorder = reorder.Text ?? "2";
+        ViewModel.NewSupplier = supplier.Text ?? "";
+        await ViewModel.SavePartCommand.ExecuteAsync(null);
+    }
+
+    private static TextBox Field(string header, string value) =>
+        new() { Header = header, Text = value, HorizontalAlignment = HorizontalAlignment.Stretch };
+
     private async void Receive_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string id })
@@ -42,11 +98,5 @@ public sealed partial class InventoryPage : Page
     {
         if (sender is Button { Tag: string id })
             await ViewModel.OpenLabelAsync(id);
-    }
-
-    private void Edit_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: InventoryPartDto part })
-            ViewModel.LoadIntoForm(part);
     }
 }

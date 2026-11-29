@@ -962,11 +962,20 @@ public partial class JobsViewModel : ObservableObject
 public partial class NewJobViewModel : ObservableObject
 {
     private readonly ApiClient _api;
+    private DeviceCatalogDto? _catalog;
+    private readonly Dictionary<string, List<string>> _modelsByBrand = new(StringComparer.OrdinalIgnoreCase);
+
     public NewJobViewModel(ApiClient api) => _api = api;
 
     public Action<string>? Created { get; set; }
     public ObservableCollection<string> FaultChips { get; } = new();
     public ObservableCollection<CustomerDto> CustomerMatches { get; } = new();
+    public ObservableCollection<string> Brands { get; } = new();
+    public ObservableCollection<string> Models { get; } = new();
+    public ObservableCollection<IntakeTestItem> IntakeTests { get; } = new();
+    public ObservableCollection<PhotoSlotItem> PhotoSlots { get; } = new();
+    public ObservableCollection<string> GuideLines { get; } = new();
+
     [ObservableProperty] private string scanRaw = "";
     [ObservableProperty] private string customerName = "";
     [ObservableProperty] private string customerPhone = "";
@@ -974,6 +983,9 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string? selectedCustomerId;
     [ObservableProperty] private string customerHint = "New customer will be created on check-in.";
     [ObservableProperty] private string deviceType = "phone";
+    [ObservableProperty] private string? selectedBrand = "Apple";
+    [ObservableProperty] private string? selectedModel;
+    [ObservableProperty] private string customModel = "";
     [ObservableProperty] private string make = "Apple";
     [ObservableProperty] private string model = "";
     [ObservableProperty] private string imei = "";
@@ -986,11 +998,132 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string priority = "normal";
     [ObservableProperty] private string? promiseWarning;
     [ObservableProperty] private string imeiLookupHint = "Lookup uses the IMEI API key from Settings → Integrations.";
+    [ObservableProperty] private string photoSummary = "Attach front, back, and damage photos before check-in.";
+    [ObservableProperty] private string guideHint = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool printLabelAfter = true;
     [ObservableProperty] private bool deliverTermsAfter;
+
+    [RelayCommand]
+    private async Task LoadCatalogAsync()
+    {
+        try
+        {
+            _catalog = await _api.GetDeviceCatalogAsync();
+            Brands.Clear();
+            _modelsByBrand.Clear();
+            foreach (var brand in _catalog.Brands)
+            {
+                Brands.Add(brand.Name);
+                _modelsByBrand[brand.Name] = brand.Models.ToList();
+            }
+            IntakeTests.Clear();
+            foreach (var test in _catalog.IntakeTests)
+                IntakeTests.Add(new IntakeTestItem { Id = test.Id, Label = test.Label });
+            PhotoSlots.Clear();
+            foreach (var photo in _catalog.PhotoRequirements)
+                PhotoSlots.Add(new PhotoSlotItem { Kind = photo.Kind, Label = photo.Label, Required = photo.Required });
+            GuideLines.Clear();
+            foreach (var g in _catalog.RepairGuideAud)
+                GuideLines.Add(g.DisplayLine);
+            GuideHint = string.Join(" · ", _catalog.RepairGuideAud.Take(3).Select(g => $"{g.Fault} A${g.LabourFrom}–{g.LabourTo}"));
+            if (string.IsNullOrWhiteSpace(SelectedBrand) && Brands.Count > 0) SelectedBrand = Brands[0];
+            RefreshModelsForBrand();
+            RefreshPhotoSummary();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            if (Brands.Count == 0)
+            {
+                Brands.Add("Apple"); Brands.Add("Samsung"); Brands.Add("Google"); Brands.Add("Other");
+                _modelsByBrand["Apple"] = new List<string> { "iPhone 15", "iPhone 14", "iPhone 13", "Other Apple iPhone" };
+                _modelsByBrand["Samsung"] = new List<string> { "Galaxy S24", "Galaxy A55", "Other Samsung phone" };
+                _modelsByBrand["Google"] = new List<string> { "Pixel 9", "Pixel 8", "Other Google Pixel" };
+                _modelsByBrand["Other"] = new List<string> { "Other / unknown model" };
+                SelectedBrand = "Apple";
+                RefreshModelsForBrand();
+            }
+            if (IntakeTests.Count == 0)
+            {
+                foreach (var label in new[] { "Powers on", "Display", "Touch", "Cameras", "Mic / speaker", "Charges", "Buttons" })
+                    IntakeTests.Add(new IntakeTestItem { Id = label, Label = label });
+            }
+            if (PhotoSlots.Count == 0)
+            {
+                PhotoSlots.Add(new PhotoSlotItem { Kind = "front", Label = "Front of device", Required = true });
+                PhotoSlots.Add(new PhotoSlotItem { Kind = "back", Label = "Back of device", Required = true });
+                PhotoSlots.Add(new PhotoSlotItem { Kind = "damage", Label = "Damage close-up", Required = true });
+            }
+        }
+    }
+
+    public void RefreshModelsForBrand()
+    {
+        Models.Clear();
+        var brand = SelectedBrand ?? "Apple";
+        Make = brand;
+        if (_modelsByBrand.TryGetValue(brand, out var list))
+        {
+            foreach (var m in list) Models.Add(m);
+        }
+        if (Models.Count > 0 && (string.IsNullOrWhiteSpace(SelectedModel) || !Models.Contains(SelectedModel)))
+            SelectedModel = Models[0];
+        if (!string.IsNullOrWhiteSpace(SelectedModel))
+            Model = SelectedModel!;
+    }
+
+    partial void OnSelectedBrandChanged(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) Make = value;
+    }
+
+    partial void OnSelectedModelChanged(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) Model = value;
+    }
+
+    partial void OnCustomModelChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) Model = value.Trim();
+    }
+
+    public void SetPhotoPath(string kind, string path)
+    {
+        var slot = PhotoSlots.FirstOrDefault(s => s.Kind == kind);
+        if (slot is null) return;
+        slot.Path = path;
+        RefreshPhotoSummary();
+    }
+
+    private void RefreshPhotoSummary()
+    {
+        var have = PhotoSlots.Count(s => !string.IsNullOrWhiteSpace(s.Path));
+        var need = PhotoSlots.Where(s => s.Required && string.IsNullOrWhiteSpace(s.Path)).Select(s => s.Label).ToList();
+        PhotoSummary = need.Count == 0
+            ? $"{have} photo(s) attached — ready for check-in."
+            : $"Still need: {string.Join(", ", need)}";
+    }
+
+    public void MarkAllTestsOk()
+    {
+        foreach (var t in IntakeTests)
+        {
+            t.IsPass = true;
+        }
+    }
+
+    public void ClearTests()
+    {
+        foreach (var t in IntakeTests)
+        {
+            t.IsPass = false;
+            t.IsFail = false;
+            t.IsNa = false;
+        }
+    }
 
     [RelayCommand]
     private async Task LookupImeiAsync()
@@ -1001,8 +1134,18 @@ public partial class NewJobViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(Imei)) throw new InvalidOperationException("Enter an IMEI first.");
             var result = await _api.LookupImeiAsync(Imei.Trim());
             Imei = result.Imei;
-            if (!string.IsNullOrWhiteSpace(result.Brand)) Make = result.Brand;
-            if (!string.IsNullOrWhiteSpace(result.Model)) Model = result.Model;
+            if (!string.IsNullOrWhiteSpace(result.Brand))
+            {
+                SelectedBrand = Brands.FirstOrDefault(b => b.Equals(result.Brand, StringComparison.OrdinalIgnoreCase)) ?? result.Brand;
+                Make = SelectedBrand ?? result.Brand;
+                RefreshModelsForBrand();
+            }
+            if (!string.IsNullOrWhiteSpace(result.Model))
+            {
+                if (Models.Contains(result.Model)) SelectedModel = result.Model;
+                else CustomModel = result.Model;
+                Model = result.Model;
+            }
             var bits = new List<string>();
             if (!result.Configured) bits.Add("API not configured");
             bits.Add(result.ValidChecksum ? "checksum OK" : "checksum failed");
@@ -1011,7 +1154,7 @@ public partial class NewJobViewModel : ObservableObject
                 ? string.Join(" · ", bits)
                 : $"{result.Message} · {string.Join(" · ", bits)}";
             Info = result.Configured && (!string.IsNullOrWhiteSpace(result.Brand) || !string.IsNullOrWhiteSpace(result.Model))
-                ? "IMEI details applied to make/model."
+                ? "IMEI details applied to brand/model."
                 : result.Message;
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -1024,8 +1167,18 @@ public partial class NewJobViewModel : ObservableObject
         try
         {
             var result = await _api.IntakeLookupAsync(ScanRaw.Trim());
-            if (!string.IsNullOrWhiteSpace(result.Brand)) Make = result.Brand!;
-            if (!string.IsNullOrWhiteSpace(result.Model)) Model = result.Model!;
+            if (!string.IsNullOrWhiteSpace(result.Brand))
+            {
+                SelectedBrand = Brands.FirstOrDefault(b => b.Equals(result.Brand, StringComparison.OrdinalIgnoreCase)) ?? result.Brand;
+                Make = SelectedBrand ?? result.Brand!;
+                RefreshModelsForBrand();
+            }
+            if (!string.IsNullOrWhiteSpace(result.Model))
+            {
+                if (Models.Contains(result.Model!)) SelectedModel = result.Model;
+                else CustomModel = result.Model!;
+                Model = result.Model!;
+            }
             if (!string.IsNullOrWhiteSpace(result.Imei)) Imei = result.Imei!;
             if (result.Customer is not null)
             {
@@ -1037,7 +1190,7 @@ public partial class NewJobViewModel : ObservableObject
             }
             FaultChips.Clear();
             foreach (var chip in result.FaultChips) FaultChips.Add(chip);
-            Info = "Scan applied. Confirm the customer, pick a fault chip, then check in.";
+            Info = "Scan applied. Confirm customer, photos, and function tests, then check in.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -1074,7 +1227,14 @@ public partial class NewJobViewModel : ObservableObject
         CustomerHint = "New customer will be created on check-in.";
     }
 
-    public void ApplyFaultChip(string chip) => Fault = string.IsNullOrWhiteSpace(Fault) ? chip : $"{Fault}; {chip}";
+    public void ApplyFaultChip(string chip)
+    {
+        Fault = string.IsNullOrWhiteSpace(Fault) ? chip : $"{Fault}; {chip}";
+        var guide = _catalog?.RepairGuideAud.FirstOrDefault(g =>
+            g.Fault.Contains(chip, StringComparison.OrdinalIgnoreCase) || chip.Contains(g.Fault.Split('/')[0].Trim(), StringComparison.OrdinalIgnoreCase));
+        if (guide is not null)
+            GuideHint = $"{guide.Fault}: typical labour A${guide.LabourFrom}–A${guide.LabourTo} (part cost on top). {guide.Note}";
+    }
 
     [RelayCommand]
     private async Task LoadFaultChipsAsync()
@@ -1122,17 +1282,22 @@ public partial class NewJobViewModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(CustomerName))
                 throw new InvalidOperationException("Enter the customer name.");
+            if (!string.IsNullOrWhiteSpace(CustomModel)) Model = CustomModel.Trim();
+            else if (!string.IsNullOrWhiteSpace(SelectedModel)) Model = SelectedModel!;
+            if (!string.IsNullOrWhiteSpace(SelectedBrand)) Make = SelectedBrand!;
             if (string.IsNullOrWhiteSpace(Make) || string.IsNullOrWhiteSpace(Model))
-                throw new InvalidOperationException("Enter the device make and model.");
+                throw new InvalidOperationException("Pick a brand and model from the lists (or type a custom model).");
             if (string.IsNullOrWhiteSpace(Fault))
-                throw new InvalidOperationException("Enter the reported fault (or tap a fault chip).");
+                throw new InvalidOperationException("Enter what’s wrong (or tap a fault chip).");
+            var missingPhotos = PhotoSlots.Where(s => s.Required && string.IsNullOrWhiteSpace(s.Path)).Select(s => s.Label).ToList();
+            if (missingPhotos.Count > 0)
+                throw new InvalidOperationException($"Photos required: {string.Join(", ", missingPhotos)}.");
+            if (!IntakeTests.Any(t => t.Result is not null))
+                throw new InvalidOperationException("Run the pre-repair function tests (OK / Fail / N/A) before check-in.");
 
             await CheckPromiseAsync();
             if (!string.IsNullOrWhiteSpace(PromiseWarning) && PromiseWarning.Contains("overload", StringComparison.OrdinalIgnoreCase))
-            {
-                // Soft warning only — still allow check-in.
                 Info = PromiseWarning;
-            }
 
             string customerId;
             if (!string.IsNullOrWhiteSpace(SelectedCustomerId))
@@ -1144,6 +1309,11 @@ public partial class NewJobViewModel : ObservableObject
                 var customer = await _api.CreateCustomerAsync(CustomerName.Trim(), CustomerPhone.Trim(), CustomerEmail.Trim());
                 customerId = customer.Id;
             }
+
+            var intakeChecks = IntakeTests
+                .Where(t => t.Result is not null)
+                .Select(t => new { label = t.Label, result = t.Result })
+                .ToList();
 
             var job = await _api.CreateJobAsync(new
             {
@@ -1159,7 +1329,13 @@ public partial class NewJobViewModel : ObservableObject
                 imei = Imei.Trim(),
                 serialNumber = SerialNumber.Trim(),
                 promisedOn = string.IsNullOrWhiteSpace(PromisedOn) ? null : PromisedOn.Trim(),
+                intakeChecks,
             });
+
+            foreach (var slot in PhotoSlots.Where(s => !string.IsNullOrWhiteSpace(s.Path)))
+            {
+                await _api.UploadJobPhotoAsync(job.Id, slot.Path!, slot.Kind);
+            }
 
             if (DeliverTermsAfter)
             {
@@ -2335,18 +2511,65 @@ public partial class PersonRow : ObservableObject
 public partial class QuotesViewModel : ObservableObject
 {
     private readonly ApiClient _api;
+    private readonly Dictionary<string, List<string>> _modelsByBrand = new(StringComparer.OrdinalIgnoreCase);
+
     public QuotesViewModel(ApiClient api) => _api = api;
 
     public ObservableCollection<QuoteDeckItemDto> Quotes { get; } = new();
+    public ObservableCollection<string> Brands { get; } = new();
+    public ObservableCollection<string> Models { get; } = new();
     [ObservableProperty] private string statusFilter = "active";
     [ObservableProperty] private string newName = "";
     [ObservableProperty] private string newPhone = "";
-    [ObservableProperty] private string newMake = "";
-    [ObservableProperty] private string newModel = "";
+    [ObservableProperty] private string? selectedBrand = "Apple";
+    [ObservableProperty] private string? selectedModel;
     [ObservableProperty] private string newFault = "";
     [ObservableProperty] private string expiresDays = "14";
+    [ObservableProperty] private string guideHint = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+
+    [RelayCommand]
+    private async Task LoadCatalogAsync()
+    {
+        try
+        {
+            var catalog = await _api.GetDeviceCatalogAsync();
+            Brands.Clear();
+            _modelsByBrand.Clear();
+            foreach (var brand in catalog.Brands)
+            {
+                Brands.Add(brand.Name);
+                _modelsByBrand[brand.Name] = brand.Models.ToList();
+            }
+            GuideHint = "Typical labour (AUD, part on top): " + string.Join(" · ",
+                catalog.RepairGuideAud.Take(4).Select(g => $"{g.Fault} A${g.LabourFrom}–{g.LabourTo}"));
+            if (string.IsNullOrWhiteSpace(SelectedBrand) && Brands.Count > 0) SelectedBrand = Brands[0];
+            RefreshModelsForBrand();
+        }
+        catch
+        {
+            if (Brands.Count == 0)
+            {
+                Brands.Add("Apple"); Brands.Add("Samsung"); Brands.Add("Google");
+                _modelsByBrand["Apple"] = new List<string> { "iPhone 15", "iPhone 14", "iPhone 13" };
+                _modelsByBrand["Samsung"] = new List<string> { "Galaxy S24", "Galaxy A55" };
+                _modelsByBrand["Google"] = new List<string> { "Pixel 9", "Pixel 8" };
+                SelectedBrand = "Apple";
+                RefreshModelsForBrand();
+            }
+        }
+    }
+
+    public void RefreshModelsForBrand()
+    {
+        Models.Clear();
+        var brand = SelectedBrand ?? "Apple";
+        if (_modelsByBrand.TryGetValue(brand, out var list))
+            foreach (var m in list) Models.Add(m);
+        if (Models.Count > 0 && (string.IsNullOrWhiteSpace(SelectedModel) || !Models.Contains(SelectedModel)))
+            SelectedModel = Models[0];
+    }
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -2367,19 +2590,34 @@ public partial class QuotesViewModel : ObservableObject
         Error = null;
         try
         {
+            if (string.IsNullOrWhiteSpace(NewName)) throw new InvalidOperationException("Enter the customer name.");
+            if (string.IsNullOrWhiteSpace(SelectedBrand) || string.IsNullOrWhiteSpace(SelectedModel))
+                throw new InvalidOperationException("Pick a brand and model.");
+            if (string.IsNullOrWhiteSpace(NewFault)) throw new InvalidOperationException("Enter a brief description.");
             int? days = int.TryParse(ExpiresDays, out var d) ? d : 14;
             var created = await _api.CreateSoftQuoteAsync(new
             {
                 customer = new { name = NewName.Trim(), phone = NewPhone.Trim() },
                 deviceType = "phone",
-                brand = NewMake.Trim(),
-                model = NewModel.Trim(),
+                brand = SelectedBrand!.Trim(),
+                model = SelectedModel!.Trim(),
                 fault = NewFault.Trim(),
                 expiresInDays = days,
             });
-            Info = $"Soft quote {created.Number} created" + (created.ExpiresOn is null ? "." : $" · expires {created.ExpiresOn}.");
-            NewName = NewPhone = NewMake = NewModel = NewFault = "";
+            Info = $"Soft quote {created.Number} created — open it to scan parts, issue, and print."
+                + (created.ExpiresOn is null ? "" : $" Expires {created.ExpiresOn}.");
+            NewName = NewPhone = NewFault = "";
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task PrintQuoteAsync(string jobId)
+    {
+        try
+        {
+            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(jobId)}/quote.pdf", "Quote PDF", jobId);
+            Info = "Quote PDF queued for print.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2388,12 +2626,20 @@ public partial class QuotesViewModel : ObservableObject
 public partial class HomeViewModel : ObservableObject
 {
     private readonly ApiClient _api;
-    public HomeViewModel(ApiClient api) => _api = api;
+    private readonly AuthSession _session;
+
+    public HomeViewModel(ApiClient api, AuthSession session)
+    {
+        _api = api;
+        _session = session;
+        Greeting = BuildGreeting();
+    }
 
     public ObservableCollection<HomeAppointmentDto> Appointments { get; } = new();
     public ObservableCollection<HomeJobDto> DueJobs { get; } = new();
     public ObservableCollection<HomeJobDto> OpenJobs { get; } = new();
     public ObservableCollection<HomeReminderDto> Reminders { get; } = new();
+    [ObservableProperty] private string greeting = "Hello";
     [ObservableProperty] private string subtitle = "Shop floor snapshot";
     [ObservableProperty] private string appointmentsHeader = "";
     [ObservableProperty] private string openHeader = "";
@@ -2401,10 +2647,31 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty] private string? lastConvertedJobId;
     [ObservableProperty] private string? error;
 
+    private string BuildGreeting()
+    {
+        // Prefer Brisbane wall clock; fall back to local PC time if the zone id is unavailable.
+        var now = DateTimeOffset.Now;
+        try
+        {
+            now = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "Australia/Brisbane");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            try { now = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "E. Australia Standard Time"); }
+            catch { /* use local */ }
+        }
+        catch (InvalidTimeZoneException) { /* use local */ }
+        var hour = now.Hour;
+        var when = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+        var name = _session.User?.Name?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
+        return $"{when}, {name}";
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
         Error = null;
+        Greeting = BuildGreeting();
         try
         {
             var home = await _api.GetHomeAsync();

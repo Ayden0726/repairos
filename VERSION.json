@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.12",
-  "codename": "Counter Hub",
+  "version": "2.0.13",
+  "codename": "Intake Desk",
   "released": "2026-11-29",
-  "notes": "Home dashboard, soft quotes to ticket, tick-box checklists, full inventory, and customer quote approve links."
+  "notes": "Brand/model dropdowns, required photos, pre-repair tests, quote parts/print, inventory add dialog, home greeting."
 }

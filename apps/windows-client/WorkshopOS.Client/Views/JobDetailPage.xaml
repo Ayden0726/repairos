@@ -161,15 +161,17 @@
         <Border Grid.Column="2" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" Padding="12" CornerRadius="8">
           <StackPanel Spacing="8">
             <TextBlock Text="Quote" FontWeight="SemiBold" />
+            <TextBlock Text="Scan inventory parts and apply a labour preset so the printed quote matches real repair cost (part + labour)."
+                       FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.QuoteStatusText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopAccentBrush}" />
             <TextBlock Text="{x:Bind ViewModel.QuotePolicyText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <ComboBox Header="Fault preset (optional)" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
+            <ComboBox Header="Labour / fault preset" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
                       SelectedValuePath="Id" DisplayMemberPath="RepairType"
                       SelectedValue="{x:Bind ViewModel.SelectedPresetId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-            <TextBox Header="Scan a part" Text="{x:Bind ViewModel.ScanBarcode, Mode=TwoWay}" PlaceholderText="Barcode / SKU" />
+            <TextBox Header="Scan a part to attach" Text="{x:Bind ViewModel.ScanBarcode, Mode=TwoWay}" PlaceholderText="Barcode / SKU from inventory" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Add part" Command="{x:Bind ViewModel.ScanPartCommand}" Style="{StaticResource AccentButtonStyle}" />
-              <Button Content="Apply preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" />
+              <Button Content="Attach part" Command="{x:Bind ViewModel.ScanPartCommand}" Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Apply labour preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" />
             </StackPanel>
 
             <Border Background="{ThemeResource WorkshopPageBackgroundBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"

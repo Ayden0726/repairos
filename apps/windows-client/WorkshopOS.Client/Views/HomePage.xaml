@@ -11,7 +11,7 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4">
-          <TextBlock Text="Home" FontSize="28" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.Greeting, Mode=OneWay}" FontSize="28" FontWeight="SemiBold" />
           <TextBlock Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>

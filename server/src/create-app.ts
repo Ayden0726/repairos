@@ -181,6 +181,7 @@ import {
   seedJobChecklist,
   startStocktake,
 } from "./counter-hub.js";
+import { getDeviceCatalog } from "./device-catalog.js";
 import {
   integrationsPublicStatus,
   lookupImei,
@@ -756,9 +757,23 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         promisedOn: z.string().optional(),
         estimateMinutes: z.number().int().optional(),
         priority: z.enum(["normal", "urgent", "same_day"]).optional(),
+        brief: z.string().optional(),
+        intakeChecks: z
+          .array(
+            z.object({
+              label: z.string(),
+              result: z.enum(["pass", "fail", "na"]).nullable().optional(),
+            }),
+          )
+          .optional(),
       })
       .parse(request.body);
     return createJob(db, user, body);
+  });
+
+  app.get("/api/device-catalog", async (request) => {
+    await actor(request);
+    return getDeviceCatalog();
   });
 
   app.get("/api/jobs/:id", async (request) => {

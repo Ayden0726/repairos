@@ -1,6 +1,6 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -13,15 +13,22 @@ public sealed partial class QuotesPage : Page
     {
         ViewModel = App.Services.GetRequiredService<QuotesViewModel>();
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
+        Loaded += async (_, _) =>
+        {
+            await ViewModel.LoadCatalogCommand.ExecuteAsync(null);
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         if (e.Parameter is string hint && hint == "new")
-            ViewModel.Info = "Fill in the soft quote form above — it stays off the floor board until you convert it.";
+            ViewModel.Info = "Create a soft quote below, then open it to attach parts and print.";
     }
+
+    private void Brand_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        ViewModel.RefreshModelsForBrand();
 
     private async void FilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -31,9 +38,15 @@ public sealed partial class QuotesPage : Page
             await ViewModel.LoadCommand.ExecuteAsync(null);
     }
 
-    private void Quotes_ItemClick(object sender, ItemClickEventArgs e)
+    private void Open_Click(object sender, RoutedEventArgs e)
     {
-        if (e.ClickedItem is not QuoteDeckItemDto row) return;
-        Frame?.Navigate(typeof(JobDetailPage), row.JobId);
+        if (sender is Button { Tag: string jobId })
+            Frame?.Navigate(typeof(JobDetailPage), jobId);
+    }
+
+    private async void Print_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string jobId })
+            await ViewModel.PrintQuoteAsync(jobId);
     }
 }

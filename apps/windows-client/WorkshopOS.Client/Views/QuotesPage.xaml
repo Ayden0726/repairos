@@ -4,15 +4,17 @@
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="16">
-    <StackPanel Spacing="12" MaxWidth="820">
+    <StackPanel Spacing="12" MaxWidth="860">
       <StackPanel Spacing="4">
         <TextBlock Text="Quotes" FontSize="24" FontWeight="SemiBold" />
-        <TextBlock Text="Create a soft quote (not on the floor board). When the customer approves, convert it into a live ticket."
+        <TextBlock Text="Create a soft quote (off the floor). Open it to scan parts for a proper price, issue, print the PDF, then convert to a ticket when the customer approves."
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind ViewModel.GuideHint, Mode=OneWay}" FontSize="12"
+                   Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       </StackPanel>
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" CornerRadius="8" Padding="12">
+              BorderThickness="1" CornerRadius="10" Padding="12">
         <StackPanel Spacing="8">
           <TextBlock Text="New soft quote" FontWeight="SemiBold" />
           <Grid ColumnSpacing="10">
@@ -27,14 +29,24 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="120" />
             </Grid.ColumnDefinitions>
-            <TextBox Header="Make *" Text="{x:Bind ViewModel.NewMake, Mode=TwoWay}" />
-            <TextBox Grid.Column="1" Header="Model *" Text="{x:Bind ViewModel.NewModel, Mode=TwoWay}" />
-            <TextBox Grid.Column="2" Header="Expires in days" Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
+            <ComboBox Header="Brand *"
+                      ItemsSource="{x:Bind ViewModel.Brands, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.SelectedBrand, Mode=TwoWay}"
+                      SelectionChanged="Brand_SelectionChanged"
+                      HorizontalAlignment="Stretch" />
+            <ComboBox Grid.Column="1" Header="Model *"
+                      ItemsSource="{x:Bind ViewModel.Models, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.SelectedModel, Mode=TwoWay}"
+                      IsEditable="True"
+                      HorizontalAlignment="Stretch" />
+            <TextBox Grid.Column="2" Header="Expires days" Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
           </Grid>
           <TextBox Header="Brief description *" Text="{x:Bind ViewModel.NewFault, Mode=TwoWay}"
-                   PlaceholderText="Cracked screen — customer wants OLED quote" />
+                   PlaceholderText="Cracked screen — Soft OLED quote" />
+          <TextBlock Text="After create: open the quote → scan parts → Issue → Print PDF. Labour guide uses typical AU shop ranges; part sell prices come from inventory."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
           <Button Content="Create soft quote" Command="{x:Bind ViewModel.CreateSoftQuoteCommand}"
                   Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
         </StackPanel>
@@ -52,17 +64,29 @@
       </StackPanel>
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-      <ListView ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}"
-                IsItemClickEnabled="True" ItemClick="Quotes_ItemClick" SelectionMode="None">
+      <ListView ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}" SelectionMode="None">
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="models:QuoteDeckItemDto">
-            <StackPanel Padding="10,8" Spacing="2">
-              <TextBlock Text="{x:Bind TitleLine}" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Text="{x:Bind MetaLine}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
-                         TextWrapping="Wrap" FontSize="12" />
-              <TextBlock Text="{x:Bind StatusLine}" Foreground="{ThemeResource WorkshopAccentBrush}"
-                         TextWrapping="Wrap" FontSize="12" />
-            </StackPanel>
+            <Border Padding="10,8" Margin="0,0,0,8" Background="{ThemeResource WorkshopPageBackgroundBrush}"
+                    BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" CornerRadius="8">
+              <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{x:Bind TitleLine}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Bind MetaLine}" Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                             TextWrapping="Wrap" FontSize="12" />
+                  <TextBlock Text="{x:Bind StatusLine}" Foreground="{ThemeResource WorkshopAccentBrush}"
+                             TextWrapping="Wrap" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                  <Button Content="Open" Tag="{x:Bind JobId}" Click="Open_Click" Padding="10,4" Style="{StaticResource AccentButtonStyle}" />
+                  <Button Content="Print PDF" Tag="{x:Bind JobId}" Click="Print_Click" Padding="10,4" />
+                </StackPanel>
+              </Grid>
+            </Border>
           </DataTemplate>
         </ListView.ItemTemplate>
       </ListView>

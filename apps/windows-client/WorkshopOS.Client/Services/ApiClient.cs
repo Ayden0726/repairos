@@ -499,6 +499,8 @@ public sealed class ApiClient
         return GetAsync<HomeDashboardDto>(path);
     }
 
+    public Task<DeviceCatalogDto> GetDeviceCatalogAsync() => GetAsync<DeviceCatalogDto>("/api/device-catalog");
+
     public Task<SoftQuoteResponseDto> CreateSoftQuoteAsync(object body) =>
         PostAsync<SoftQuoteResponseDto>("/api/quotes/soft", body);
 

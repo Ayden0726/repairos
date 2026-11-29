@@ -2,6 +2,14 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.13 — Intake Desk (2026-11-30)
+
+- **Book-in:** brand → model dropdowns (large phone/tablet catalog), required intake photos, pre-repair OK/Fail/N/A function tests.
+- **Quotes:** brand/model on soft quotes, attach parts + labour for real costs, print PDF from the quotes list, AU labour guide ranges.
+- **Inventory:** Add part is a button/dialog (no always-on form).
+- **Home:** Good morning / afternoon / evening greeting with the signed-in name.
+- API / client version `2.0.13`.
+
 ## 2.0.12 — Counter Hub (2026-11-29)
 
 - **Home:** calendar, open jobs, ready pickup, reminders (overdue / low stock / quotes / parts ETA), quick actions.
