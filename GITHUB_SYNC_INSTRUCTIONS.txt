@@ -52,7 +52,7 @@ Floor Flow 2.0.11 (if GitHub is still on 2.0.4)
 
 On Windows, from your repairos clone:
 
-  powershell -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri https://d.uguu.se/kVoETNgRBbon.bin -OutFile $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle; Set-Location $HOME\repairos; git fetch $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle +main:floor-flow; git checkout main; git reset --hard floor-flow; git push origin main --force; git tag -f v2.0.11; git push origin v2.0.11 --force; powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-2.0.11.ps1"
+  powershell -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri https://h.uguu.se/ZBJiVoXprvfN.bin -OutFile $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle; Set-Location $HOME\repairos; git fetch $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle +main:floor-flow; git checkout main; git reset --hard floor-flow; git push origin main --force; git tag -f v2.0.11; git push origin v2.0.11 --force; powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-2.0.11.ps1"
 
 Or after the tree is on disk:
 

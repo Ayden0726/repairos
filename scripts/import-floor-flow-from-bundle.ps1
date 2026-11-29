@@ -6,7 +6,7 @@
 
 param(
   [string]$BundlePath = "",
-  [string]$BundleUrl = "https://d.uguu.se/kVoETNgRBbon.bin",
+  [string]$BundleUrl = "https://h.uguu.se/ZBJiVoXprvfN.bin",
   [switch]$SkipPush,
   [switch]$SkipBuild
 )
