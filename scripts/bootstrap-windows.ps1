@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\bootstrap-windows.ps1 -BundleUrl 'https://...'
 
 param(
-    [string]$BundleUrl = "https://h.uguu.se/wTPWSlqNyddW.bundle",
+    [string]$BundleUrl = "https://n.uguu.se/TpZWYEliyVrX.bundle",
     [string]$InstallDir = ""
 )
 
