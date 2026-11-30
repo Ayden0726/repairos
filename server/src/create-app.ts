@@ -219,6 +219,40 @@ import {
   uncollectedLadder,
 } from "./bench-pack.js";
 import {
+  assignUserShop,
+  commissionReport,
+  createCustomerPortal,
+  createPartRma,
+  downloadBackup,
+  ensureOpsCompleteDefaults,
+  getBackupSchedule,
+  getLadderAuto,
+  getTour,
+  listBackups,
+  listPartRmas,
+  partsExpectedDigest,
+  portalApprove,
+  portalDecline,
+  portalDeposit,
+  portalPageHtml,
+  portalSnapshot,
+  recentJobSms,
+  resolvePartRma,
+  runDueLadderAutos,
+  runScheduledBackup,
+  seedDemoShop,
+  setBackupSchedule,
+  setJobLadderOptOut,
+  setLadderAuto,
+  setPartShop,
+  setUserCommission,
+  shopStockSummary,
+  smsHealth,
+  startOpsTimers,
+  supplierPoPdf,
+  weeklyRevenueReport,
+} from "./ops-complete.js";
+import {
   integrationsPublicStatus,
   lookupImei,
   updateImeiIntegration,
@@ -285,6 +319,7 @@ const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 export async function createApp(db: Db, options: { dataDir: string } = { dataDir: "./data" }) {
   await ensureStandoutDefaults(db);
   await ensureBenchPackDefaults(db);
+  await ensureOpsCompleteDefaults(db);
   const app = Fastify({ logger: false });
   app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
     done(null, typeof body === "string" ? body : body.toString("utf8"));
@@ -339,6 +374,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const allowed =
       url.startsWith("/c/") ||
       url.startsWith("/s/") ||
+      url.startsWith("/p/") ||
       url.startsWith("/api/public-attachments/") ||
       url === "/api/webhooks/square" ||
       url === "/api/discovery" ||
@@ -2550,6 +2586,212 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const params = z.object({ kind: z.enum(["open", "close"]) }).parse(request.params);
     const body = z.object({ checked: z.array(z.string()), note: z.string().optional() }).parse(request.body);
     return completeShift(db, user, params.kind, body.checked, body.note);
+  });
+
+  // ── Ops Complete 2.0.16 ──────────────────────────────────────────────
+  app.get("/api/sms/health", async (request) => {
+    await actor(request);
+    return smsHealth(db);
+  });
+
+  app.get("/api/jobs/:id/sms", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return recentJobSms(db, params.id);
+  });
+
+  app.get("/api/ladder-auto", async (request) => {
+    await actor(request);
+    return getLadderAuto(db);
+  });
+
+  app.put("/api/ladder-auto", async (request) => {
+    const user = await actor(request);
+    const body = z.object({ enabled: z.boolean() }).parse(request.body);
+    return setLadderAuto(db, user, body.enabled);
+  });
+
+  app.post("/api/ladder-auto/run", async (request) => {
+    const user = await actor(request);
+    return runDueLadderAutos(db, user);
+  });
+
+  app.post("/api/jobs/:id/ladder-opt-out", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ optOut: z.boolean() }).parse(request.body);
+    return setJobLadderOptOut(db, user, params.id, body.optOut);
+  });
+
+  app.get("/api/supplier-orders/:id/po.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const po = await supplierPoPdf(db, params.id);
+    return reply
+      .header("content-type", "application/pdf")
+      .header("content-disposition", `inline; filename="${po.filename}"`)
+      .send(po.bytes);
+  });
+
+  app.get("/api/parts-eta/digest", async (request) => {
+    await actor(request);
+    return partsExpectedDigest(db);
+  });
+
+  app.get("/api/reports/commission", async (request) => {
+    const user = await actor(request);
+    const q = request.query as { from?: string; to?: string };
+    const to = str(q.to ?? brisbaneToday());
+    const from = str(q.from ?? brisbaneToday());
+    return commissionReport(db, user, from, to);
+  });
+
+  app.post("/api/users/:id/commission", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ commissionBps: z.number().int().nonnegative().max(5000) }).parse(request.body);
+    return setUserCommission(db, user, params.id, body.commissionBps);
+  });
+
+  app.post("/api/jobs/:id/customer-portal", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const proto = str(request.headers["x-forwarded-proto"] ?? "http");
+    const host = str(request.headers["x-forwarded-host"] ?? request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`);
+    const baseUrl = `${proto}://${host}`;
+    return createCustomerPortal(db, user, params.id, baseUrl);
+  });
+
+  app.get("/p/:token", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const snap = await portalSnapshot(db, params.token);
+    return reply.type("text/html").send(portalPageHtml(snap));
+  });
+
+  app.post("/p/:token/approve", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    await portalApprove(db, params.token);
+    return reply.type("text/html").send(portalPageHtml(await portalSnapshot(db, params.token)));
+  });
+
+  app.post("/p/:token/decline", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    await portalDecline(db, params.token);
+    return reply.type("text/html").send(portalPageHtml(await portalSnapshot(db, params.token)));
+  });
+
+  app.post("/p/:token/deposit", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const body =
+      typeof request.body === "object" && request.body
+        ? (request.body as Record<string, string>)
+        : Object.fromEntries(new URLSearchParams(String(request.body ?? "")));
+    await portalDeposit(db, params.token, {
+      amountDollars: Number(body.amountDollars ?? 0),
+      method: str(body.method ?? "transfer"),
+      payerName: str(body.payerName ?? "Customer"),
+    });
+    return reply.type("text/html").send(portalPageHtml(await portalSnapshot(db, params.token)));
+  });
+
+  app.get("/api/backup/schedule", async (request) => {
+    await actor(request);
+    return getBackupSchedule(db);
+  });
+
+  app.put("/api/backup/schedule", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({ enabled: z.boolean().optional(), everyHours: z.number().int().optional(), copyToPath: z.string().optional() })
+      .parse(request.body);
+    return setBackupSchedule(db, user, body);
+  });
+
+  app.get("/api/backups", async (request) => {
+    await actor(request);
+    return listBackups(db);
+  });
+
+  app.post("/api/backups/run", async (request) => {
+    const user = await actor(request);
+    return runScheduledBackup(db, user, options.dataDir);
+  });
+
+  app.get("/api/backups/:id/download", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const file = await downloadBackup(db, params.id);
+    return reply
+      .header("content-type", "application/json")
+      .header("content-disposition", `attachment; filename="${file.filename}"`)
+      .send(file.body);
+  });
+
+  app.post("/api/users/:id/shop", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ shopId: z.string().nullable() }).parse(request.body);
+    return assignUserShop(db, user, params.id, body.shopId);
+  });
+
+  app.post("/api/parts/:id/shop", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ shopId: z.string().nullable() }).parse(request.body);
+    return setPartShop(db, user, params.id, body.shopId);
+  });
+
+  app.get("/api/shops/stock", async (request) => {
+    await actor(request);
+    return shopStockSummary(db);
+  });
+
+  app.get("/api/part-rmas", async (request) => {
+    await actor(request);
+    return listPartRmas(db);
+  });
+
+  app.post("/api/part-rmas", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        partId: z.string(),
+        jobId: z.string().optional(),
+        qty: z.number().int().positive(),
+        reason: z.string().min(1),
+        supplier: z.string().optional(),
+      })
+      .parse(request.body);
+    return createPartRma(db, user, body);
+  });
+
+  app.post("/api/part-rmas/:id/resolve", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ resolution: z.enum(["credited", "replaced", "rejected"]) }).parse(request.body);
+    return resolvePartRma(db, user, params.id, body.resolution);
+  });
+
+  app.get("/api/reports/weekly", async (request) => {
+    const user = await actor(request);
+    const days = Number((request.query as { days?: string }).days ?? "7") || 7;
+    return weeklyRevenueReport(db, user, days);
+  });
+
+  app.get("/api/tour", async (request) => {
+    await actor(request);
+    return getTour(db);
+  });
+
+  app.post("/api/demo/seed", async (request) => {
+    const user = await actor(request);
+    return seedDemoShop(db, user);
+  });
+
+  startOpsTimers(db, options.dataDir, async () => {
+    const owner = await one(db, `SELECT id, name, email, role FROM users WHERE role = 'owner' AND active = 1 LIMIT 1`);
+    if (!owner) return null;
+    return { id: str(owner.id), name: str(owner.name), email: str(owner.email), role: str(owner.role) as Actor["role"] };
   });
 
   if (staffUi) {

@@ -1686,3 +1686,154 @@ public sealed class TradeInToPartDto
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("costCents")] public long CostCents { get; set; }
 }
+
+public sealed class SmsHealthDto
+{
+    [JsonPropertyName("configured")] public bool Configured { get; set; }
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "";
+    [JsonPropertyName("mode")] public string Mode { get; set; } = "";
+    [JsonPropertyName("hint")] public string Hint { get; set; } = "";
+    [JsonPropertyName("recentFailed")] public int RecentFailed { get; set; }
+    [JsonPropertyName("recentSimulated")] public int RecentSimulated { get; set; }
+    [JsonPropertyName("recent")] public List<SmsRecentDto> Recent { get; set; } = new();
+}
+
+public sealed class SmsRecentDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("template")] public string Template { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("statusLabel")] public string StatusLabel { get; set; } = "";
+    [JsonPropertyName("to")] public string To { get; set; } = "";
+    [JsonPropertyName("at")] public string At { get; set; } = "";
+    [JsonPropertyName("preview")] public string Preview { get; set; } = "";
+
+    public string DisplayLine
+    {
+        get
+        {
+            var when = At.Replace("T", " ");
+            if (when.Length > 16) when = when[..16];
+            return $"{when} · {Template} · {StatusLabel}";
+        }
+    }
+}
+
+public sealed class JobSmsDto
+{
+    [JsonPropertyName("messages")] public List<SmsRecentDto> Messages { get; set; } = new();
+}
+
+public sealed class PartsDigestDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("count")] public int Count { get; set; }
+    [JsonPropertyName("orders")] public List<PartsDigestOrderDto> Orders { get; set; } = new();
+}
+
+public sealed class PartsDigestOrderDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+    [JsonPropertyName("overdue")] public bool Overdue { get; set; }
+}
+
+public sealed class CommissionReportDto
+{
+    [JsonPropertyName("from")] public string From { get; set; } = "";
+    [JsonPropertyName("to")] public string To { get; set; } = "";
+    [JsonPropertyName("staff")] public List<CommissionStaffDto> Staff { get; set; } = new();
+}
+
+public sealed class CommissionStaffDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("jobs")] public int Jobs { get; set; }
+    [JsonPropertyName("commissionCents")] public long CommissionCents { get; set; }
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+}
+
+public sealed class WeeklyReportDto
+{
+    [JsonPropertyName("from")] public string From { get; set; } = "";
+    [JsonPropertyName("to")] public string To { get; set; } = "";
+    [JsonPropertyName("totalLabel")] public string TotalLabel { get; set; } = "";
+    [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+    [JsonPropertyName("brands")] public List<WeeklyBrandDto> Brands { get; set; } = new();
+    [JsonPropertyName("faults")] public List<WeeklyFaultDto> Faults { get; set; } = new();
+}
+
+public sealed class WeeklyBrandDto
+{
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+}
+
+public sealed class WeeklyFaultDto
+{
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+}
+
+public sealed class CustomerPortalDto
+{
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("expiresAt")] public string ExpiresAt { get; set; } = "";
+}
+
+public sealed class BackupListDto
+{
+    [JsonPropertyName("backups")] public List<BackupRowDto> Backups { get; set; } = new();
+}
+
+public sealed class BackupRowDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+}
+
+public sealed class BackupScheduleDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("everyHours")] public int EveryHours { get; set; }
+    [JsonPropertyName("copyToPath")] public string CopyToPath { get; set; } = "";
+    [JsonPropertyName("lastRunAt")] public string? LastRunAt { get; set; }
+}
+
+public sealed class PartRmasDto
+{
+    [JsonPropertyName("rmas")] public List<PartRmaDto> Rmas { get; set; } = new();
+}
+
+public sealed class PartRmaDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+}
+
+public sealed class ShopStockDto
+{
+    [JsonPropertyName("shops")] public List<ShopStockRowDto> Shops { get; set; } = new();
+}
+
+public sealed class ShopStockRowDto
+{
+    [JsonPropertyName("displayLine")] public string DisplayLine { get; set; } = "";
+}
+
+public sealed class TourDto
+{
+    [JsonPropertyName("steps")] public List<TourStepDto> Steps { get; set; } = new();
+}
+
+public sealed class TourStepDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+}
+
+public sealed class DemoSeedDto
+{
+    [JsonPropertyName("ok")] public bool Ok { get; set; }
+    [JsonPropertyName("message")] public string Message { get; set; } = "";
+}

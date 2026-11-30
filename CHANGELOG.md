@@ -2,6 +2,20 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.16 — Ops Complete (2026-11-30)
+
+- **SMS polish:** health + recent status labels (sent / failed / simulated) on Owner hub and tickets.
+- **Auto uncollected ladder:** hourly day 3/7/14 SMS with quiet hours + per-ticket opt-out.
+- **Supplier POs:** printable PO PDF per order + expected-today digest on Parts ETA.
+- **Commission sheet:** jobs × rate for staff on Owner hub.
+- **Customer portal:** phone link to approve quote and confirm deposit (`/p/...`).
+- **Scheduled backup:** auto backup + optional USB/folder copy + restore-test.
+- **Multi-shop depth:** per-shop stock/staff summary on Owner hub.
+- **Part RMA:** DOA returns with credit/replace/reject.
+- **Weekly revenue:** by brand and fault type.
+- **Training:** Home tour + seed demo shop.
+- API / client version `2.0.16`.
+
 ## 2.0.15 — Bench Pack (2026-11-30)
 
 - **Express lanes:** Screen / Battery / Liquid one-tap intake with focused tests + quote template.

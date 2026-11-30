@@ -1785,7 +1785,16 @@ export async function sendJobSms(
     throw error;
   }
   await audit(db, actor.id, "sms.send", "sms", messageId, { template, status });
-  return { id: messageId, status, duplicate: false, body };
+  const { smsStatusLabel } = await import("./ops-complete.js");
+  return {
+    id: messageId,
+    status,
+    statusLabel: smsStatusLabel(status),
+    duplicate: false,
+    body,
+    simulated: status === "simulated",
+    failed: status === "failed",
+  };
 }
 
 export async function recordCheck(db: Db, actor: Actor, jobId: string, itemId: string, result: "pass" | "fail" | "na", notes: string) {

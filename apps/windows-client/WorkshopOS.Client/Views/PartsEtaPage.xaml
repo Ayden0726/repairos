@@ -23,6 +23,22 @@
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="10" Padding="14">
         <StackPanel Spacing="8">
+          <TextBlock Text="Expected today / overdue" FontWeight="SemiBold" FontSize="16" />
+          <TextBlock Text="{x:Bind ViewModel.DigestHeader, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ListView ItemsSource="{x:Bind ViewModel.DueToday, Mode=OneWay}" SelectionMode="None" MaxHeight="160">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:PartsDigestOrderDto">
+                <TextBlock Text="{x:Bind DisplayLine}" Padding="0,4" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
           <TextBlock Text="Supplier orders" FontWeight="SemiBold" FontSize="16" />
           <ListView ItemsSource="{x:Bind ViewModel.Orders, Mode=OneWay}" SelectionMode="None" MaxHeight="360"
                     IsItemClickEnabled="True" ItemClick="Order_Click">

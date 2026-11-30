@@ -630,6 +630,36 @@ public sealed class ApiClient
     public Task<TradeInToPartDto> ConvertTradeInToPartAsync(string id, string? sku = null) =>
         PostAsync<TradeInToPartDto>($"/api/trade-ins/{Uri.EscapeDataString(id)}/to-part", new { sku });
 
+    public Task<SmsHealthDto> GetSmsHealthAsync() => GetAsync<SmsHealthDto>("/api/sms/health");
+    public Task<JobSmsDto> GetJobSmsAsync(string jobId) =>
+        GetAsync<JobSmsDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/sms");
+    public Task SetLadderAutoAsync(bool enabled) => PutAsync("/api/ladder-auto", new { enabled });
+    public Task RunLadderAutoAsync() => PostAsync("/api/ladder-auto/run", new { });
+    public Task SetLadderOptOutAsync(string jobId, bool optOut) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/ladder-opt-out", new { optOut });
+    public Task<PartsDigestDto> GetPartsDigestAsync() => GetAsync<PartsDigestDto>("/api/parts-eta/digest");
+    public Task<CommissionReportDto> GetCommissionAsync(string from, string to) =>
+        GetAsync<CommissionReportDto>($"/api/reports/commission?from={Uri.EscapeDataString(from)}&to={Uri.EscapeDataString(to)}");
+    public Task<WeeklyReportDto> GetWeeklyReportAsync(int days = 7) =>
+        GetAsync<WeeklyReportDto>($"/api/reports/weekly?days={days}");
+    public Task<CustomerPortalDto> CreateCustomerPortalAsync(string jobId) =>
+        PostAsync<CustomerPortalDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/customer-portal", new { });
+    public Task<BackupListDto> GetBackupsAsync() => GetAsync<BackupListDto>("/api/backups");
+    public Task<BackupScheduleDto> GetBackupScheduleAsync() => GetAsync<BackupScheduleDto>("/api/backup/schedule");
+    public Task SaveBackupScheduleAsync(bool enabled, int everyHours, string copyToPath) =>
+        PutAsync("/api/backup/schedule", new { enabled, everyHours, copyToPath });
+    public Task RunBackupAsync() => PostAsync("/api/backups/run", new { });
+    public Task CreateBackupNowAsync() => PostAsync("/api/admin/backup", new { });
+    public Task RestoreTestAsync(string backupId) => PostAsync("/api/admin/restore-test", new { backupId });
+    public Task<ShopStockDto> GetShopStockAsync() => GetAsync<ShopStockDto>("/api/shops/stock");
+    public Task<PartRmasDto> GetPartRmasAsync() => GetAsync<PartRmasDto>("/api/part-rmas");
+    public Task CreatePartRmaAsync(string partId, int qty, string reason, string? jobId = null) =>
+        PostAsync("/api/part-rmas", new { partId, qty, reason, jobId });
+    public Task ResolvePartRmaAsync(string id, string resolution) =>
+        PostAsync($"/api/part-rmas/{Uri.EscapeDataString(id)}/resolve", new { resolution });
+    public Task<TourDto> GetTourAsync() => GetAsync<TourDto>("/api/tour");
+    public Task<DemoSeedDto> SeedDemoAsync() => PostAsync<DemoSeedDto>("/api/demo/seed", new { });
+
     public async Task<byte[]> DownloadBytesAsync(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");

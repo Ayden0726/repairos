@@ -190,5 +190,51 @@ describe("counter hub 2.0.12", () => {
     const stocked = await api("POST", `/api/trade-ins/${trade.json.id}/to-part`, {});
     expect(stocked.status).toBe(200);
     expect(stocked.json.sku).toBeTruthy();
+
+    const smsHealth = await api("GET", "/api/sms/health");
+    expect(smsHealth.status).toBe(200);
+    expect(smsHealth.json.mode).toBeTruthy();
+
+    const ladderAuto = await api("PUT", "/api/ladder-auto", { enabled: true });
+    expect(ladderAuto.status).toBe(200);
+
+    const digest = await api("GET", "/api/parts-eta/digest");
+    expect(digest.status).toBe(200);
+
+    const weekly = await api("GET", "/api/reports/weekly?days=7");
+    expect(weekly.status).toBe(200);
+    expect(weekly.json.summary).toBeTruthy();
+
+    const commission = await api("GET", `/api/reports/commission?from=${weekly.json.from}&to=${weekly.json.to}`);
+    expect(commission.status).toBe(200);
+
+    const portal = await api("POST", `/api/jobs/${booked.json.id}/customer-portal`, {});
+    expect(portal.status).toBe(200);
+    expect(portal.json.url).toContain("/p/");
+
+    const backups = await api("GET", "/api/backups");
+    expect(backups.status).toBe(200);
+    const backupRun = await api("POST", "/api/backups/run", {});
+    expect(backupRun.status).toBe(200);
+
+    const shopsStock = await api("GET", "/api/shops/stock");
+    expect(shopsStock.status).toBe(200);
+
+    const rma = await api("POST", "/api/part-rmas", {
+      partId: part.json.id,
+      qty: 1,
+      reason: "DOA Soft OLED — no image",
+    });
+    expect(rma.status).toBe(200);
+    const resolve = await api("POST", `/api/part-rmas/${rma.json.id}/resolve`, { resolution: "credited" });
+    expect(resolve.status).toBe(200);
+
+    const tour = await api("GET", "/api/tour");
+    expect(tour.status).toBe(200);
+    expect(tour.json.steps.length).toBeGreaterThan(3);
+
+    const demo = await api("POST", "/api/demo/seed", {});
+    expect(demo.status).toBe(200);
+    expect(demo.json.jobs.length).toBeGreaterThan(0);
   });
 });

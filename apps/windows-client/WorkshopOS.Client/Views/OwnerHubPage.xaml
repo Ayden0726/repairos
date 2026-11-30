@@ -28,6 +28,52 @@
         </StackPanel>
       </Border>
 
+      <TextBlock Text="SMS health" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="{x:Bind ViewModel.SmsHeader, Mode=OneWay}" TextWrapping="Wrap"
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      <ListView ItemsSource="{x:Bind ViewModel.SmsLines, Mode=OneWay}" SelectionMode="None" MaxHeight="140" />
+
+      <TextBlock Text="Uncollected ladder auto" FontWeight="SemiBold" FontSize="18" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <CheckBox Content="Auto-send day 3/7/14 SMS (quiet 9pm–8am Brisbane)"
+                  IsChecked="{x:Bind ViewModel.LadderAutoEnabled, Mode=TwoWay}" />
+        <Button Content="Run due now" Command="{x:Bind ViewModel.RunLadderNowCommand}" />
+      </StackPanel>
+
+      <TextBlock Text="Weekly revenue (brand / fault)" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="{x:Bind ViewModel.WeeklyHeader, Mode=OneWay}" TextWrapping="Wrap"
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      <ListView ItemsSource="{x:Bind ViewModel.WeeklyLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
+
+      <TextBlock Text="Staff commission (7 days)" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="{x:Bind ViewModel.CommissionHeader, Mode=OneWay}" FontSize="12"
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      <ListView ItemsSource="{x:Bind ViewModel.CommissionLines, Mode=OneWay}" SelectionMode="None" MaxHeight="140" />
+
+      <TextBlock Text="Backups" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="{x:Bind ViewModel.BackupHeader, Mode=OneWay}" TextWrapping="Wrap"
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      <TextBox Header="USB / folder copy path (optional)" Text="{x:Bind ViewModel.BackupUsbPath, Mode=TwoWay}"
+               PlaceholderText="D:\WorkshopBackups" />
+      <Button Content="Backup now (+ schedule)" Command="{x:Bind ViewModel.RunBackupCommand}"
+              Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+      <ListView ItemsSource="{x:Bind ViewModel.BackupLines, Mode=OneWay}" SelectionMode="None" MaxHeight="120" />
+
+      <TextBlock Text="Part RMA (DOA)" FontWeight="SemiBold" FontSize="18" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBox Header="Part id / SKU" Width="180" Text="{x:Bind ViewModel.RmaPartId, Mode=TwoWay}" />
+        <TextBox Header="Reason" Width="280" Text="{x:Bind ViewModel.RmaReason, Mode=TwoWay}" />
+        <Button Content="Open RMA" Command="{x:Bind ViewModel.CreateRmaCommand}" VerticalAlignment="Bottom" />
+      </StackPanel>
+      <ListView ItemsSource="{x:Bind ViewModel.RmaLines, Mode=OneWay}" SelectionMode="None" MaxHeight="120" />
+
+      <TextBlock Text="Shops · stock &amp; staff" FontWeight="SemiBold" FontSize="18" />
+      <ListView ItemsSource="{x:Bind ViewModel.ShopStockLines, Mode=OneWay}" SelectionMode="None" MaxHeight="100" />
+
+      <TextBlock Text="Training" FontWeight="SemiBold" FontSize="18" />
+      <Button Content="Seed demo shop (sample tickets)" Command="{x:Bind ViewModel.SeedDemoCommand}"
+              HorizontalAlignment="Left" />
+
       <TextBlock Text="Referral / walk-in sources (7 days)" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.ReferralHeader, Mode=OneWay}" FontSize="12"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />

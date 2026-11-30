@@ -78,6 +78,15 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <TextBox IsReadOnly="True" Header="Private status link" Text="{x:Bind ViewModel.StatusLinkText, Mode=OneWay}" PlaceholderText="Customer status URL" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Customer portal (quote + deposit)" Command="{x:Bind ViewModel.CustomerPortalCommand}" />
+            <Button Content="Opt out of ladder SMS" Command="{x:Bind ViewModel.LadderOptOutCommand}" />
+          </StackPanel>
+          <TextBox IsReadOnly="True" Header="Customer portal URL" Text="{x:Bind ViewModel.PortalUrl, Mode=OneWay}"
+                   PlaceholderText="Approve quote + confirm deposit on their phone" />
+          <TextBlock Text="{x:Bind ViewModel.SmsStatusHint, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+          <ListView ItemsSource="{x:Bind ViewModel.SmsLines, Mode=OneWay}" MaxHeight="80" SelectionMode="None" />
           <TextBox IsReadOnly="True" Header="Public wait page (QR / SMS)" Text="{x:Bind ViewModel.WaitPageUrl, Mode=OneWay}" />
           <TextBlock Text="{x:Bind ViewModel.OfflineHint, Mode=OneWay}" FontSize="12"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
