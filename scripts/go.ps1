@@ -253,8 +253,14 @@ if (-not $SkipGithub -and -not $SkipRelease) {
 curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
 ``````
 "@
-        $view = & gh release view $Tag --repo Ayden0726/repairos 2>$null
-        if ($LASTEXITCODE -eq 0) {
+        # PS 5.1 + ErrorAction Stop treats gh stderr ("release not found") as terminating.
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $null = & gh release view $Tag --repo Ayden0726/repairos 2>&1
+        $releaseExists = ($LASTEXITCODE -eq 0)
+        $ErrorActionPreference = $prevEap
+
+        if ($releaseExists) {
             if ($assets.Count -gt 0) {
                 & gh release upload $Tag @assets --repo Ayden0726/repairos --clobber
             }
