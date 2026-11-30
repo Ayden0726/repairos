@@ -31,6 +31,27 @@ $DistDir = Join-Path $Root "packaging\dist"
 $LogDir = Join-Path $Root "packaging\out\logs"
 $PublishLog = Join-Path $LogDir "publish-last.log"
 
+# Refresh PATH so winget-installed SDKs are visible in this shell
+$env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
+            [System.Environment]::GetEnvironmentVariable("Path", "User")
+
+if (-not (Test-Path $Proj)) {
+    throw "Client project missing: $Proj — are you in WorkshopOS repo root?"
+}
+
+$dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+if (-not $dotnet) {
+    throw @"
+dotnet not found on PATH.
+
+Install .NET 8 SDK + Visual Studio 2022 Desktop development with C#:
+  winget install --id Microsoft.DotNet.SDK.8 -e
+  winget install --id Microsoft.VisualStudio.2022.Community --override "--add Microsoft.VisualStudio.Workload.ManagedDesktop --includeRecommended --passive"
+
+Then open a NEW PowerShell and re-run this script.
+"@
+}
+
 New-Item -ItemType Directory -Force -Path $PublishDir, $DistDir, $LogDir | Out-Null
 if (Test-Path $PublishDir) { Get-ChildItem $PublishDir -Force | Remove-Item -Recurse -Force }
 
@@ -38,6 +59,7 @@ $Label = "$Version - $Codename"
 Write-Host "Workshop OS WinUI client $Label" -ForegroundColor Cyan
 Write-Host "  Project: $Proj"
 Write-Host "  Output:  $PublishDir"
+Write-Host "  dotnet:  $($dotnet.Source)"
 
 $publishArgs = @(
     "publish", $Proj,
@@ -53,7 +75,16 @@ $publishArgs = @(
 )
 
 & dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed. See $PublishLog" }
+if ($LASTEXITCODE -ne 0) {
+    throw @"
+dotnet publish failed. See $PublishLog
+
+Common fix on a fresh PC:
+  winget install --id Microsoft.DotNet.SDK.8 -e
+  winget install --id Microsoft.VisualStudio.2022.Community --override "--add Microsoft.VisualStudio.Workload.ManagedDesktop --includeRecommended --passive"
+Then open a NEW PowerShell and re-run.
+"@
+}
 
 $exe = Join-Path $PublishDir "WorkshopOS.Client.exe"
 if (-not (Test-Path $exe)) { throw "WorkshopOS.Client.exe was not produced." }

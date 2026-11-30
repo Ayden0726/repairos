@@ -1,7 +1,9 @@
-﻿# Alias for the full one-command path (pull, GitHub, start API, build Setup.exe).
-# Prefer:
-#   powershell -ExecutionPolicy Bypass -File .\scripts\do-everything.ps1
+﻿# Alias: build Windows client + push/update GitHub (Ayden0726/repairos).
+# Prefer the explicit name:
+#   powershell -ExecutionPolicy Bypass -File .\scripts\build-and-publish.ps1
+#
+# Full path (also starts API): do-everything.ps1
 
 $ErrorActionPreference = "Stop"
-& (Join-Path $PSScriptRoot "do-everything.ps1")
+& (Join-Path $PSScriptRoot "build-and-publish.ps1") @args
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
