@@ -1,11 +1,12 @@
-# Self-contained Windows bootstrap — paste or download, then run.
+# Self-contained Windows bootstrap - paste or download, then run.
 # Creates/updates %USERPROFILE%\WorkshopOS from a git bundle, then runs go.ps1.
 #
 #   powershell -ExecutionPolicy Bypass -File .\bootstrap-windows.ps1
 #   powershell -ExecutionPolicy Bypass -File .\bootstrap-windows.ps1 -BundleUrl 'https://...'
+# IMPORTANT: ASCII-only so Windows PowerShell 5.1 can parse it.
 
 param(
-    [string]$BundleUrl = "https://n.uguu.se/TpZWYEliyVrX.bundle",
+    [string]$BundleUrl = "PLACEHOLDER_BUNDLE_URL",
     [string]$InstallDir = ""
 )
 
@@ -18,6 +19,10 @@ Write-Host ""
 Write-Host "Workshop OS bootstrap" -ForegroundColor Cyan
 Write-Host "  Folder: $InstallDir"
 Write-Host "  Bundle: $BundleUrl"
+
+if ($BundleUrl -eq "PLACEHOLDER_BUNDLE_URL") {
+    throw "BundleUrl not set. Pass -BundleUrl or use the one-liner from the agent chat."
+}
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw "git is required. Install Git for Windows, open a NEW PowerShell, and re-run."
@@ -62,9 +67,9 @@ if (Test-Path (Split-Path $urlFile)) {
 
 $go = Join-Path $InstallDir "scripts\go.ps1"
 if (-not (Test-Path $go)) {
-    throw "scripts\go.ps1 missing after update — wrong bundle?"
+    throw "scripts\go.ps1 missing after update - wrong bundle?"
 }
 
-Write-Host "==> Running go.ps1 (GitHub · API · client)..." -ForegroundColor Cyan
+Write-Host "==> Running go.ps1 (GitHub / API / client)..." -ForegroundColor Cyan
 & powershell -NoProfile -ExecutionPolicy Bypass -File $go -SkipUpdate -InstallDir $InstallDir
 exit $LASTEXITCODE

@@ -1,6 +1,6 @@
-﻿# Push Workshop OS v2 to GitHub (Ayden0726/repairos).
+# Push Workshop OS v2 to GitHub (Ayden0726/repairos).
 # Run on YOUR machine with GitHub auth (gh auth login or Git Credential Manager).
-# Works after a git-bundle install — does not need an Origin remote.
+# Works after a git-bundle install - does not need an Origin remote.
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1
 #   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.16
@@ -46,7 +46,7 @@ Write-Host ""
 # Ensure we are on a branch (bundle fetch can leave HEAD detached)
 $head = (git rev-parse --abbrev-ref HEAD 2>$null)
 if (-not $head -or $head -eq "HEAD") {
-    Write-Host "  Detached HEAD — checking out $Branch" -ForegroundColor Yellow
+    Write-Host "  Detached HEAD - checking out $Branch" -ForegroundColor Yellow
     git checkout -B $Branch
 }
 

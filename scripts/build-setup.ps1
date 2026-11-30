@@ -1,4 +1,4 @@
-﻿# One command: build WorkshopOS-Setup-<version>.exe for the current VERSION.json.
+# One command: build WorkshopOS-Setup-<version>.exe for the current VERSION.json.
 # Needs: Windows 11, VS 2022 + .NET 8, Inno Setup 6 (for the .exe).
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\build-setup.ps1

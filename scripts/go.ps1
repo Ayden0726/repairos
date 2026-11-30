@@ -1,12 +1,13 @@
-# Workshop OS — ONE command that does everything on Windows.
+# Workshop OS - ONE command that does everything on Windows.
 #
 # From any PowerShell (not System32):
 #
 #   powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\WorkshopOS\scripts\go.ps1
 #
-# First time / update + build + GitHub + API (copy-paste one liner — see README).
+# First time / update + build + GitHub + API (copy-paste one liner - see README).
 #
-# Steps: refresh from latest bundle → GitHub push/release → start API → build client.
+# Steps: refresh from latest bundle -> GitHub push/release -> start API -> build client.
+# IMPORTANT: ASCII-only script body so Windows PowerShell 5.1 can parse it.
 
 param(
     [string]$BundleUrl = "",
@@ -55,7 +56,7 @@ Set-Location $Root
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Workshop OS — one command (update · GitHub · API · client)"
+Write-Host "  Workshop OS - one command (update / GitHub / API / client)"
 Write-Host "============================================================"
 Write-Host "  Folder: $Root"
 
@@ -76,7 +77,7 @@ if (-not $SkipUpdate) {
         }
     }
     if (-not $BundleUrl) {
-        Write-Host "    No bundle URL — skipping update (using local tree)." -ForegroundColor Yellow
+        Write-Host "    No bundle URL - skipping update (using local tree)." -ForegroundColor Yellow
     } else {
         $bundlePath = Join-Path $env:TEMP "workshopos-latest.bundle"
         Write-Host "    Downloading: $BundleUrl"
@@ -89,11 +90,11 @@ if (-not $SkipUpdate) {
 
         if (-not (Test-Path (Join-Path $Root ".git"))) {
             git init
-            # Empty repo — create main so reset has a branch to land on
+            # Empty repo - create main so reset has a branch to land on
             git checkout -b main 2>$null
         }
 
-        # Cannot fetch into a checked-out branch — fetch to FETCH_HEAD then hard-reset.
+        # Cannot fetch into a checked-out branch - fetch to FETCH_HEAD then hard-reset.
         git fetch $bundlePath main
         if ($LASTEXITCODE -ne 0) { throw "git fetch from bundle failed." }
         $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
@@ -127,7 +128,7 @@ if (-not $SkipUpdate) {
 }
 
 if (-not (Test-Path (Join-Path $Root "VERSION.json"))) {
-    throw "VERSION.json missing in $Root — update step failed or wrong folder."
+    throw "VERSION.json missing in $Root - update step failed or wrong folder."
 }
 
 $meta = Get-Content (Join-Path $Root "VERSION.json") -Raw | ConvertFrom-Json
@@ -146,15 +147,15 @@ if (-not $SkipGithub) {
         $auth = & gh auth status 2>&1 | Out-String
         if ($auth -notmatch "Logged in") {
             Write-Host ""
-            Write-Host "  GitHub login — browser will open." -ForegroundColor Yellow
-            Write-Host "  Choose: GitHub.com → HTTPS → Login with a web browser" -ForegroundColor Yellow
+            Write-Host "  GitHub login - browser will open." -ForegroundColor Yellow
+            Write-Host "  Choose: GitHub.com -> HTTPS -> Login with a web browser" -ForegroundColor Yellow
             Write-Host ""
             & gh auth login -h github.com -p https -w
             if ($LASTEXITCODE -ne 0) { throw "gh auth login failed." }
         }
         & gh auth setup-git 2>$null | Out-Null
     } else {
-        Write-Host "    gh unavailable — git will prompt for credentials." -ForegroundColor Yellow
+        Write-Host "    gh unavailable - git will prompt for credentials." -ForegroundColor Yellow
     }
 
     powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\sync-to-github.ps1") -ForceMain -Tag $Tag
@@ -171,7 +172,7 @@ if (-not $SkipApi) {
     # Ensure Node for the API
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
         if (-not (Ensure-Command "node" "OpenJS.NodeJS.LTS")) {
-            Write-Host "    Node not found — start-server script will try winget itself." -ForegroundColor Yellow
+            Write-Host "    Node not found - start-server script will try winget itself." -ForegroundColor Yellow
         }
     }
     $startScript = Join-Path $Root "scripts\start-server-windows.ps1"
@@ -202,7 +203,7 @@ if (-not $SkipApi) {
         Write-Host "  Connect page:  http://127.0.0.1:4781/connect"
         Write-Host "  **********************************************************" -ForegroundColor Green
     } else {
-        Write-Host "    API not ready yet — check the other PowerShell window." -ForegroundColor Yellow
+        Write-Host "    API not ready yet - check the other PowerShell window." -ForegroundColor Yellow
     }
 } else {
     Write-Step "3/5" "Skip API"
@@ -217,7 +218,7 @@ if (-not $SkipBuild) {
             throw "Install .NET 8 SDK from https://dotnet.microsoft.com/download/dotnet/8.0 then re-run."
         }
         if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-            throw ".NET installed — open a NEW PowerShell and re-run go.ps1 (PATH needs refresh)."
+            throw ".NET installed - open a NEW PowerShell and re-run go.ps1 (PATH needs refresh)."
         }
     }
     powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\build-setup.ps1")
@@ -240,12 +241,12 @@ if (-not $SkipGithub -and -not $SkipRelease) {
         if (Test-Path $zip) { $assets += $zip }
         if (Test-Path $setup) { $assets += $setup }
         $notes = @"
-## Workshop OS $Version — $Codename
+## Workshop OS $Version - $Codename
 
 ### On this PC
 1. API should already be running (pairing code above)
 2. Install Setup.exe or unzip the client
-3. Open the app → **Use this PC** → owner setup
+3. Open the app -> Use this PC -> owner setup
 
 ### Linux server
 ``````bash
@@ -266,7 +267,7 @@ curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get
         if ($LASTEXITCODE -eq 0) {
             Write-Host "    Release: https://github.com/Ayden0726/repairos/releases/tag/$Tag" -ForegroundColor Green
         } else {
-            Write-Host "    Release upload skipped/failed — code/tag are on GitHub." -ForegroundColor Yellow
+            Write-Host "    Release upload skipped/failed - code/tag are on GitHub." -ForegroundColor Yellow
         }
     }
 }
@@ -289,5 +290,5 @@ if (Test-Path $setup) {
 if (Test-Path $exe) {
     Write-Host "  Run app:  $exe" -ForegroundColor Green
 }
-Write-Host "  Leave the API window open → open the client → Use this PC"
+Write-Host "  Leave the API window open -> open the client -> Use this PC"
 Write-Host ""

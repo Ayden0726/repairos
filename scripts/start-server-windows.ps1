@@ -1,4 +1,4 @@
-﻿# Start Workshop OS API on this Windows PC (single-PC / PGlite mode).
+# Start Workshop OS API on this Windows PC (single-PC / PGlite mode).
 # Installs Node.js LTS via winget when npm is missing, then npm install + start.
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1

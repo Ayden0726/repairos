@@ -1,4 +1,4 @@
-﻿# Build the native WinUI 3 Workshop OS Windows client (unpackaged win-x64).
+# Build the native WinUI 3 Workshop OS Windows client (unpackaged win-x64).
 # Run on Windows 11 with Visual Studio 2022 + Windows App SDK / .NET 8 Desktop workload.
 #
 #   powershell -ExecutionPolicy Bypass -File .\packaging\build-client.ps1
@@ -36,7 +36,7 @@ $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";
             [System.Environment]::GetEnvironmentVariable("Path", "User")
 
 if (-not (Test-Path $Proj)) {
-    throw "Client project missing: $Proj — are you in WorkshopOS repo root?"
+    throw "Client project missing: $Proj - are you in WorkshopOS repo root?"
 }
 
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
