@@ -2274,8 +2274,7 @@ public partial class JobDetailViewModel : ObservableObject
         try
         {
             await _api.CheckInPackAsync(JobId);
-            if (PrintLabelAfter || true)
-                await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", "Job label", JobId);
+            await _api.EnqueuePrintAsync("label", $"/api/jobs/{Uri.EscapeDataString(JobId)}/label.pdf", "Job label", JobId);
             Info = "Check-in pack: terms + SMS + label queued.";
             await LoadAsync();
         }
@@ -2450,8 +2449,7 @@ public partial class InventoryViewModel : ObservableObject
         Info = $"Editing {part.Name}";
     }
 
-    [RelayCommand]
-    private void ClearForm()
+    public void ClearForm()
     {
         EditingPartId = null;
         NewSku = NewBarcode = NewName = NewModels = NewSell = NewBin = NewSupplier = "";
