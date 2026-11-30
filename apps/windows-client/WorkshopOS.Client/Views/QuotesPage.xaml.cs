@@ -24,7 +24,7 @@ public sealed partial class QuotesPage : Page
     {
         base.OnNavigatedTo(e);
         if (e.Parameter is string hint && hint == "new")
-            ViewModel.Info = "Create a soft quote below, then open it to attach parts and print.";
+            ViewModel.Info = "Create a quote below, then open it to search parts, add labour, Issue, and print.";
     }
 
     private void Brand_SelectionChanged(object sender, SelectionChangedEventArgs e) =>

@@ -499,6 +499,12 @@ public sealed class ApiClient
         return GetAsync<HomeDashboardDto>(path);
     }
 
+    public Task<HomeWeekCalendarDto> GetHomeCalendarAsync(string? start = null)
+    {
+        var path = "/api/home/calendar" + (string.IsNullOrWhiteSpace(start) ? "" : $"?start={Uri.EscapeDataString(start)}");
+        return GetAsync<HomeWeekCalendarDto>(path);
+    }
+
     public Task<DeviceCatalogDto> GetDeviceCatalogAsync() => GetAsync<DeviceCatalogDto>("/api/device-catalog");
 
     public Task<object> CheckInPackAsync(string jobId, bool sms = true, bool terms = true) =>
@@ -559,7 +565,8 @@ public sealed class ApiClient
         return GetAsync<InventoryBrowseDto>(path);
     }
 
-    public Task CreatePartAsync(object body) => PostAsync("/api/parts", body);
+    public Task<CreatePartResponseDto> CreatePartAsync(object body) =>
+        PostAsync<CreatePartResponseDto>("/api/parts", body);
 
     public Task PatchPartAsync(string id, object body) =>
         PatchAsync($"/api/parts/{Uri.EscapeDataString(id)}", body);

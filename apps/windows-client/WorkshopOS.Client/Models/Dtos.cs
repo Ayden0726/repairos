@@ -1116,6 +1116,29 @@ public sealed class HomeAppointmentDto
     }
 }
 
+public sealed class HomeWeekCalendarDto
+{
+    [JsonPropertyName("start")] public string Start { get; set; } = "";
+    [JsonPropertyName("days")] public List<HomeCalendarDayDto> Days { get; set; } = new();
+}
+
+public sealed class HomeCalendarDayDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("weekday")] public string Weekday { get; set; } = "";
+    [JsonPropertyName("dayNum")] public string DayNum { get; set; } = "";
+    [JsonPropertyName("isToday")] public bool IsToday { get; set; }
+    [JsonPropertyName("appointmentCount")] public int AppointmentCount { get; set; }
+    [JsonPropertyName("dueCount")] public int DueCount { get; set; }
+    [JsonPropertyName("appointments")] public List<HomeAppointmentDto> Appointments { get; set; } = new();
+    [JsonPropertyName("dueJobs")] public List<HomeJobDto> DueJobs { get; set; } = new();
+
+    public string CountLabel =>
+        AppointmentCount + DueCount == 0 ? "—" : $"{AppointmentCount}b · {DueCount}d";
+
+    public string TodayMark => IsToday ? "Today" : "";
+}
+
 public sealed class HomeJobDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -1165,6 +1188,13 @@ public sealed class InventoryBrowseDto
     [JsonPropertyName("parts")] public List<InventoryPartDto> Parts { get; set; } = new();
 }
 
+public sealed class CreatePartResponseDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("barcode")] public string Barcode { get; set; } = "";
+}
+
 public sealed class InventoryPartDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -1183,6 +1213,8 @@ public sealed class InventoryPartDto
     [JsonPropertyName("low")] public bool Low { get; set; }
 
     public string CostLabel => $"A${CostCents / 100.0:0.00}";
+    public string SellLabel => SellCents is null ? "Sell --" : $"Sell A${SellCents.Value / 100.0:0.00}";
+    public string PriceSearchLine => $"{Name} · {Sku} · {CostLabel} · {SellLabel} · avail {Available}";
     public string LowLabel => Low ? "LOW STOCK" : "";
 }
 

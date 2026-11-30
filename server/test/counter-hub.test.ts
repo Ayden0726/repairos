@@ -32,40 +32,51 @@ afterAll(async () => {
 });
 
 describe("counter hub 2.0.12", () => {
-  it("home dashboard, soft quote convert, checklist seed, inventory browse", async () => {
+  it("home dashboard, proper quote, checklist seed, inventory browse", async () => {
     const home = await api("GET", "/api/home");
     expect(home.status).toBe(200);
     expect(home.json.day).toBeTruthy();
     expect(Array.isArray(home.json.reminders)).toBe(true);
     expect(home.json.counts).toBeTruthy();
 
-    const soft = await api("POST", "/api/quotes/soft", {
-      customer: { name: "Sam Soft", phone: "0400222000" },
+    const week = await api("GET", "/api/home/calendar");
+    expect(week.status).toBe(200);
+    expect(week.json.days).toHaveLength(7);
+
+    const quote = await api("POST", "/api/quotes/soft", {
+      customer: { name: "Sam Quote", phone: "0400222000" },
       deviceType: "phone",
       brand: "Apple",
       model: "iPhone 14",
-      fault: "Cracked OLED — quote only",
+      fault: "Cracked OLED — proper quote",
       expiresInDays: 14,
     });
-    expect(soft.status).toBe(200);
-    expect(soft.json.quoteOnly).toBe(true);
-    expect(soft.json.quoteId).toBeTruthy();
+    expect(quote.status).toBe(200);
+    expect(quote.json.quoteOnly).toBe(false);
+    expect(quote.json.quoteId).toBeTruthy();
 
     const jobs = await api("GET", "/api/jobs");
     expect(jobs.status).toBe(200);
-    expect(jobs.json.jobs.some((j: { id: string }) => j.id === soft.json.id)).toBe(false);
+    expect(jobs.json.jobs.some((j: { id: string }) => j.id === quote.json.id)).toBe(true);
 
-    const quoteJobs = await api("GET", "/api/jobs?filter=quotes");
-    expect(quoteJobs.status).toBe(200);
-    expect(quoteJobs.json.jobs.some((j: { id: string }) => j.id === soft.json.id)).toBe(true);
-
-    const convert = await api("POST", `/api/jobs/${soft.json.id}/convert-ticket`, {});
-    expect(convert.status).toBe(200);
-    expect(convert.json.quoteOnly).toBe(false);
-
-    const seed = await api("POST", `/api/jobs/${soft.json.id}/checks/seed`, { templateKey: "screen" });
+    const seed = await api("POST", `/api/jobs/${quote.json.id}/checks/seed`, { templateKey: "screen" });
     expect(seed.status).toBe(200);
     expect(seed.json.added).toBeGreaterThan(0);
+
+    const autoSku = await api("POST", "/api/parts", {
+      name: "Auto SKU battery",
+      models: "iPhone 14",
+      costCents: 4500,
+      bin: "B2",
+      reorderPoint: 1,
+    });
+    expect(autoSku.status).toBe(200);
+    expect(autoSku.json.sku).toMatch(/^P-/);
+    expect(autoSku.json.barcode).toBe(autoSku.json.sku);
+
+    const search = await api("GET", `/api/parts?q=${encodeURIComponent("Auto SKU")}`);
+    expect(search.status).toBe(200);
+    expect(search.json.parts.some((p: { sku: string }) => p.sku === autoSku.json.sku)).toBe(true);
 
     const part = await api("POST", "/api/parts", {
       sku: "OLED-14",

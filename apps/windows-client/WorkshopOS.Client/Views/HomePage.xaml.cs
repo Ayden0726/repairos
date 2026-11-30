@@ -22,6 +22,12 @@ public sealed partial class HomePage : Page
     private void WalkIn_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(QueuePage));
     private void Calendar_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(CalendarPage));
 
+    private async void CalendarDay_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string day })
+            await ViewModel.SelectCalendarDayAsync(day);
+    }
+
     private void Job_Click(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is HomeJobDto job)

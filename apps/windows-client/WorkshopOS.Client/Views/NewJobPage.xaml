@@ -7,7 +7,7 @@
     <StackPanel MaxWidth="780" Spacing="14">
       <StackPanel Spacing="4">
         <TextBlock Text="Book in a repair" FontSize="26" FontWeight="SemiBold" />
-        <TextBlock Text="Counter intake: customer → brand &amp; model → photos → function tests → brief fault → check in. Soft quotes that stay off the floor live under Quotes."
+        <TextBlock Text="Counter intake: customer → brand &amp; model → photos → function tests → brief fault → check in. For a price-first quote without full intake, use Quotes on Home."
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
       </StackPanel>
 

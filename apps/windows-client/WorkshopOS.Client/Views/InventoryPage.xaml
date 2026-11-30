@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4">
           <TextBlock Text="Inventory" FontSize="24" FontWeight="SemiBold" />
-          <TextBlock Text="Search by SKU, filter by device, receive stock, run stocktake, and print labels. Add or edit a part with the button — no cluttered form on this page."
+          <TextBlock Text="Empty until you add stock. Search by SKU, name, model, or supplier to find cost and sell prices. New parts get an auto SKU if you leave it blank."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
@@ -23,10 +23,10 @@
       </Grid>
 
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <TextBox Width="200" PlaceholderText="Search SKU / name" Text="{x:Bind ViewModel.Query, Mode=TwoWay}" />
-        <TextBox Width="160" PlaceholderText="Device / model" Text="{x:Bind ViewModel.ModelFilter, Mode=TwoWay}" />
+        <TextBox Width="260" PlaceholderText="Search SKU / name / model / price lookup" Text="{x:Bind ViewModel.Query, Mode=TwoWay}" />
+        <TextBox Width="160" PlaceholderText="Device / model filter" Text="{x:Bind ViewModel.ModelFilter, Mode=TwoWay}" />
         <CheckBox Content="Low stock only" IsChecked="{x:Bind ViewModel.LowOnly, Mode=TwoWay}" VerticalAlignment="Center" />
-        <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
+        <Button Content="Search" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
       </StackPanel>
 
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
@@ -55,10 +55,9 @@
                   </TextBlock>
                   <TextBlock FontSize="12">
                     <Run Text="On hand " /><Run Text="{x:Bind OnHand}" />
-                    <Run Text=" · Reserved " /><Run Text="{x:Bind Reserved}" />
                     <Run Text=" · Available " /><Run Text="{x:Bind Available}" />
-                    <Run Text=" · Reorder " /><Run Text="{x:Bind ReorderPoint}" />
-                    <Run Text=" · Cost " /><Run Text="{x:Bind CostLabel}" />
+                    <Run Text=" · " /><Run Text="{x:Bind CostLabel}" />
+                    <Run Text=" · " /><Run Text="{x:Bind SellLabel}" />
                   </TextBlock>
                   <TextBlock Text="{x:Bind LowLabel}" Foreground="{ThemeResource WorkshopDangerBrush}" FontSize="12" />
                 </StackPanel>

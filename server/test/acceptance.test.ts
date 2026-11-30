@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/create-app.js";
+import { seedSamplePartsForTests } from "../src/commands.js";
 import { openMemory } from "../src/db.js";
 import type { FastifyInstance } from "fastify";
 
@@ -83,6 +84,11 @@ beforeAll(async () => {
   expect(setupAgain.status).toBe(200);
   expect(setupAgain.json.token).toBeTruthy();
   owner = setupAgain.json.token;
+  // Sample parts are not seeded for real shops — load them only for this acceptance suite (after final setup).
+  await seedSamplePartsForTests(db);
+  const emptyCheck = await api("GET", "/api/parts", owner);
+  expect(emptyCheck.status).toBe(200);
+  expect(emptyCheck.json.parts.some((p: { id: string }) => p.id === "part-ip13-oled")).toBe(true);
   const health = await api("GET", "/health", null);
   expect(health.status).toBe(200);
   expect(health.json.version).toBeTruthy();
@@ -132,7 +138,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect((await api("GET", "/api/reports/profit", tech)).status).toBe(403);
     const published = await api("POST", "/api/terms/publish", owner, { legalReviewConfirmed: true });
     expect(published.status).toBe(200);
-
     const booked = await api("POST", "/api/appointments", owner, {
       customerName: "Casey Customer",
       customerPhone: PHONE,
@@ -150,7 +155,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
     const scheduleAfter = await api("GET", "/api/schedule?date=2026-11-26", owner);
     expect(scheduleAfter.json.appointments).toHaveLength(0);
     expect(scheduleAfter.json.workloadMinutes).toBe(0);
-
     const other = await api("POST", "/api/jobs", owner, {
       customer: { name: "Other Person", phone: "0499000000" },
       deviceType: "phone",
@@ -159,7 +163,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
       fault: "Secret other fault",
       intakeMode: "assessment",
     });
-
     expect((await api("POST", `/api/jobs/${job.json.id}/terms`, owner, { method: "print" })).status).toBe(200);
     const link = await api("POST", `/api/jobs/${job.json.id}/signing-links`, owner, { document: "intake" });
     const page = await app.inject({ method: "GET", url: `/c/${link.json.url.split("/c/")[1]}` });
@@ -172,7 +175,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect(signed.raw.toString()).toContain("hand this screen back");
     const replay = await api("POST", `/c/${link.json.url.split("/c/")[1]}`, null, { signerName: "Casey Customer", imageBase64: PNG });
     expect(replay.status).toBe(409);
-
     await api("POST", `/api/jobs/${job.json.id}/tray`, owner, { location: "B-04" });
     const label = await api("GET", `/api/jobs/${job.json.id}/label.pdf`, owner);
     expect(label.status).toBe(200);
@@ -182,7 +184,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect(labelText).toContain("B-04");
     expect(labelText).not.toContain(PHONE);
     expect(labelText).not.toContain("Casey");
-
     const screen = await api("POST", `/api/jobs/${job.json.id}/quote/scan`, owner, { barcode: "9310000000013" });
     expect(screen.status).toBe(200);
     await api("POST", `/api/jobs/${job.json.id}/quote/scan`, owner, { barcode: "9310000000020", presetId: "preset-ip13-soft-oled" });
@@ -194,19 +195,16 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect(issued.json.partsCents).toBe(8800);
     expect(issued.json.labourCents).toBe(5000);
     expect(issued.json.totalCents).toBe(13800);
-
     const diag = await api("POST", `/api/jobs/${job.json.id}/payments/diagnostic`, owner, { amountCents: 3000, method: "cash" }, { "idempotency-key": "diag-1" });
     expect(diag.status).toBe(200);
     const diagAgain = await api("POST", `/api/jobs/${job.json.id}/payments/diagnostic`, owner, { amountCents: 3000, method: "cash" }, { "idempotency-key": "diag-1" });
     expect(diagAgain.json.paymentId).toBe(diag.json.paymentId);
-
     const approved = await api("POST", `/api/jobs/${job.json.id}/quote/approve`, owner, {}, { "idempotency-key": "approve-1" });
     expect(approved.status).toBe(200);
     const detail = await api("GET", `/api/jobs/${job.json.id}`, owner);
     expect(detail.json.money.squareRepairCents).toBe(10800);
     expect(detail.json.money.revenueCents).toBe(13800);
     expect(detail.json.job.tray).toBe("B-04");
-
     const checkout = await api("POST", `/api/invoices/${approved.json.invoiceId}/terminal`, owner, {}, { "idempotency-key": "chk-1" });
     expect(checkout.json.amountCents).toBe(10800);
     expect(checkout.json.currency).toBe("AUD");
@@ -216,7 +214,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect(confirmed.json.status).toBe("confirmed");
     const confirmedAgain = await api("POST", "/api/square/sandbox/confirm", owner, { checkoutId: checkout.json.checkoutId });
     expect(confirmedAgain.json.replay).toBe(true);
-
     const raw = JSON.stringify({ checkoutId: checkout.json.checkoutId, paymentId: confirmed.json.paymentId ? `pay_${checkout.json.checkoutId}` : `pay_${checkout.json.checkoutId}`, amountCents: 10800, currency: "AUD", status: "COMPLETED" });
     const signature = createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
     const hook = await app.inject({ method: "POST", url: "/api/webhooks/square", headers: { "content-type": "application/json", "x-workshop-signature": signature }, payload: raw });
@@ -229,7 +226,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
       payload: raw,
     });
     expect(badHook.statusCode).toBe(401);
-
     const paid = await api("GET", `/api/jobs/${job.json.id}`, owner);
     expect(paid.json.money.squareRepairCents).toBe(0);
 
@@ -244,7 +240,6 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect(sms.json.status).toBe("simulated");
     const smsAgain = await api("POST", `/api/jobs/${job.json.id}/messages`, owner, { template: "ready" });
     expect(smsAgain.json.duplicate).toBe(true);
-
     const invoice = await api("GET", `/api/jobs/${job.json.id}/invoice.pdf`, owner);
     expect(invoice.raw.subarray(0, 4).toString()).toBe("%PDF");
     const handed = await api("POST", `/api/jobs/${job.json.id}/handover`, owner, { collectorName: "Casey Customer", accessories: "Case", discrepancies: "", balanceAcknowledged: true });
@@ -259,11 +254,9 @@ describe("iPhone 13 soft OLED acceptance", () => {
     expect(closed.json.payments.some((row: { kind: string; sandbox: number }) => row.kind === "repair" && row.sandbox === 1)).toBe(true);
     const secondView = await api("GET", `/api/jobs/${job.json.number}`, tech);
     expect(secondView.json.job.number).toBe(job.json.number);
-
     await api("PUT", "/api/settings/pricing", owner, { shopMarkupBps: 5000, gstRegistered: true, gstRateBps: 1000, defaultLabourCents: 8000 });
     const frozen = await api("GET", `/api/jobs/${job.json.id}`, owner);
     expect(frozen.json.invoice.total_cents).toBe(13800);
-
     const refund = await api("POST", `/api/payments/${diag.json.paymentId}/refund`, owner, { amountCents: 3000 }, { "idempotency-key": "refund-diag" });
     expect(refund.status).toBe(200);
     const afterRefund = await api("GET", `/api/jobs/${job.json.id}`, owner);

@@ -4,26 +4,27 @@
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="16">
-    <StackPanel Spacing="12" MaxWidth="860">
+    <StackPanel Spacing="12" MaxWidth="920">
       <StackPanel Spacing="4">
         <TextBlock Text="Quotes" FontSize="24" FontWeight="SemiBold" />
-        <TextBlock Text="Create a soft quote (off the floor). Open it to scan parts for a proper price, issue, print the PDF, then convert to a ticket when the customer approves."
+        <TextBlock Text="Create a proper quote ticket, open it to search or scan parts for sell prices, add labour, then Issue and Approve. Same flow as before — clearer and on the floor."
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         <TextBlock Text="{x:Bind ViewModel.GuideHint, Mode=OneWay}" FontSize="12"
                    Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       </StackPanel>
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" CornerRadius="10" Padding="12">
-        <StackPanel Spacing="8">
-          <TextBlock Text="New soft quote" FontWeight="SemiBold" />
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="New quote" FontWeight="SemiBold" FontSize="16" />
           <Grid ColumnSpacing="10">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <TextBox Header="Customer name *" Text="{x:Bind ViewModel.NewName, Mode=TwoWay}" />
-            <TextBox Grid.Column="1" Header="Phone" Text="{x:Bind ViewModel.NewPhone, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Phone" Text="{x:Bind ViewModel.NewPhone, Mode=TwoWay}"
+                     PlaceholderText="04…" />
           </Grid>
           <Grid ColumnSpacing="10">
             <Grid.ColumnDefinitions>
@@ -41,13 +42,13 @@
                       SelectedItem="{x:Bind ViewModel.SelectedModel, Mode=TwoWay}"
                       IsEditable="True"
                       HorizontalAlignment="Stretch" />
-            <TextBox Grid.Column="2" Header="Expires days" Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
+            <TextBox Grid.Column="2" Header="Expires (days)" Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
           </Grid>
-          <TextBox Header="Brief description *" Text="{x:Bind ViewModel.NewFault, Mode=TwoWay}"
-                   PlaceholderText="Cracked screen — Soft OLED quote" />
-          <TextBlock Text="After create: open the quote → scan parts → Issue → Print PDF. Labour guide uses typical AU shop ranges; part sell prices come from inventory."
+          <TextBox Header="Fault / brief *" Text="{x:Bind ViewModel.NewFault, Mode=TwoWay}"
+                   PlaceholderText="e.g. Cracked screen — Soft OLED quote" />
+          <TextBlock Text="Next: Open the quote → search inventory for part prices (or scan barcode) → add labour → Issue → Print PDF → Approve when the customer accepts."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-          <Button Content="Create soft quote" Command="{x:Bind ViewModel.CreateSoftQuoteCommand}"
+          <Button Content="Create quote" Command="{x:Bind ViewModel.CreateSoftQuoteCommand}"
                   Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
@@ -67,7 +68,7 @@
       <ListView ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}" SelectionMode="None">
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="models:QuoteDeckItemDto">
-            <Border Padding="10,8" Margin="0,0,0,8" Background="{ThemeResource WorkshopPageBackgroundBrush}"
+            <Border Padding="12,10" Margin="0,0,0,8" Background="{ThemeResource WorkshopPageBackgroundBrush}"
                     BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" CornerRadius="8">
               <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>

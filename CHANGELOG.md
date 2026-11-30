@@ -2,6 +2,14 @@
 
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
+## 2.0.17 — Quote Desk (2026-12-01)
+
+- **Proper quotes:** New quotes are floor tickets (diagnosing + draft quote), not soft/off-floor quotes. Same Issue → Approve → PDF flow, clearer copy.
+- **Home:** New Ticket button restored; visual week calendar strip with bookings and due counts.
+- **Inventory:** Fresh shops start with no sample parts. SKUs auto-generate (`P-…`) when left blank; search by SKU/name/model/supplier for cost and sell prices.
+- **Quote desk:** Search inventory prices on the ticket (or scan barcode), then labour, Issue, Approve.
+- API / client version `2.0.17`.
+
 ## 2.0.16 — Ops Complete (2026-11-30)
 
 - **SMS polish:** health + recent status labels (sent / failed / simulated) on Owner hub and tickets.

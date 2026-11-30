@@ -1466,6 +1466,7 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string noteText = "";
     [ObservableProperty] private string trayLocation = "";
     [ObservableProperty] private string scanBarcode = "";
+    [ObservableProperty] private string partSearchQuery = "";
     [ObservableProperty] private string collectorName = "";
     [ObservableProperty] private string statusText = "";
     [ObservableProperty] private string stageText = "";
@@ -1519,6 +1520,7 @@ public partial class JobDetailViewModel : ObservableObject
     public ObservableCollection<QuoteLineDto> QuoteLines { get; } = new();
     public ObservableCollection<LabourChoiceDto> LabourChoices { get; } = new();
     public ObservableCollection<QuoteTemplateDto> QuoteTemplates { get; } = new();
+    public ObservableCollection<InventoryPartDto> PartSearchResults { get; } = new();
     public ObservableCollection<string> CustomerHistoryLines { get; } = new();
     public ObservableCollection<PhotoCompareItemDto> IntakePhotos { get; } = new();
     public ObservableCollection<PhotoCompareItemDto> HandoverPhotos { get; } = new();
@@ -1554,10 +1556,10 @@ public partial class JobDetailViewModel : ObservableObject
             NextActionText = Bundle.Workflow?.NextAction ?? Bundle.Job.NextAction ?? TicketLabels.Status(Bundle.Job.Status);
             DeviceSummary = $"{Bundle.Job.DeviceType ?? "device"} · IMEI {Bundle.Job.Imei ?? "—"} · S/N {Bundle.Job.SerialNumber ?? "—"}";
             IsSoftQuote = Bundle.Job.IsSoftQuote;
-            SoftQuoteVisibility = IsSoftQuote ? Visibility.Visible : Visibility.Collapsed;
+            SoftQuoteVisibility = Visibility.Collapsed;
             IntakeSummary =
                 $"Priority: {Bundle.Workflow?.PriorityLabel ?? TicketLabels.Priority(Bundle.Job.Priority)}"
-                + (IsSoftQuote ? " · Soft quote (not on floor)" : "")
+                + (IsSoftQuote ? " · Legacy soft quote" : "")
                 + $" · Intake: {(Bundle.Job.IntakeMode == "repair" ? "Accepted for repair" : "Assessment")}"
                 + (string.IsNullOrWhiteSpace(Bundle.Job.Damage) ? "" : $" · Damage: {Bundle.Job.Damage}")
                 + (string.IsNullOrWhiteSpace(Bundle.Job.Accessories) ? "" : $" · Acc: {Bundle.Job.Accessories}")
@@ -1732,6 +1734,36 @@ public partial class JobDetailViewModel : ObservableObject
     [RelayCommand] private async Task ScanPartAsync()
     {
         await ScanPartInternalAsync(ScanBarcode.Trim());
+    }
+
+    [RelayCommand]
+    private async Task SearchPartsAsync()
+    {
+        Error = null;
+        try
+        {
+            var q = PartSearchQuery.Trim();
+            if (string.IsNullOrWhiteSpace(q))
+            {
+                Error = "Type a part name, SKU, or model to find sell prices.";
+                return;
+            }
+            var response = await _api.BrowseInventoryAsync(q);
+            PartSearchResults.Clear();
+            foreach (var part in response.Parts) PartSearchResults.Add(part);
+            Info = PartSearchResults.Count == 0
+                ? "No parts matched — add stock under Inventory, or try another search."
+                : $"Found {PartSearchResults.Count} part(s). Tap Add to put one on the quote.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AttachSearchedPartAsync(InventoryPartDto? part)
+    {
+        if (part is null) return;
+        var code = string.IsNullOrWhiteSpace(part.Barcode) ? part.Sku : part.Barcode;
+        await ScanPartInternalAsync(code);
     }
 
     private async Task ScanPartInternalAsync(string barcode, string? presetId = null, long? authorisedLabourCents = null)
@@ -2474,10 +2506,10 @@ public partial class InventoryViewModel : ObservableObject
             var reorder = int.TryParse(NewReorder, out var rp) ? rp : 0;
             if (string.IsNullOrWhiteSpace(EditingPartId))
             {
-                await _api.CreatePartAsync(new
+                var created = await _api.CreatePartAsync(new
                 {
-                    sku = NewSku.Trim(),
-                    barcode = string.IsNullOrWhiteSpace(NewBarcode) ? NewSku.Trim() : NewBarcode.Trim(),
+                    sku = string.IsNullOrWhiteSpace(NewSku) ? null : NewSku.Trim(),
+                    barcode = string.IsNullOrWhiteSpace(NewBarcode) ? null : NewBarcode.Trim(),
                     name = NewName.Trim(),
                     models = NewModels.Trim(),
                     supplier = NewSupplier.Trim(),
@@ -2486,7 +2518,9 @@ public partial class InventoryViewModel : ObservableObject
                     bin = NewBin.Trim(),
                     reorderPoint = reorder,
                 });
-                Info = "Part created.";
+                Info = string.IsNullOrWhiteSpace(created.Sku)
+                    ? "Part created."
+                    : $"Part created · SKU {created.Sku}";
             }
             else
             {
@@ -2846,7 +2880,7 @@ public partial class QuotesViewModel : ObservableObject
                 fault = NewFault.Trim(),
                 expiresInDays = days,
             });
-            Info = $"Soft quote {created.Number} created — open it to scan parts, issue, and print."
+            Info = $"Quote {created.Number} created — open it to search/scan parts, add labour, Issue, and print."
                 + (created.ExpiresOn is null ? "" : $" Expires {created.ExpiresOn}.");
             NewName = NewPhone = NewFault = "";
             await LoadAsync();
@@ -2955,6 +2989,7 @@ public partial class HomeViewModel : ObservableObject
     public ObservableCollection<DaySheetShopDto> DaySheetShops { get; } = new();
     public ObservableCollection<HandoffNoteDto> OpenHandoffs { get; } = new();
     public ObservableCollection<TourStepDto> TourSteps { get; } = new();
+    public ObservableCollection<HomeCalendarDayDto> CalendarDays { get; } = new();
     [ObservableProperty] private string greeting = "Hello";
     [ObservableProperty] private string subtitle = "Shop floor snapshot";
     [ObservableProperty] private string appointmentsHeader = "";
@@ -2968,6 +3003,7 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty] private int tourIndex;
     [ObservableProperty] private Visibility tourPanelVisibility = Visibility.Collapsed;
     [ObservableProperty] private string? lastConvertedJobId;
+    [ObservableProperty] private string selectedCalendarDay = "";
     [ObservableProperty] private string? error;
 
     private string BuildGreeting()
@@ -2999,7 +3035,8 @@ public partial class HomeViewModel : ObservableObject
         {
             var home = await _api.GetHomeAsync();
             Subtitle = $"Brisbane · {home.Day} · {home.Counts.Open} open · {home.Counts.Ready} ready · {home.Counts.Appointments} bookings";
-            AppointmentsHeader = home.Appointments.Count == 0 ? "No appointments today" : $"{home.Appointments.Count} booking(s)";
+            SelectedCalendarDay = home.Day;
+            AppointmentsHeader = home.Appointments.Count == 0 ? $"No appointments · {home.Day}" : $"{home.Appointments.Count} booking(s) · {home.Day}";
             OpenHeader = $"{home.Counts.Open} on the floor";
             ReadyHeader = home.Counts.Ready > 0
                 ? $"{home.Counts.Ready} ready for pickup · {home.Counts.Overdue} overdue · {home.Counts.LowStock} low stock · {home.Counts.QuotesWaiting} quotes waiting"
@@ -3008,6 +3045,13 @@ public partial class HomeViewModel : ObservableObject
             foreach (var row in home.Appointments) Appointments.Add(row);
             DueJobs.Clear();
             foreach (var row in home.DueJobs) DueJobs.Add(row);
+            try
+            {
+                var week = await _api.GetHomeCalendarAsync(home.Day);
+                CalendarDays.Clear();
+                foreach (var day in week.Days) CalendarDays.Add(day);
+            }
+            catch { /* calendar strip optional */ }
             OpenJobs.Clear();
             foreach (var row in home.OpenJobs) OpenJobs.Add(row);
             Reminders.Clear();
@@ -3109,6 +3153,24 @@ public partial class HomeViewModel : ObservableObject
             await _api.ConvertAppointmentAsync(appointmentId);
             LastConvertedJobId = null;
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SelectCalendarDayAsync(string day)
+    {
+        if (string.IsNullOrWhiteSpace(day)) return;
+        SelectedCalendarDay = day;
+        try
+        {
+            var home = await _api.GetHomeAsync(day);
+            AppointmentsHeader = home.Appointments.Count == 0
+                ? $"No appointments · {day}"
+                : $"{home.Appointments.Count} booking(s) · {day}";
+            Appointments.Clear();
+            foreach (var row in home.Appointments) Appointments.Add(row);
+            DueJobs.Clear();
+            foreach (var row in home.DueJobs) DueJobs.Add(row);
         }
         catch (Exception ex) { Error = ex.Message; }
     }

@@ -1,5 +1,5 @@
 /**
- * Counter Hub (2.0.12) — home dashboard, soft quotes, checklists, inventory helpers.
+ * Counter Hub — home dashboard, proper quotes, checklists, inventory helpers.
  */
 import { formatAud, can } from "@workshop/domain";
 import type { Db } from "./db.js";
@@ -205,6 +205,32 @@ export async function homeDashboard(db: Db, day?: string) {
   };
 }
 
+/** Week strip for the home visual calendar (Brisbane dates). */
+export async function homeWeekCalendar(db: Db, startDay?: string) {
+  const start = (startDay || brisbaneToday()).slice(0, 10);
+  const startDate = new Date(`${start}T12:00:00+10:00`);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(startDate.getTime() + i * 86400000);
+    const iso = d.toISOString().slice(0, 10);
+    const agenda = await dayAgenda(db, iso);
+    const weekday = d.toLocaleDateString("en-AU", { weekday: "short", timeZone: "Australia/Brisbane" });
+    const dayNum = d.toLocaleDateString("en-AU", { day: "numeric", timeZone: "Australia/Brisbane" });
+    days.push({
+      day: iso,
+      weekday,
+      dayNum,
+      isToday: iso === brisbaneToday(),
+      appointmentCount: agenda.appointments.length,
+      dueCount: agenda.jobs.length,
+      appointments: agenda.appointments,
+      dueJobs: agenda.jobs,
+    });
+  }
+  return { start, days };
+}
+
+/** Create a proper floor quote ticket (not a soft/off-floor quote). */
 export async function createSoftQuote(
   db: Db,
   actor: Actor,
@@ -235,9 +261,10 @@ export async function createSoftQuote(
     accessories: input.accessories,
     intakeMode: "assessment",
   });
-  await db.query(`UPDATE jobs SET quote_only = 1, status = 'diagnosing', next_action = $2, updated_at = $3 WHERE id = $1`, [
+  // Proper quote: stays on the floor as diagnosing with a draft quote (no soft quote_only flag).
+  await db.query(`UPDATE jobs SET quote_only = 0, status = 'diagnosing', next_action = $2, updated_at = $3 WHERE id = $1`, [
     created.id,
-    "Build and issue the quote. Convert to a floor ticket when the customer approves.",
+    "Build the quote: search or scan parts, add labour, then Issue and Approve.",
     nowIso(),
   ]);
   const expiresOn =
@@ -250,8 +277,8 @@ export async function createSoftQuote(
      VALUES ($1,$2,1,'draft',0,0,$3,$4)`,
     [quoteId, created.id, nowIso(), expiresOn],
   );
-  await audit(db, actor.id, "quote.soft_create", "job", created.id, { quoteId, expiresOn });
-  return { ...created, status: "diagnosing" as const, quoteOnly: true, quoteId, expiresOn };
+  await audit(db, actor.id, "quote.create", "job", created.id, { quoteId, expiresOn });
+  return { ...created, status: "diagnosing" as const, quoteOnly: false, quoteId, expiresOn };
 }
 
 export async function convertQuoteToTicket(

@@ -172,6 +172,7 @@ import {
   getActiveStocktake,
   homeDashboard,
   inventoryBrowse,
+  homeWeekCalendar,
   listChecklistTemplates,
   listSuppliers,
   photoPrompts,
@@ -1476,12 +1477,43 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     await actor(request);
     const q = str((request.query as { q?: string }).q ?? "");
     const rows = q
-      ? await many(db, `SELECT * FROM parts WHERE sku ILIKE $1 OR name ILIKE $1 OR barcode ILIKE $1 ORDER BY name`, [`%${q}%`])
+      ? await many(
+          db,
+          `SELECT * FROM parts WHERE active = 1 AND (
+             sku ILIKE $1 OR name ILIKE $1 OR barcode ILIKE $1 OR models ILIKE $1 OR supplier ILIKE $1 OR bin ILIKE $1
+           ) ORDER BY name`,
+          [`%${q}%`],
+        )
       : await many(db, `SELECT * FROM parts WHERE active = 1 ORDER BY name`);
     const parts = [];
     for (const row of rows) {
       const priced = await pricePart(db, row as PartRow);
-      parts.push({ ...row, available: num(row.on_hand) - num(row.reserved), sellCents: priced.sellCents, priceSource: priced.source });
+      const onHand = num(row.on_hand);
+      const reserved = num(row.reserved);
+      const available = onHand - reserved;
+      const reorder = num(row.reorder_point);
+      parts.push({
+        id: str(row.id),
+        sku: str(row.sku),
+        barcode: str(row.barcode),
+        name: str(row.name),
+        models: str(row.models),
+        supplier: str(row.supplier),
+        bin: str(row.bin),
+        costCents: num(row.cost_cents),
+        sellCents: priced.sellCents,
+        priceSource: priced.source,
+        onHand,
+        reserved,
+        available,
+        reorderPoint: reorder,
+        low: available <= reorder,
+        // keep snake aliases for older clients
+        cost_cents: num(row.cost_cents),
+        sell_cents: priced.sellCents,
+        on_hand: onHand,
+        reorder_point: reorder,
+      });
     }
     return { parts };
   });
@@ -1524,8 +1556,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const body = z
       .object({
-        sku: z.string().min(1),
-        barcode: z.string().min(1),
+        sku: z.string().optional(),
+        barcode: z.string().optional(),
         name: z.string().min(1),
         models: z.string().optional(),
         grade: z.string().optional(),
@@ -1540,13 +1572,31 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       })
       .parse(request.body);
     if (body.manualSellCents != null && !can(user.role, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
+    let sku = (body.sku ?? "").trim().toUpperCase();
+    if (!sku) {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const candidate = `P-${Date.now().toString(36).toUpperCase().slice(-4)}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+        const taken = await one(db, `SELECT id FROM parts WHERE sku = $1 OR barcode = $1`, [candidate]);
+        if (!taken) {
+          sku = candidate;
+          break;
+        }
+      }
+      if (!sku) throw new HttpError(500, "Could not allocate a unique SKU. Try again.");
+    } else {
+      const taken = await one(db, `SELECT id FROM parts WHERE sku = $1`, [sku]);
+      if (taken) throw new HttpError(409, `SKU ${sku} is already in use.`);
+    }
+    const barcode = (body.barcode ?? "").trim() || sku;
+    const barcodeTaken = await one(db, `SELECT id FROM parts WHERE barcode = $1`, [barcode]);
+    if (barcodeTaken) throw new HttpError(409, `Barcode ${barcode} is already in use.`);
     const partId = id();
     await db.query(
       `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, manual_sell_cents, part_markup_bps, bin, reorder_point, gst_treatment)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [partId, body.sku, body.barcode, body.name, body.models ?? "", body.grade ?? "", body.supplier ?? "", body.categoryId ?? null, body.costCents, body.manualSellCents ?? null, body.partMarkupBps ?? null, body.bin ?? "", body.reorderPoint ?? 0, body.gstTreatment ?? "inclusive"],
+      [partId, sku, barcode, body.name, body.models ?? "", body.grade ?? "", body.supplier ?? "", body.categoryId ?? null, body.costCents, body.manualSellCents ?? null, body.partMarkupBps ?? null, body.bin ?? "", body.reorderPoint ?? 0, body.gstTreatment ?? "inclusive"],
     );
-    return { id: partId };
+    return { id: partId, sku, barcode };
   });
 
   app.patch("/api/parts/:id", async (request) => {
@@ -2175,6 +2225,12 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     await actor(request);
     const day = str((request.query as { day?: string }).day ?? "");
     return homeDashboard(db, day || undefined);
+  });
+
+  app.get("/api/home/calendar", async (request) => {
+    await actor(request);
+    const start = str((request.query as { start?: string }).start ?? "");
+    return homeWeekCalendar(db, start || undefined);
   });
 
   app.post("/api/quotes/soft", async (request) => {

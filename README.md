@@ -1,11 +1,11 @@
-# Workshop OS v2 — Ops Complete (`2.0.16`)
+# Workshop OS v2 — Quote Desk (`2.0.17`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for any repair workshop.
 
 | | |
 | --- | --- |
-| Current | **2.0.16 — Ops Complete** |
-| Client | `WorkshopOS-Setup-2.0.16.exe` (or client zip) |
+| Current | **2.0.17 — Quote Desk** |
+| Client | `WorkshopOS-Setup-2.0.17.exe` (or client zip) |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Changelog](CHANGELOG.md) |
 

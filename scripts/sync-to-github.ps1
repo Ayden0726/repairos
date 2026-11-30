@@ -3,7 +3,7 @@
 # Works after a git-bundle install - does not need an Origin remote.
 #
 #   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1
-#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.16
+#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.17
 
 param(
     [string]$RemoteUrl = "https://github.com/Ayden0726/repairos.git",

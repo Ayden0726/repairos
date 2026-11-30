@@ -31,8 +31,9 @@ public sealed partial class InventoryPage : Page
 
     private async Task ShowPartEditorAsync(string title)
     {
-        var sku = Field("SKU *", ViewModel.NewSku);
-        var barcode = Field("Barcode *", ViewModel.NewBarcode);
+        var isNew = string.IsNullOrWhiteSpace(ViewModel.EditingPartId);
+        var sku = Field(isNew ? "SKU (blank = auto)" : "SKU", ViewModel.NewSku);
+        var barcode = Field(isNew ? "Barcode (blank = same as SKU)" : "Barcode", ViewModel.NewBarcode);
         var name = Field("Name *", ViewModel.NewName);
         var models = Field("Models", ViewModel.NewModels);
         var cost = Field("Cost $", ViewModel.NewCost);
@@ -42,6 +43,16 @@ public sealed partial class InventoryPage : Page
         var supplier = Field("Supplier", ViewModel.NewSupplier);
 
         var panel = new StackPanel { Spacing = 8, Width = 420 };
+        if (isNew)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Leave SKU blank to auto-generate (e.g. P-A1B2C). Search inventory later by SKU, name, or model to find sell prices.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+                Opacity = 0.8,
+            });
+        }
         foreach (var box in new[] { sku, barcode, name, models, cost, sell, bin, reorder, supplier })
             panel.Children.Add(box);
 

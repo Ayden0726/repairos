@@ -94,6 +94,12 @@ public sealed partial class JobDetailPage : Page
             await ViewModel.ChooseLabourCommand.ExecuteAsync(choice);
     }
 
+    private async void PartSearchAdd_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.InventoryPartDto part })
+            await ViewModel.AttachSearchedPartCommand.ExecuteAsync(part);
+    }
+
     private async void QuoteRemove_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: Models.QuoteLineDto line })

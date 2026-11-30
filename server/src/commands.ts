@@ -126,21 +126,7 @@ export async function seedCatalogue(db: Db) {
   await putSetting(db, "retention", DEFAULT_RETENTION);
   await putSetting(db, "square", DEFAULT_SQUARE);
   await db.query(`INSERT INTO categories(id, name, markup_bps) VALUES ('cat-screens','Screens', NULL) ON CONFLICT (id) DO NOTHING`);
-  await db.query(
-    `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, bin, reorder_point, on_hand, gst_treatment)
-     VALUES ('part-ip13-oled','IP13-SOFT-OLED','9310000000013','iPhone 13 soft OLED screen','iPhone 13','Soft OLED','Screen supplier','cat-screens',8000,'A-01',1,5,'inclusive')
-     ON CONFLICT (id) DO NOTHING`,
-  );
-  await db.query(
-    `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, bin, reorder_point, on_hand, gst_treatment)
-     VALUES ('part-seal','SEAL','9310000000020','Display seal','iPhone 13','','Consumables',NULL,0,'A-02',5,20,'inclusive')
-     ON CONFLICT (id) DO NOTHING`,
-  );
-  await db.query(
-    `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, bin, reorder_point, on_hand, gst_treatment)
-     VALUES ('part-adhesive','ADH','9310000000037','Screen adhesive','iPhone 13','','Consumables',NULL,0,'A-02',5,20,'inclusive')
-     ON CONFLICT (id) DO NOTHING`,
-  );
+  // No sample parts — shops start with an empty inventory and add their own stock.
   const checks = JSON.stringify([
     { phase: "pre", label: "Incoming damage photographed" },
     { phase: "post", label: "Touch" },
@@ -161,6 +147,26 @@ export async function seedCatalogue(db: Db) {
       [id(), DRAFT_REPAIR_TERMS, nowIso()],
     );
   }
+}
+
+/** Sample parts for automated acceptance tests only — not used on real shop setup. */
+export async function seedSamplePartsForTests(db: Db) {
+  await db.query(`INSERT INTO categories(id, name, markup_bps) VALUES ('cat-screens','Screens', NULL) ON CONFLICT (id) DO NOTHING`);
+  await db.query(
+    `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, bin, reorder_point, on_hand, gst_treatment)
+     VALUES ('part-ip13-oled','IP13-SOFT-OLED','9310000000013','iPhone 13 soft OLED screen','iPhone 13','Soft OLED','Screen supplier','cat-screens',8000,'A-01',1,5,'inclusive')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  await db.query(
+    `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, bin, reorder_point, on_hand, gst_treatment)
+     VALUES ('part-seal','SEAL','9310000000020','Display seal','iPhone 13','','Consumables',NULL,0,'A-02',5,20,'inclusive')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  await db.query(
+    `INSERT INTO parts(id, sku, barcode, name, models, grade, supplier, category_id, cost_cents, bin, reorder_point, on_hand, gst_treatment)
+     VALUES ('part-adhesive','ADH','9310000000037','Screen adhesive','iPhone 13','','Consumables',NULL,0,'A-02',5,20,'inclusive')
+     ON CONFLICT (id) DO NOTHING`,
+  );
 }
 
 export async function resetLocalSetup(db: Db) {
@@ -381,32 +387,30 @@ export function buildJobWorkflow(job: { status: string; next_action?: string; pr
   };
 }
 
-export async function createJob(
-  db: Db,
-  actor: Actor,
-  input: {
-    customerId?: string;
-    customer?: { name: string; phone?: string; email?: string };
-    deviceType: string;
-    brand: string;
-    model: string;
-    imei?: string;
-    serialNumber?: string;
-    fault: string;
-    damage?: string;
-    accessories?: string;
-    intakeMode: "assessment" | "repair";
-    promisedOn?: string;
-    appointmentId?: string;
-    estimateMinutes?: number;
-    priority?: JobPriority;
-    brief?: string;
-    intakeChecks?: { label: string; result?: "pass" | "fail" | "na" | null }[];
-    leadSource?: string;
-    shopId?: string;
-    expressLane?: string;
-  },
-) {
+type CreateJobInput = {
+  customerId?: string;
+  customer?: { name: string; phone?: string; email?: string };
+  deviceType: string;
+  brand: string;
+  model: string;
+  imei?: string;
+  serialNumber?: string;
+  fault: string;
+  damage?: string;
+  accessories?: string;
+  intakeMode: "assessment" | "repair";
+  promisedOn?: string;
+  appointmentId?: string;
+  estimateMinutes?: number;
+  priority?: JobPriority;
+  brief?: string;
+  intakeChecks?: { label: string; result?: "pass" | "fail" | "na" | null }[];
+  leadSource?: string;
+  shopId?: string;
+  expressLane?: string;
+};
+
+async function createJobInTx(tx: Db, actor: Actor, input: CreateJobInput) {
   if (!["phone", "tablet", "laptop", "desktop"].includes(input.deviceType)) {
     throw new HttpError(400, "Choose a phone, tablet, laptop, or desktop.");
   }
@@ -414,73 +418,75 @@ export async function createJob(
     throw new HttpError(400, "Enter the brand, model, and reported fault.");
   }
   const priority: JobPriority = input.priority && JOB_PRIORITY_LABEL[input.priority] ? input.priority : "normal";
-  return db.tx(async (tx) => {
-    const customerId = input.customerId ?? (await createCustomer(tx, input.customer ?? { name: "" }));
-    const customer = await one(tx, `SELECT * FROM customers WHERE id = $1`, [customerId]);
-    if (!customer) throw new HttpError(404, "Customer not found.");
-    const jobId = id();
-    const number = await nextJobNumber(tx);
-    const at = nowIso();
-    const faultText = input.brief?.trim() ? `${input.fault.trim()}\n${input.brief.trim()}` : input.fault.trim();
-    await tx.query(
-      `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, brief, lead_source, shop_id, express_lane, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$22)`,
-      [
-        jobId,
-        number,
-        customerId,
-        input.deviceType,
-        input.brand.trim(),
-        input.model.trim(),
-        (input.imei ?? "").trim(),
-        (input.serialNumber ?? "").trim(),
-        faultText,
-        input.damage ?? "",
-        input.accessories ?? "",
-        input.intakeMode,
-        input.promisedOn ?? null,
-        suggestedNextAction("checked_in"),
-        input.appointmentId ?? null,
-        input.estimateMinutes ?? 0,
-        priority,
-        (input.brief ?? "").trim(),
-        (input.leadSource ?? "").trim(),
-        input.shopId?.trim() || null,
-        (input.expressLane ?? "").trim(),
-        at,
-      ],
-    );
-    await tx.query(`INSERT INTO job_events(id, job_id, at, actor_id, from_status, to_status, note) VALUES ($1,$2,$3,$4,NULL,'checked_in',$5)`, [
-      id(),
+  const customerId = input.customerId ?? (await createCustomer(tx, input.customer ?? { name: "" }));
+  const customer = await one(tx, `SELECT * FROM customers WHERE id = $1`, [customerId]);
+  if (!customer) throw new HttpError(404, "Customer not found.");
+  const jobId = id();
+  const number = await nextJobNumber(tx);
+  const at = nowIso();
+  const faultText = input.brief?.trim() ? `${input.fault.trim()}\n${input.brief.trim()}` : input.fault.trim();
+  await tx.query(
+    `INSERT INTO jobs(id, number, customer_id, device_type, brand, model, imei, serial_number, fault, damage, accessories, intake_mode, status, promised_on, next_action, appointment_id, estimate_minutes, priority, brief, lead_source, shop_id, express_lane, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'checked_in',$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$22)`,
+    [
       jobId,
+      number,
+      customerId,
+      input.deviceType,
+      input.brand.trim(),
+      input.model.trim(),
+      (input.imei ?? "").trim(),
+      (input.serialNumber ?? "").trim(),
+      faultText,
+      input.damage ?? "",
+      input.accessories ?? "",
+      input.intakeMode,
+      input.promisedOn ?? null,
+      suggestedNextAction("checked_in"),
+      input.appointmentId ?? null,
+      input.estimateMinutes ?? 0,
+      priority,
+      (input.brief ?? "").trim(),
+      (input.leadSource ?? "").trim(),
+      input.shopId?.trim() || null,
+      (input.expressLane ?? "").trim(),
       at,
-      actor.id,
-      `${input.intakeMode === "assessment" ? "Assessment only" : "Accepted for repair once terms are given"} · ${JOB_PRIORITY_LABEL[priority]}`,
-    ]);
-    if (input.intakeChecks?.length) {
-      for (const check of input.intakeChecks) {
-        const label = check.label.trim();
-        if (!label) continue;
-        const result = check.result === "pass" || check.result === "fail" || check.result === "na" ? check.result : null;
-        await tx.query(
-          `INSERT INTO checklist_items(id, job_id, phase, label, result, actor_id, at) VALUES ($1,$2,'pre',$3,$4,$5,$6)`,
-          [id(), jobId, label, result, result ? actor.id : null, result ? at : null],
-        );
-      }
-      const failed = input.intakeChecks.filter((c) => c.result === "fail").map((c) => c.label);
-      if (failed.length) {
-        await tx.query(`INSERT INTO job_notes(id, job_id, at, actor_id, body) VALUES ($1,$2,$3,$4,$5)`, [
-          id(),
-          jobId,
-          at,
-          actor.id,
-          `Pre-repair tests not working: ${failed.join(", ")}`,
-        ]);
-      }
+    ],
+  );
+  await tx.query(`INSERT INTO job_events(id, job_id, at, actor_id, from_status, to_status, note) VALUES ($1,$2,$3,$4,NULL,'checked_in',$5)`, [
+    id(),
+    jobId,
+    at,
+    actor.id,
+    `${input.intakeMode === "assessment" ? "Assessment only" : "Accepted for repair once terms are given"} · ${JOB_PRIORITY_LABEL[priority]}`,
+  ]);
+  if (input.intakeChecks?.length) {
+    for (const check of input.intakeChecks) {
+      const label = check.label.trim();
+      if (!label) continue;
+      const result = check.result === "pass" || check.result === "fail" || check.result === "na" ? check.result : null;
+      await tx.query(
+        `INSERT INTO checklist_items(id, job_id, phase, label, result, actor_id, at) VALUES ($1,$2,'pre',$3,$4,$5,$6)`,
+        [id(), jobId, label, result, result ? actor.id : null, result ? at : null],
+      );
     }
-    await audit(tx, actor.id, "job.create", "job", jobId, { number, priority, intakeChecks: input.intakeChecks?.length ?? 0 });
-    return { id: jobId, number, priority, status: "checked_in" as const, nextAction: suggestedNextAction("checked_in") };
-  });
+    const failed = input.intakeChecks.filter((c) => c.result === "fail").map((c) => c.label);
+    if (failed.length) {
+      await tx.query(`INSERT INTO job_notes(id, job_id, at, actor_id, body) VALUES ($1,$2,$3,$4,$5)`, [
+        id(),
+        jobId,
+        at,
+        actor.id,
+        `Pre-repair tests not working: ${failed.join(", ")}`,
+      ]);
+    }
+  }
+  await audit(tx, actor.id, "job.create", "job", jobId, { number, priority, intakeChecks: input.intakeChecks?.length ?? 0 });
+  return { id: jobId, number, priority, status: "checked_in" as const, nextAction: suggestedNextAction("checked_in") };
+}
+
+export async function createJob(db: Db, actor: Actor, input: CreateJobInput) {
+  return db.tx(async (tx) => createJobInTx(tx, actor, input));
 }
 
 export async function changeStatus(db: Db, actor: Actor, jobId: string, status: JobStatus, note = "") {
@@ -1239,7 +1245,7 @@ export async function convertAppointment(db: Db, actor: Actor, appointmentId: st
   return db.tx(async (tx) => {
     const appointment = await one(tx, `SELECT * FROM appointments WHERE id = $1 FOR UPDATE`, [appointmentId]);
     if (!appointment || str(appointment.status) !== "booked") throw new HttpError(409, "That appointment cannot be checked in.");
-    const created = await createJob(tx, actor, {
+    const created = await createJobInTx(tx, actor, {
       customerId: appointment.customer_id ? str(appointment.customer_id) : undefined,
       customer: appointment.customer_id ? undefined : { name: str(appointment.customer_name), phone: str(appointment.customer_phone) },
       deviceType: str(appointment.device_type),
@@ -1304,7 +1310,7 @@ export async function refundPayment(db: Db, actor: Actor, paymentId: string, amo
     if (amountCents <= 0 || num(already?.amount) + amountCents > num(payment.amount_cents)) {
       throw new HttpError(400, "That refund is more than the amount still refundable.");
     }
-    const live = (await squareLiveConfigured(db)) && str(payment.method) === "square";
+    const live = (await squareLiveConfigured(tx)) && str(payment.method) === "square";
     let squareRefundId: string | null = null;
     let status = "confirmed";
     if (live) {
