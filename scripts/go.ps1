@@ -89,14 +89,20 @@ if (-not $SkipUpdate) {
 
         if (-not (Test-Path (Join-Path $Root ".git"))) {
             git init
+            # Empty repo — create main so reset has a branch to land on
             git checkout -b main 2>$null
         }
 
-        # Force-update local main to match bundle (bundle is source of truth for this PC)
-        git fetch $bundlePath "+main:main"
+        # Cannot fetch into a checked-out branch — fetch to FETCH_HEAD then hard-reset.
+        git fetch $bundlePath main
         if ($LASTEXITCODE -ne 0) { throw "git fetch from bundle failed." }
-        git checkout -f main
-        if ($LASTEXITCODE -ne 0) { throw "git checkout main failed." }
+        $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
+        if ($branch -ne "main") {
+            git checkout -B main FETCH_HEAD
+        } else {
+            git reset --hard FETCH_HEAD
+        }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to reset main to bundle." }
 
         Write-Host "    Tree updated from bundle." -ForegroundColor Green
 
