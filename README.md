@@ -6,53 +6,36 @@ Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for any repair 
 | --- | --- |
 | Current | **2.0.16 — Ops Complete** |
 | Client | `WorkshopOS-Setup-2.0.16.exe` (or client zip) |
-| Server | Windows PGlite **or** Linux one-command install |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Changelog](CHANGELOG.md) |
 
 ---
 
-## Windows — build the client and update GitHub
+## Windows — one command
 
-From `C:\Users\Ayden\WorkshopOS` (not System32):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-and-publish.ps1
-```
-
-That script will:
-
-1. Install/find **.NET 8** if needed  
-2. Build the WinUI client (zip + Setup.exe when Inno Setup 6 is installed)  
-3. Log you into GitHub via `gh auth login` if needed  
-4. Force-push **main** + tag **v2.0.16** to [Ayden0726/repairos](https://github.com/Ayden0726/repairos)  
-5. Create/update the GitHub Release and upload the zip/Setup  
-
-Options: `-SkipBuild`, `-SkipPush`, `-SkipRelease`.
-
-### Full path (API + client + GitHub)
+In a normal PowerShell window (not System32):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\do-everything.ps1
+powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\WorkshopOS\scripts\go.ps1
 ```
 
-Works after a **git-bundle** install (no Origin remote). Leave the API window open, then open the client → **Use this PC**.
+That updates from the latest bundle, pushes **GitHub**, starts the **API** (prints the pairing code), and builds the **Windows client**.
 
-### API only
+First time on this PC (creates `WorkshopOS` if needed) — paste the bootstrap one-liner from the agent chat, or:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1
+$d="$env:USERPROFILE\WorkshopOS"; $b="$env:TEMP\wos.bundle"; $u=(Get-Content "$d\scripts\LATEST_BUNDLE.url" -EA SilentlyContinue); if(-not $u){throw "Run the bootstrap one-liner from the agent once first."}; $u=$u.Trim(); New-Item -ItemType Directory -Force -Path $d|Out-Null; curl.exe -L --fail -o $b $u; if(-not(Test-Path "$d\.git")){git -C $d init}; git -C $d fetch $b "+main:main"; git -C $d checkout -f main; Set-Location $d; powershell -ExecutionPolicy Bypass -File .\scripts\go.ps1 -SkipUpdate
 ```
+
+Leave the API window open → open the client → **Use this PC**.
 
 ---
 
-## Linux server — one command
+## Linux server
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
 ```
-
-When install finishes, the script prints the **pairing code** (`WOS-XXXX`). You can also open `http://127.0.0.1:4781/connect`.
 
 ---
 
