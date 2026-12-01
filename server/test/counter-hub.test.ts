@@ -67,12 +67,15 @@ describe("counter hub 2.0.12", () => {
       name: "Auto SKU battery",
       models: "iPhone 14",
       costCents: 4500,
+      partMarkupBps: 5000,
       bin: "B2",
       reorderPoint: 1,
     });
     expect(autoSku.status).toBe(200);
     expect(autoSku.json.sku).toMatch(/^P-/);
     expect(autoSku.json.barcode).toBe(autoSku.json.sku);
+    expect(autoSku.json.sellCents).toBe(6750);
+    expect(autoSku.json.priceSource).toBe("part");
 
     const search = await api("GET", `/api/parts?q=${encodeURIComponent("Auto SKU")}`);
     expect(search.status).toBe(200);

@@ -1193,6 +1193,10 @@ public sealed class CreatePartResponseDto
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("sku")] public string Sku { get; set; } = "";
     [JsonPropertyName("barcode")] public string Barcode { get; set; } = "";
+    [JsonPropertyName("costCents")] public long CostCents { get; set; }
+    [JsonPropertyName("sellCents")] public long? SellCents { get; set; }
+    [JsonPropertyName("priceSource")] public string? PriceSource { get; set; }
+    [JsonPropertyName("partMarkupBps")] public int? PartMarkupBps { get; set; }
 }
 
 public sealed class InventoryPartDto
@@ -1206,15 +1210,22 @@ public sealed class InventoryPartDto
     [JsonPropertyName("bin")] public string Bin { get; set; } = "";
     [JsonPropertyName("costCents")] public long CostCents { get; set; }
     [JsonPropertyName("sellCents")] public long? SellCents { get; set; }
+    [JsonPropertyName("priceSource")] public string? PriceSource { get; set; }
+    [JsonPropertyName("partMarkupBps")] public int? PartMarkupBps { get; set; }
+    [JsonPropertyName("manualSellCents")] public long? ManualSellCents { get; set; }
     [JsonPropertyName("onHand")] public int OnHand { get; set; }
     [JsonPropertyName("reserved")] public int Reserved { get; set; }
     [JsonPropertyName("available")] public int Available { get; set; }
     [JsonPropertyName("reorderPoint")] public int ReorderPoint { get; set; }
     [JsonPropertyName("low")] public bool Low { get; set; }
 
-    public string CostLabel => $"A${CostCents / 100.0:0.00}";
+    public string CostLabel => $"Buy A${CostCents / 100.0:0.00}";
     public string SellLabel => SellCents is null ? "Sell --" : $"Sell A${SellCents.Value / 100.0:0.00}";
-    public string PriceSearchLine => $"{Name} · {Sku} · {CostLabel} · {SellLabel} · avail {Available}";
+    public string MarkupLabel =>
+        ManualSellCents is not null ? "manual sell"
+        : PartMarkupBps is null ? "shop markup"
+        : $"markup {PartMarkupBps.Value / 100.0:0.##}%";
+    public string PriceSearchLine => $"{Name} · {Sku} · {CostLabel} · {SellLabel} · {MarkupLabel} · avail {Available}";
     public string LowLabel => Low ? "LOW STOCK" : "";
 }
 

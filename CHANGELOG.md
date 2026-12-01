@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.19 — Part Markup (2026-12-01)
+
+- **Inventory:** enter buy price and a markup % (e.g. 50 → sell = buy × 1.5). Blank markup uses shop markup from Settings. Optional sell $ override still works.
+- Inventory list shows buy, computed sell, and which markup applied.
+- API / client version `2.0.19`.
+
 ## 2.0.18 — Null Safe (2026-12-01)
 
 - **API:** optional string fields accept `null` from the Windows client (tickets, inventory, settings).

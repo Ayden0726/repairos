@@ -2421,6 +2421,7 @@ public partial class InventoryViewModel : ObservableObject
     [ObservableProperty] private string newName = "";
     [ObservableProperty] private string newModels = "";
     [ObservableProperty] private string newCost = "0";
+    [ObservableProperty] private string newMarkup = "";
     [ObservableProperty] private string newSell = "";
     [ObservableProperty] private string newBin = "";
     [ObservableProperty] private string newReorder = "2";
@@ -2474,17 +2475,18 @@ public partial class InventoryViewModel : ObservableObject
         NewName = part.Name;
         NewModels = part.Models;
         NewCost = (part.CostCents / 100m).ToString("0.00");
-        NewSell = part.SellCents is null ? "" : (part.SellCents.Value / 100m).ToString("0.00");
+        NewMarkup = part.PartMarkupBps is null ? "" : (part.PartMarkupBps.Value / 100m).ToString("0.##");
+        NewSell = part.ManualSellCents is null ? "" : (part.ManualSellCents.Value / 100m).ToString("0.00");
         NewBin = part.Bin;
         NewReorder = part.ReorderPoint.ToString();
         NewSupplier = part.Supplier;
-        Info = $"Editing {part.Name}";
+        Info = $"Editing {part.Name} · {part.MarkupLabel} · {part.SellLabel}";
     }
 
     public void ClearForm()
     {
         EditingPartId = null;
-        NewSku = NewBarcode = NewName = NewModels = NewSell = NewBin = NewSupplier = "";
+        NewSku = NewBarcode = NewName = NewModels = NewMarkup = NewSell = NewBin = NewSupplier = "";
         NewCost = "0";
         NewReorder = "2";
         Info = null;
@@ -2495,12 +2497,19 @@ public partial class InventoryViewModel : ObservableObject
     {
         try
         {
-            if (!decimal.TryParse(NewCost, out var costDollars)) throw new InvalidOperationException("Enter cost in dollars.");
+            if (!decimal.TryParse(NewCost, out var costDollars)) throw new InvalidOperationException("Enter buy price in dollars.");
             long? sellCents = null;
+            int? partMarkupBps = null;
             if (!string.IsNullOrWhiteSpace(NewSell))
             {
                 if (!decimal.TryParse(NewSell, out var sellDollars)) throw new InvalidOperationException("Enter sell price in dollars.");
                 sellCents = (long)Math.Round(sellDollars * 100m);
+            }
+            else if (!string.IsNullOrWhiteSpace(NewMarkup))
+            {
+                if (!decimal.TryParse(NewMarkup, out var markupPercent) || markupPercent < -100)
+                    throw new InvalidOperationException("Enter markup percent, e.g. 50 for 50%.");
+                partMarkupBps = (int)Math.Round(markupPercent * 100m);
             }
             var costCents = (long)Math.Round(costDollars * 100m);
             var reorder = int.TryParse(NewReorder, out var rp) ? rp : 0;
@@ -2514,19 +2523,24 @@ public partial class InventoryViewModel : ObservableObject
                     models = NewModels.Trim(),
                     supplier = NewSupplier.Trim(),
                     costCents,
+                    partMarkupBps,
                     manualSellCents = sellCents,
                     bin = NewBin.Trim(),
                     reorderPoint = reorder,
                 });
+                var sellNote = created.SellCents is null
+                    ? ""
+                    : $" · sell A${created.SellCents.Value / 100m:0.00}";
                 Info = string.IsNullOrWhiteSpace(created.Sku)
-                    ? "Part created."
-                    : $"Part created · SKU {created.Sku}";
+                    ? $"Part created{sellNote}."
+                    : $"Part created · SKU {created.Sku}{sellNote}";
             }
             else
             {
                 await _api.PatchPartAsync(EditingPartId, new
                 {
                     costCents,
+                    partMarkupBps,
                     manualSellCents = sellCents,
                     bin = NewBin.Trim(),
                     supplier = NewSupplier.Trim(),

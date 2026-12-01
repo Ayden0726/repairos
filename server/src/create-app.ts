@@ -1596,7 +1596,17 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [partId, sku, barcode, body.name, body.models ?? "", body.grade ?? "", body.supplier ?? "", body.categoryId ?? null, body.costCents, body.manualSellCents ?? null, body.partMarkupBps ?? null, body.bin ?? "", body.reorderPoint ?? 0, body.gstTreatment ?? "inclusive"],
     );
-    return { id: partId, sku, barcode };
+    const created = await one(db, `SELECT * FROM parts WHERE id = $1`, [partId]);
+    const priced = created ? await pricePart(db, created as PartRow) : null;
+    return {
+      id: partId,
+      sku,
+      barcode,
+      costCents: body.costCents,
+      sellCents: priced?.sellCents ?? null,
+      priceSource: priced?.source ?? null,
+      partMarkupBps: body.partMarkupBps ?? null,
+    };
   });
 
   app.patch("/api/parts/:id", async (request) => {

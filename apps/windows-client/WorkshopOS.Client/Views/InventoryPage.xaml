@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4">
           <TextBlock Text="Inventory" FontSize="24" FontWeight="SemiBold" />
-          <TextBlock Text="Empty until you add stock. Search by SKU, name, model, or supplier to find cost and sell prices. New parts get an auto SKU if you leave it blank."
+          <TextBlock Text="Empty until you add stock. Enter buy price + markup % (or use shop markup in Settings). Search by SKU, name, or model for sell prices. Blank SKU auto-generates."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
@@ -58,6 +58,7 @@
                     <Run Text=" · Available " /><Run Text="{x:Bind Available}" />
                     <Run Text=" · " /><Run Text="{x:Bind CostLabel}" />
                     <Run Text=" · " /><Run Text="{x:Bind SellLabel}" />
+                    <Run Text=" · " /><Run Text="{x:Bind MarkupLabel}" />
                   </TextBlock>
                   <TextBlock Text="{x:Bind LowLabel}" Foreground="{ThemeResource WorkshopDangerBrush}" FontSize="12" />
                 </StackPanel>

@@ -5,6 +5,7 @@ import { formatAud, can } from "@workshop/domain";
 import type { Db } from "./db.js";
 import { createJob } from "./commands.js";
 import { dayAgenda } from "./experience.js";
+import { pricePart, type PartRow } from "./readmodel.js";
 import {
   DEFAULT_SHOP,
   HttpError,
@@ -395,8 +396,10 @@ export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: strin
   }
   if (opts?.lowOnly) where += ` AND (on_hand - reserved) <= reorder_point`;
   const rows = await many(db, `SELECT * FROM parts ${where} ORDER BY name LIMIT 300`, params);
-  return {
-    parts: rows.map((row) => ({
+  const parts = [];
+  for (const row of rows) {
+    const priced = await pricePart(db, row as PartRow);
+    parts.push({
       id: str(row.id),
       sku: str(row.sku),
       barcode: str(row.barcode ?? ""),
@@ -406,14 +409,18 @@ export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: strin
       supplier: str(row.supplier ?? ""),
       bin: str(row.bin ?? ""),
       costCents: num(row.cost_cents),
-      sellCents: row.manual_sell_cents != null ? num(row.manual_sell_cents) : null,
+      sellCents: priced.sellCents,
+      priceSource: priced.source,
+      partMarkupBps: row.part_markup_bps == null ? null : num(row.part_markup_bps),
+      manualSellCents: row.manual_sell_cents == null ? null : num(row.manual_sell_cents),
       onHand: num(row.on_hand),
       reserved: num(row.reserved),
       available: num(row.on_hand) - num(row.reserved),
       reorderPoint: num(row.reorder_point),
       low: num(row.on_hand) - num(row.reserved) <= num(row.reorder_point),
-    })),
-  };
+    });
+  }
+  return { parts };
 }
 
 export async function listSuppliers(db: Db) {

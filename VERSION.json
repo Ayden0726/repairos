@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.18",
-  "codename": "Null Safe",
+  "version": "2.0.19",
+  "codename": "Part Markup",
   "released": "2026-12-01",
-  "notes": "Accept blank optional fields from the Windows client (no more Expected string, received null on tickets/parts)."
+  "notes": "Inventory buy price + markup % (or shop default); list shows computed sell."
 }

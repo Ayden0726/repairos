@@ -36,24 +36,22 @@ public sealed partial class InventoryPage : Page
         var barcode = Field(isNew ? "Barcode (blank = same as SKU)" : "Barcode", ViewModel.NewBarcode);
         var name = Field("Name *", ViewModel.NewName);
         var models = Field("Models", ViewModel.NewModels);
-        var cost = Field("Cost $", ViewModel.NewCost);
-        var sell = Field("Sell $ (optional)", ViewModel.NewSell);
+        var cost = Field("Buy price $ *", ViewModel.NewCost);
+        var markup = Field("Markup % (blank = shop default)", ViewModel.NewMarkup);
+        var sell = Field("Sell $ override (optional)", ViewModel.NewSell);
         var bin = Field("Bin", ViewModel.NewBin);
         var reorder = Field("Reorder at", ViewModel.NewReorder);
         var supplier = Field("Supplier", ViewModel.NewSupplier);
 
         var panel = new StackPanel { Spacing = 8, Width = 420 };
-        if (isNew)
+        panel.Children.Add(new TextBlock
         {
-            panel.Children.Add(new TextBlock
-            {
-                Text = "Leave SKU blank to auto-generate (e.g. P-A1B2C). Search inventory later by SKU, name, or model to find sell prices.",
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
-                Opacity = 0.8,
-            });
-        }
-        foreach (var box in new[] { sku, barcode, name, models, cost, sell, bin, reorder, supplier })
+            Text = "Enter buy price, then a markup % (e.g. 50 = sell at buy × 1.5). Leave markup blank to use the shop markup from Settings. Only fill Sell $ if you need a fixed override.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Opacity = 0.8,
+        });
+        foreach (var box in new[] { sku, barcode, name, models, cost, markup, sell, bin, reorder, supplier })
             panel.Children.Add(box);
 
         var dialog = new ContentDialog
@@ -73,6 +71,7 @@ public sealed partial class InventoryPage : Page
         ViewModel.NewName = name.Text ?? "";
         ViewModel.NewModels = models.Text ?? "";
         ViewModel.NewCost = cost.Text ?? "0";
+        ViewModel.NewMarkup = markup.Text ?? "";
         ViewModel.NewSell = sell.Text ?? "";
         ViewModel.NewBin = bin.Text ?? "";
         ViewModel.NewReorder = reorder.Text ?? "2";

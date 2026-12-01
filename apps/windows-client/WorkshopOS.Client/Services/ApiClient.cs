@@ -15,6 +15,13 @@ public sealed class ApiClient
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
+    // PATCH bodies need explicit nulls so optional clears (e.g. markup / manual sell) stick.
+    private static readonly JsonSerializerOptions JsonPatchOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
     private readonly IAppSettingsStore _settings;
     private readonly OfflineQueueStore _offline;
     private readonly AuthSession _session;
@@ -779,7 +786,7 @@ public sealed class ApiClient
 
     private async Task PatchAsync(string path, object body)
     {
-        var json = JsonSerializer.Serialize(body, JsonOptions);
+        var json = JsonSerializer.Serialize(body, JsonPatchOptions);
         using var request = new HttpRequestMessage(HttpMethod.Patch, $"{BaseUrl}{path}")
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")

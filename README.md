@@ -1,11 +1,11 @@
-# Workshop OS v2 — Null Safe (`2.0.18`)
+# Workshop OS v2 — Part Markup (`2.0.19`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for any repair workshop.
 
 | | |
 | --- | --- |
-| Current | **2.0.18 — Null Safe** |
-| Client | `WorkshopOS-Setup-2.0.18.exe` (or client zip) |
+| Current | **2.0.19 — Part Markup** |
+| Client | `WorkshopOS-Setup-2.0.19.exe` (or client zip) |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Changelog](CHANGELOG.md) |
 
