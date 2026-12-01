@@ -483,9 +483,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         name: z.string().min(1),
         email: z.string().email(),
         password: z.string().min(10),
-        pin: z.string().optional(),
-        shopName: z.string().optional(),
-        shopPhone: z.string().optional(),
+        pin: z.string().nullish(),
+        shopName: z.string().nullish(),
+        shopPhone: z.string().nullish(),
       })
       .parse(request.body);
     return setupOwner(db, body);
@@ -576,10 +576,10 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const body = z
       .object({
         provider: z.enum(["generic", "twilio"]).optional(),
-        apiUrl: z.string().optional(),
-        apiKey: z.string().optional(),
-        from: z.string().optional(),
-        accountSid: z.string().optional(),
+        apiUrl: z.string().nullish(),
+        apiKey: z.string().nullish(),
+        from: z.string().nullish(),
+        accountSid: z.string().nullish(),
         clearKey: z.boolean().optional(),
       })
       .parse(request.body ?? {});
@@ -590,8 +590,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const body = z
       .object({
-        apiUrl: z.string().optional(),
-        apiKey: z.string().optional(),
+        apiUrl: z.string().nullish(),
+        apiKey: z.string().nullish(),
         clearKey: z.boolean().optional(),
       })
       .parse(request.body ?? {});
@@ -691,7 +691,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         email: z.string().email(),
         password: z.string().min(10),
         role: z.enum(["admin", "counter", "technician"]),
-        pin: z.string().optional(),
+        pin: z.string().nullish(),
       })
       .parse(request.body);
     return createUser(db, user, body);
@@ -740,7 +740,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/customers", async (request) => {
     await actor(request);
-    const body = z.object({ name: z.string().min(1), phone: z.string().optional(), email: z.string().optional(), notes: z.string().optional() }).parse(request.body);
+    const body = z.object({ name: z.string().min(1), phone: z.string().nullish(), email: z.string().nullish(), notes: z.string().nullish() }).parse(request.body);
     return { id: await createCustomer(db, body) };
   });
 
@@ -817,24 +817,24 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const body = z
       .object({
-        customerId: z.string().optional(),
-        customer: z.object({ name: z.string(), phone: z.string().optional(), email: z.string().optional() }).optional(),
+        customerId: z.string().nullish(),
+        customer: z.object({ name: z.string(), phone: z.string().nullish(), email: z.string().nullish() }).optional(),
         deviceType: z.enum(["phone", "tablet", "laptop", "desktop"]),
         brand: z.string(),
         model: z.string(),
-        imei: z.string().optional(),
-        serialNumber: z.string().optional(),
+        imei: z.string().nullish(),
+        serialNumber: z.string().nullish(),
         fault: z.string(),
-        damage: z.string().optional(),
-        accessories: z.string().optional(),
+        damage: z.string().nullish(),
+        accessories: z.string().nullish(),
         intakeMode: z.enum(["assessment", "repair"]),
-        promisedOn: z.string().optional(),
+        promisedOn: z.string().nullish(),
         estimateMinutes: z.number().int().optional(),
         priority: z.enum(["normal", "urgent", "same_day"]).optional(),
-        brief: z.string().optional(),
-        leadSource: z.string().optional(),
-        shopId: z.string().optional(),
-        expressLane: z.string().optional(),
+        brief: z.string().nullish(),
+        leadSource: z.string().nullish(),
+        shopId: z.string().nullish(),
+        expressLane: z.string().nullish(),
         intakeChecks: z
           .array(
             z.object({
@@ -873,15 +873,15 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       .object({
         templates: z.array(
           z.object({
-            id: z.string().optional(),
+            id: z.string().nullish(),
             name: z.string(),
             brand: z.string(),
             model: z.string(),
             fault: z.string(),
-            sku: z.string().optional(),
+            sku: z.string().nullish(),
             labourCents: z.number().int().nonnegative(),
             partQty: z.number().int().positive().optional(),
-            note: z.string().optional(),
+            note: z.string().nullish(),
           }),
         ),
       })
@@ -905,7 +905,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ kind: z.enum(["sms", "call", "voicemail", "other"]), note: z.string().optional() })
+      .object({ kind: z.enum(["sms", "call", "voicemail", "other"]), note: z.string().nullish() })
       .parse(request.body);
     return recordPickupContact(db, user, params.id, body.kind, body.note);
   });
@@ -927,10 +927,10 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const body = z
       .object({
-        day: z.string().optional(),
+        day: z.string().nullish(),
         countedCashCents: z.number().int().nonnegative(),
         countedCardCents: z.number().int().nonnegative().optional(),
-        note: z.string().optional(),
+        note: z.string().nullish(),
       })
       .parse(request.body);
     return cashUpCount(db, user, body);
@@ -983,7 +983,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/handoffs", async (request) => {
     const user = await actor(request);
-    const body = z.object({ body: z.string().min(1), jobId: z.string().optional() }).parse(request.body);
+    const body = z.object({ body: z.string().min(1), jobId: z.string().nullish() }).parse(request.body);
     return createHandoffNote(db, user, body.body, body.jobId);
   });
 
@@ -1019,7 +1019,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.put("/api/counter-scripts", async (request) => {
     const user = await actor(request);
     const body = z
-      .object({ scripts: z.array(z.object({ id: z.string().optional(), title: z.string(), body: z.string() })) })
+      .object({ scripts: z.array(z.object({ id: z.string().nullish(), title: z.string(), body: z.string() })) })
       .parse(request.body);
     return saveCounterScripts(db, user, body.scripts);
   });
@@ -1052,9 +1052,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       .object({
         shops: z.array(
           z.object({
-            id: z.string().optional(),
+            id: z.string().nullish(),
             name: z.string(),
-            code: z.string().optional(),
+            code: z.string().nullish(),
             active: z.boolean().optional(),
           }),
         ),
@@ -1110,7 +1110,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/status", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ status: z.string(), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ status: z.string(), note: z.string().nullish() }).parse(request.body);
     return changeStatus(db, user, params.id, body.status as JobStatus, body.note);
   });
 
@@ -1161,7 +1161,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ barcode: z.string().min(1), presetId: z.string().optional(), authorisedLabourCents: z.number().int().nonnegative().optional(), qty: z.number().int().positive().optional() })
+      .object({ barcode: z.string().min(1), presetId: z.string().nullish(), authorisedLabourCents: z.number().int().nonnegative().optional(), qty: z.number().int().positive().optional() })
       .parse(request.body);
     return scanQuotePart(db, user, params.id, body);
   });
@@ -1223,14 +1223,14 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     if (!can(user.role, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ deviceId: z.string().optional() }).parse(request.body ?? {});
+    const body = z.object({ deviceId: z.string().nullish() }).parse(request.body ?? {});
     return createTerminalCheckout(db, user, { invoiceId: params.id, kind: "repair", deviceId: body.deviceId }, keyOf(request));
   });
 
   app.post("/api/payments/manual", async (request) => {
     const user = await actor(request);
     const body = z
-      .object({ invoiceId: z.string().optional(), jobId: z.string().optional(), amountCents: z.number().int().positive(), method: z.enum(["cash", "manual_terminal", "bank"]) })
+      .object({ invoiceId: z.string().nullish(), jobId: z.string().nullish(), amountCents: z.number().int().positive(), method: z.enum(["cash", "manual_terminal", "bank"]) })
       .parse(request.body);
     return manualPayment(db, user, body, keyOf(request));
   });
@@ -1285,8 +1285,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const body = z
       .object({
-        accessToken: z.string().optional(),
-        locationId: z.string().optional(),
+        accessToken: z.string().nullish(),
+        locationId: z.string().nullish(),
         environment: z.enum(["sandbox", "production"]).optional(),
         clearToken: z.boolean().optional(),
       })
@@ -1302,7 +1302,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/square/pair/refresh", async (request) => {
     const user = await actor(request);
-    const body = z.object({ codeId: z.string().optional() }).parse(request.body ?? {});
+    const body = z.object({ codeId: z.string().nullish() }).parse(request.body ?? {});
     return refreshSquarePairing(db, user, body.codeId);
   });
 
@@ -1437,9 +1437,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const body = z
       .object({
-        customerId: z.string().optional(),
+        customerId: z.string().nullish(),
         customerName: z.string().min(1),
-        customerPhone: z.string().optional(),
+        customerPhone: z.string().nullish(),
         deviceType: z.enum(["phone", "tablet", "laptop", "desktop"]),
         brand: z.string(),
         model: z.string(),
@@ -1556,17 +1556,17 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const body = z
       .object({
-        sku: z.string().optional(),
-        barcode: z.string().optional(),
+        sku: z.string().nullish(),
+        barcode: z.string().nullish(),
         name: z.string().min(1),
-        models: z.string().optional(),
-        grade: z.string().optional(),
-        supplier: z.string().optional(),
+        models: z.string().nullish(),
+        grade: z.string().nullish(),
+        supplier: z.string().nullish(),
         categoryId: z.string().nullable().optional(),
         costCents: z.number().int().nonnegative(),
         manualSellCents: z.number().int().nonnegative().nullable().optional(),
         partMarkupBps: z.number().int().nullable().optional(),
-        bin: z.string().optional(),
+        bin: z.string().nullish(),
         reorderPoint: z.number().int().nonnegative().optional(),
         gstTreatment: z.enum(["inclusive", "free", "out_of_scope"]).optional(),
       })
@@ -1609,8 +1609,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         manualSellCents: z.number().int().nonnegative().nullable().optional(),
         partMarkupBps: z.number().int().nullable().optional(),
         reorderPoint: z.number().int().nonnegative().optional(),
-        bin: z.string().optional(),
-        supplier: z.string().optional(),
+        bin: z.string().nullish(),
+        supplier: z.string().nullish(),
         gstTreatment: z.enum(["inclusive", "free", "out_of_scope"]).optional(),
       })
       .parse(request.body);
@@ -1638,7 +1638,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/parts/:id/stock", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ kind: z.enum(["receive", "count", "adjust", "return"]), qty: z.number().int(), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ kind: z.enum(["receive", "count", "adjust", "return"]), qty: z.number().int(), note: z.string().nullish() }).parse(request.body);
     return adjustStock(db, user, params.id, body.kind, body.qty, body.note ?? "");
   });
 
@@ -1662,7 +1662,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/supplier-orders", async (request) => {
     const user = await actor(request);
-    const body = z.object({ jobId: z.string().optional(), partId: z.string(), supplier: z.string().min(1), qty: z.number().int().positive(), eta: z.string().optional() }).parse(request.body);
+    const body = z.object({ jobId: z.string().nullish(), partId: z.string(), supplier: z.string().min(1), qty: z.number().int().positive(), eta: z.string().nullish() }).parse(request.body);
     return createSupplierOrder(db, user, body);
   });
 
@@ -1684,7 +1684,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/pos/scan", async (request) => {
     const user = await actor(request);
-    const body = z.object({ saleId: z.string().optional(), barcode: z.string(), presetId: z.string().optional() }).parse(request.body);
+    const body = z.object({ saleId: z.string().nullish(), barcode: z.string(), presetId: z.string().nullish() }).parse(request.body);
     return posScan(db, user, body);
   });
 
@@ -1697,7 +1697,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/store-credit", async (request) => {
     const user = await actor(request);
-    const body = z.object({ customerId: z.string(), amountCents: z.number().int().positive(), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ customerId: z.string(), amountCents: z.number().int().positive(), note: z.string().nullish() }).parse(request.body);
     return issueStoreCredit(db, user, body.customerId, body.amountCents, body.note ?? "", keyOf(request));
   });
 
@@ -1710,7 +1710,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/checks", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ itemId: z.string(), result: z.enum(["pass", "fail", "na"]), notes: z.string().optional() }).parse(request.body);
+    const body = z.object({ itemId: z.string(), result: z.enum(["pass", "fail", "na"]), notes: z.string().nullish() }).parse(request.body);
     await recordCheck(db, user, params.id, body.itemId, body.result, body.notes ?? "");
     return { ok: true };
   });
@@ -1718,7 +1718,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/ready", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ exceptionReason: z.string().optional() }).parse(request.body ?? {});
+    const body = z.object({ exceptionReason: z.string().nullish() }).parse(request.body ?? {});
     const result = await markReady(db, user, params.id, body.exceptionReason);
     await pushNotification(db, {
       kind: "ready",
@@ -1753,14 +1753,14 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ collectorName: z.string().min(1), accessories: z.string().optional(), discrepancies: z.string().optional(), balanceAcknowledged: z.boolean() })
+      .object({ collectorName: z.string().min(1), accessories: z.string().nullish(), discrepancies: z.string().nullish(), balanceAcknowledged: z.boolean() })
       .parse(request.body);
     return handover(db, user, params.id, { collectorName: body.collectorName, accessories: body.accessories ?? "", discrepancies: body.discrepancies ?? "", balanceAcknowledged: body.balanceAcknowledged });
   });
 
   app.post("/api/warranty", async (request) => {
     const user = await actor(request);
-    const body = z.object({ jobId: z.string(), invoiceId: z.string().optional(), partId: z.string().optional(), issue: z.string().min(1), assessment: z.string().optional(), resolution: z.string().optional() }).parse(request.body);
+    const body = z.object({ jobId: z.string(), invoiceId: z.string().nullish(), partId: z.string().nullish(), issue: z.string().min(1), assessment: z.string().nullish(), resolution: z.string().nullish() }).parse(request.body);
     const claimId = id();
     await db.query(`INSERT INTO warranty_claims(id, job_id, invoice_id, part_id, issue, assessment, resolution, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [
       claimId,
@@ -1779,7 +1779,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/uncollected", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ kind: z.string(), onDate: z.string().optional(), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ kind: z.string(), onDate: z.string().nullish(), note: z.string().nullish() }).parse(request.body);
     return recordQld(db, user, params.id, body);
   });
 
@@ -1800,7 +1800,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/expenses", async (request) => {
     const user = await actor(request);
     if (!can(user.role, "expenses.manage")) throw new HttpError(403, "You do not have permission to do that.");
-    const body = z.object({ category: z.string().min(1), spentOn: z.string(), amountCents: z.number().int(), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ category: z.string().min(1), spentOn: z.string(), amountCents: z.number().int(), note: z.string().nullish() }).parse(request.body);
     const expenseId = id();
     await db.query(`INSERT INTO expenses(id, category, spent_on, amount_cents, note, created_at) VALUES ($1,$2,$3,$4,$5,$6)`, [expenseId, body.category, body.spentOn, body.amountCents, body.note ?? "", nowIso()]);
     return { id: expenseId };
@@ -1815,7 +1815,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/refurbished", async (request) => {
     const user = await actor(request);
     if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
-    const body = z.object({ model: z.string(), storage: z.string().optional(), condition: z.string().optional(), purchaseCents: z.number().int().nonnegative() }).parse(request.body);
+    const body = z.object({ model: z.string(), storage: z.string().nullish(), condition: z.string().nullish(), purchaseCents: z.number().int().nonnegative() }).parse(request.body);
     const unitId = id();
     await db.query(`INSERT INTO refurbished_units(id, model, storage, condition, purchase_cents, status, created_at) VALUES ($1,$2,$3,$4,$5,'purchased',$6)`, [
       unitId,
@@ -1852,8 +1852,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         listCents: z.number().int().nonnegative().optional(),
         saleCents: z.number().int().nonnegative().optional(),
         warrantyDays: z.number().int().nonnegative().optional(),
-        part: z.object({ description: z.string(), costCents: z.number().int().nonnegative(), partId: z.string().optional() }).optional(),
-        test: z.object({ label: z.string(), result: z.string(), notes: z.string().optional() }).optional(),
+        part: z.object({ description: z.string(), costCents: z.number().int().nonnegative(), partId: z.string().nullish() }).optional(),
+        test: z.object({ label: z.string(), result: z.string(), notes: z.string().nullish() }).optional(),
       })
       .parse(request.body);
     if (body.status) await db.query(`UPDATE refurbished_units SET status = $2, sold_at = CASE WHEN $2 = 'sold' THEN $3 ELSE sold_at END WHERE id = $1`, [params.id, body.status, nowIso()]);
@@ -2109,7 +2109,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.post("/api/board/pair", async (request) => {
     const user = await actor(request);
-    const body = z.object({ code: z.string().min(4), name: z.string().optional() }).parse(request.body);
+    const body = z.object({ code: z.string().min(4), name: z.string().nullish() }).parse(request.body);
     return pairBoardDisplay(db, user, body.code, body.name);
   });
 
@@ -2148,11 +2148,11 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
       .object({
-        sku: z.string().optional(),
+        sku: z.string().nullish(),
         description: z.string().min(1),
         qty: z.number().int().positive().optional(),
-        supplier: z.string().optional(),
-        eta: z.string().optional(),
+        supplier: z.string().nullish(),
+        eta: z.string().nullish(),
       })
       .parse(request.body);
     return requestPartReorder(db, user, params.id, body);
@@ -2192,9 +2192,9 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const body = z
       .object({
         enabled: z.boolean(),
-        start: z.string().optional(),
-        end: z.string().optional(),
-        message: z.string().optional(),
+        start: z.string().nullish(),
+        end: z.string().nullish(),
+        message: z.string().nullish(),
       })
       .parse(request.body);
     return saveBoardQuietHours(db, user, body);
@@ -2237,16 +2237,16 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const user = await actor(request);
     const body = z
       .object({
-        customerId: z.string().optional(),
-        customer: z.object({ name: z.string(), phone: z.string().optional(), email: z.string().optional() }).optional(),
+        customerId: z.string().nullish(),
+        customer: z.object({ name: z.string(), phone: z.string().nullish(), email: z.string().nullish() }).optional(),
         deviceType: z.enum(["phone", "tablet", "laptop", "desktop"]),
         brand: z.string(),
         model: z.string(),
-        imei: z.string().optional(),
-        serialNumber: z.string().optional(),
+        imei: z.string().nullish(),
+        serialNumber: z.string().nullish(),
         fault: z.string(),
-        damage: z.string().optional(),
-        accessories: z.string().optional(),
+        damage: z.string().nullish(),
+        accessories: z.string().nullish(),
         expiresInDays: z.number().int().positive().optional(),
       })
       .parse(request.body);
@@ -2259,7 +2259,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const body = z
       .object({
         depositCents: z.number().int().nonnegative().optional(),
-        depositMethod: z.string().optional(),
+        depositMethod: z.string().nullish(),
       })
       .parse(request.body ?? {});
     return convertQuoteToTicket(db, user, params.id, body);
@@ -2286,7 +2286,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.post("/api/jobs/:id/checks/add", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ label: z.string().min(1), phase: z.string().optional() }).parse(request.body);
+    const body = z.object({ label: z.string().min(1), phase: z.string().nullish() }).parse(request.body);
     return addChecklistItem(db, user, params.id, body.label, body.phase);
   });
 
@@ -2313,7 +2313,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.post("/api/suppliers", async (request) => {
     const user = await actor(request);
     const body = z
-      .object({ name: z.string().min(1), phone: z.string().optional(), email: z.string().optional(), notes: z.string().optional() })
+      .object({ name: z.string().min(1), phone: z.string().nullish(), email: z.string().nullish(), notes: z.string().nullish() })
       .parse(request.body);
     return saveSupplier(db, user, body);
   });
@@ -2359,7 +2359,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.post("/api/walk-ins", async (request) => {
     const user = await actor(request);
-    const body = z.object({ name: z.string().min(1), phone: z.string().optional(), device: z.string().optional(), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ name: z.string().min(1), phone: z.string().nullish(), device: z.string().nullish(), note: z.string().nullish() }).parse(request.body);
     return createWalkIn(db, user, body);
   });
 
@@ -2395,12 +2395,12 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const body = z
       .object({
         customerName: z.string().min(1),
-        customerPhone: z.string().optional(),
+        customerPhone: z.string().nullish(),
         model: z.string().min(1),
-        imei: z.string().optional(),
+        imei: z.string().nullish(),
         grade: z.string().min(1),
         payoutCents: z.number().int(),
-        note: z.string().optional(),
+        note: z.string().nullish(),
       })
       .parse(request.body);
     return createTradeIn(db, user, body);
@@ -2410,7 +2410,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ sku: z.string().optional(), costCents: z.number().int().nonnegative().optional(), bin: z.string().optional() })
+      .object({ sku: z.string().nullish(), costCents: z.number().int().nonnegative().optional(), bin: z.string().nullish() })
       .parse(request.body ?? {});
     return convertTradeInToPart(db, user, params.id, body);
   });
@@ -2418,7 +2418,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.put("/api/jobs/:id/parts-eta", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ eta: z.string().min(1), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ eta: z.string().min(1), note: z.string().nullish() }).parse(request.body);
     return setPartsEta(db, user, params.id, body.eta, body.note);
   });
 
@@ -2432,10 +2432,10 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const user = await actor(request);
     const body = z
       .object({
-        id: z.string().optional(),
+        id: z.string().nullish(),
         deviceModel: z.string().min(1),
         repairType: z.string().min(1),
-        partGrade: z.string().optional(),
+        partGrade: z.string().nullish(),
         labourCents: z.number().int().nonnegative(),
         estimatedMinutes: z.number().int().nonnegative(),
       })
@@ -2543,7 +2543,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.put("/api/models/knowledge", async (request) => {
     const user = await actor(request);
     const body = z
-      .object({ deviceModel: z.string().min(1), body: z.string().min(1), gotchas: z.string().optional(), torqueNotes: z.string().optional() })
+      .object({ deviceModel: z.string().min(1), body: z.string().min(1), gotchas: z.string().nullish(), torqueNotes: z.string().nullish() })
       .parse(request.body);
     return saveKnowledge(db, user, body);
   });
@@ -2590,7 +2590,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.post("/api/print-queue", async (request) => {
     const user = await actor(request);
-    const body = z.object({ kind: z.string(), jobId: z.string().optional(), path: z.string(), label: z.string() }).parse(request.body);
+    const body = z.object({ kind: z.string(), jobId: z.string().nullish(), path: z.string(), label: z.string() }).parse(request.body);
     return enqueuePrint(db, user, body);
   });
 
@@ -2612,7 +2612,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
         quote: z.string(),
         parts_delay: z.string(),
         ready: z.string(),
-        eta_update: z.string().optional(),
+        eta_update: z.string().nullish(),
       })
       .parse(request.body);
     const current = await getSmsTemplates(db);
@@ -2640,7 +2640,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.post("/api/shift/:kind", async (request) => {
     const user = await actor(request);
     const params = z.object({ kind: z.enum(["open", "close"]) }).parse(request.params);
-    const body = z.object({ checked: z.array(z.string()), note: z.string().optional() }).parse(request.body);
+    const body = z.object({ checked: z.array(z.string()), note: z.string().nullish() }).parse(request.body);
     return completeShift(db, user, params.kind, body.checked, body.note);
   });
 
@@ -2758,7 +2758,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.put("/api/backup/schedule", async (request) => {
     const user = await actor(request);
     const body = z
-      .object({ enabled: z.boolean().optional(), everyHours: z.number().int().optional(), copyToPath: z.string().optional() })
+      .object({ enabled: z.boolean().optional(), everyHours: z.number().int().optional(), copyToPath: z.string().nullish() })
       .parse(request.body);
     return setBackupSchedule(db, user, body);
   });
@@ -2812,10 +2812,10 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const body = z
       .object({
         partId: z.string(),
-        jobId: z.string().optional(),
+        jobId: z.string().nullish(),
         qty: z.number().int().positive(),
         reason: z.string().min(1),
-        supplier: z.string().optional(),
+        supplier: z.string().nullish(),
       })
       .parse(request.body);
     return createPartRma(db, user, body);

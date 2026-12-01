@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.18 — Null Safe (2026-12-01)
+
+- **API:** optional string fields accept `null` from the Windows client (tickets, inventory, settings).
+- **Client:** omit null optional fields when calling the API.
+- Fixes `Expected string, received null` on check-in and add part.
+- API / client version `2.0.18`.
+
 Named Workshop OS **v2** releases. Each update has a version number and a short codename so you can pick a GitHub Release, install that pair of client + server builds, and compare or roll back.
 
 ## 2.0.17 — Quote Desk (2026-12-01)
