@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.19",
-  "codename": "Part Markup",
-  "released": "2026-12-01",
-  "notes": "Inventory buy price + markup % (or shop default); list shows computed sell."
+  "version": "2.0.20",
+  "codename": "Smart SKU",
+  "released": "2026-12-02",
+  "notes": "Auto SKUs from part name (e.g. iPhone 15 Pro soft OLED screen → IP15PSCRSO)."
 }

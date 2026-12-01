@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.20 — Smart SKU (2026-12-02)
+
+- **Inventory:** blank SKU auto-builds from the name — model + part + variant (e.g. iPhone 15 Pro soft OLED screen → `IP15PSCRSO`). Duplicates get a numeric suffix.
+- API / client version `2.0.20`.
+
 ## 2.0.19 — Part Markup (2026-12-01)
 
 - **Inventory:** enter buy price and a markup % (e.g. 50 → sell = buy × 1.5). Blank markup uses shop markup from Settings. Optional sell $ override still works.

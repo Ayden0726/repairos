@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4">
           <TextBlock Text="Inventory" FontSize="24" FontWeight="SemiBold" />
-          <TextBlock Text="Empty until you add stock. Enter buy price + markup % (or use shop markup in Settings). Search by SKU, name, or model for sell prices. Blank SKU auto-generates."
+          <TextBlock Text="Empty until you add stock. Blank SKU builds from the name (IP15PSCRSO style). Enter buy price + markup %. Search by SKU, name, or model for sell prices."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">

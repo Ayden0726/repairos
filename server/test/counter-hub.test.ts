@@ -72,10 +72,19 @@ describe("counter hub 2.0.12", () => {
       reorderPoint: 1,
     });
     expect(autoSku.status).toBe(200);
-    expect(autoSku.json.sku).toMatch(/^P-/);
+    expect(autoSku.json.sku).toMatch(/^IP14BAT/i);
     expect(autoSku.json.barcode).toBe(autoSku.json.sku);
     expect(autoSku.json.sellCents).toBe(6750);
     expect(autoSku.json.priceSource).toBe("part");
+
+    const named = await api("POST", "/api/parts", {
+      name: "iPhone 15 Pro soft OLED screen",
+      models: "iPhone 15 Pro",
+      costCents: 12000,
+      partMarkupBps: 4000,
+    });
+    expect(named.status).toBe(200);
+    expect(named.json.sku).toBe("IP15PSCRSO");
 
     const search = await api("GET", `/api/parts?q=${encodeURIComponent("Auto SKU")}`);
     expect(search.status).toBe(200);

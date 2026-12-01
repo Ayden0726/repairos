@@ -102,6 +102,7 @@ import type { Db } from "./db.js";
 import { customerPage } from "./public-page.js";
 import { LABEL_JOB, LABEL_REFURB, LABEL_TEST, documentPdf, labelPdf } from "./pdf.js";
 import { jobBundle, linesFor, pricePart, type PartRow } from "./readmodel.js";
+import { allocateSkuFromName } from "./sku-from-name.js";
 import {
   connectPortalHtml,
   discoveryPayload,
@@ -1572,17 +1573,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       })
       .parse(request.body);
     if (body.manualSellCents != null && !can(user.role, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
-    let sku = (body.sku ?? "").trim().toUpperCase();
+    let sku = (body.sku ?? "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
     if (!sku) {
-      for (let attempt = 0; attempt < 12; attempt++) {
-        const candidate = `P-${Date.now().toString(36).toUpperCase().slice(-4)}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-        const taken = await one(db, `SELECT id FROM parts WHERE sku = $1 OR barcode = $1`, [candidate]);
-        if (!taken) {
-          sku = candidate;
-          break;
-        }
+      try {
+        sku = await allocateSkuFromName(
+          async (candidate) => Boolean(await one(db, `SELECT id FROM parts WHERE sku = $1 OR barcode = $1`, [candidate])),
+          { name: body.name, models: body.models, grade: body.grade },
+        );
+      } catch {
+        throw new HttpError(500, "Could not allocate a unique SKU. Try again.");
       }
-      if (!sku) throw new HttpError(500, "Could not allocate a unique SKU. Try again.");
     } else {
       const taken = await one(db, `SELECT id FROM parts WHERE sku = $1`, [sku]);
       if (taken) throw new HttpError(409, `SKU ${sku} is already in use.`);

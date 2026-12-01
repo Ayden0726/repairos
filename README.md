@@ -1,11 +1,11 @@
-# Workshop OS v2 — Part Markup (`2.0.19`)
+# Workshop OS v2 — Smart SKU (`2.0.20`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for any repair workshop.
 
 | | |
 | --- | --- |
-| Current | **2.0.19 — Part Markup** |
-| Client | `WorkshopOS-Setup-2.0.19.exe` (or client zip) |
+| Current | **2.0.20 — Smart SKU** |
+| Client | `WorkshopOS-Setup-2.0.20.exe` (or client zip) |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Changelog](CHANGELOG.md) |
 

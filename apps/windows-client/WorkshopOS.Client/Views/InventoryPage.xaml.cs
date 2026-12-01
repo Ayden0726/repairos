@@ -46,7 +46,7 @@ public sealed partial class InventoryPage : Page
         var panel = new StackPanel { Spacing = 8, Width = 420 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Enter buy price, then a markup % (e.g. 50 = sell at buy × 1.5). Leave markup blank to use the shop markup from Settings. Only fill Sell $ if you need a fixed override.",
+            Text = "Leave SKU blank to auto-build from the name (e.g. iPhone 15 Pro soft OLED screen → IP15PSCRSO). Enter buy price + markup % (blank markup = shop default). Sell $ is an optional fixed override.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Opacity = 0.8,
