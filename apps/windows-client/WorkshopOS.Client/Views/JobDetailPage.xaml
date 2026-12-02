@@ -266,6 +266,29 @@
               </StackPanel>
             </Border>
 
+            <TextBlock Text="Repair options" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock Text="Seed Soft/Hard OLED style alternatives from the catalogue, then select one before Issue / Approve."
+                       FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Seed quality options" Command="{x:Bind ViewModel.SeedQuoteOptionsCommand}" />
+              <Button Content="Refresh options" Command="{x:Bind ViewModel.LoadQuoteOptionsCommand}" />
+            </StackPanel>
+            <ListView ItemsSource="{x:Bind ViewModel.QuoteOptions, Mode=OneWay}" MaxHeight="140" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:QuoteOptionDto">
+                  <Grid ColumnSpacing="8" Padding="0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Select" Tag="{x:Bind}" Click="QuoteOptionSelect_Click" Padding="8,2"
+                            Style="{StaticResource AccentButtonStyle}" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+
             <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" MaxHeight="180" SelectionMode="None">
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="models:QuoteLineDto">
@@ -283,6 +306,8 @@
               </ListView.ItemTemplate>
             </ListView>
             <TextBlock Text="{x:Bind ViewModel.QuoteSummaryText, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.QuotePaymentSummaryText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
 
             <TextBox Header="Discount description" Text="{x:Bind ViewModel.DiscountDescription, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -296,10 +321,14 @@
               <Button Content="Decline" Command="{x:Bind ViewModel.DeclineQuoteCommand}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Record verbal accept" Command="{x:Bind ViewModel.RecordVerbalAcceptCommand}" />
               <Button Content="Quote PDF" Command="{x:Bind ViewModel.QuotePdfCommand}" />
               <Button Content="Invoice PDF" Command="{x:Bind ViewModel.InvoicePdfCommand}" />
               <Button Content="Receipt PDF" Command="{x:Bind ViewModel.ReceiptPdfCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="Quote SMS" Command="{x:Bind ViewModel.SmsQuoteCommand}" />
+              <Button Content="Quote email" Command="{x:Bind ViewModel.QuoteEmailCommand}" />
               <Button Content="Customer approve link" Command="{x:Bind ViewModel.QuoteApproveLinkCommand}" />
               <Button Content="Reissue" Command="{x:Bind ViewModel.ReissueQuoteCommand}" />
             </StackPanel>

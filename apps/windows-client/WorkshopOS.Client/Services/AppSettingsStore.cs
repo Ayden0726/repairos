@@ -14,11 +14,18 @@ public interface IAppSettingsStore
     string? LastPinUserId { get; set; }
     bool PreferPinLogin { get; set; }
     bool FirstRunComplete { get; set; }
+    string? QuotePrinter { get; set; }
+    string? InvoicePrinter { get; set; }
+    string? LabelPrinter { get; set; }
+    string? ReceiptPrinter { get; set; }
+    string? DefaultPrinter { get; set; }
+    bool PreferPrintDialog { get; set; }
     IReadOnlyList<string> RecentServers { get; }
     bool HasServerUrl { get; }
     void RememberServer(string url, string? shopName = null);
     void ClearTokens();
     void ClearConnection();
+    string? PrinterForKind(string kind);
 }
 
 public sealed class AppSettingsStore : IAppSettingsStore
@@ -42,6 +49,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public bool PreferPinLogin { get; set; }
         public bool FirstRunComplete { get; set; }
         public List<string> RecentServers { get; set; } = new();
+        public string? QuotePrinter { get; set; }
+        public string? InvoicePrinter { get; set; }
+        public string? LabelPrinter { get; set; }
+        public string? ReceiptPrinter { get; set; }
+        public string? DefaultPrinter { get; set; }
+        public bool PreferPrintDialog { get; set; }
     }
 
     public static string SettingsDirectory =>
@@ -107,6 +120,42 @@ public sealed class AppSettingsStore : IAppSettingsStore
         set { lock (Gate) { _data.FirstRunComplete = value; Save(); } }
     }
 
+    public string? QuotePrinter
+    {
+        get { lock (Gate) return _data.QuotePrinter; }
+        set { lock (Gate) { _data.QuotePrinter = NullIfBlank(value); Save(); } }
+    }
+
+    public string? InvoicePrinter
+    {
+        get { lock (Gate) return _data.InvoicePrinter; }
+        set { lock (Gate) { _data.InvoicePrinter = NullIfBlank(value); Save(); } }
+    }
+
+    public string? LabelPrinter
+    {
+        get { lock (Gate) return _data.LabelPrinter; }
+        set { lock (Gate) { _data.LabelPrinter = NullIfBlank(value); Save(); } }
+    }
+
+    public string? ReceiptPrinter
+    {
+        get { lock (Gate) return _data.ReceiptPrinter; }
+        set { lock (Gate) { _data.ReceiptPrinter = NullIfBlank(value); Save(); } }
+    }
+
+    public string? DefaultPrinter
+    {
+        get { lock (Gate) return _data.DefaultPrinter; }
+        set { lock (Gate) { _data.DefaultPrinter = NullIfBlank(value); Save(); } }
+    }
+
+    public bool PreferPrintDialog
+    {
+        get { lock (Gate) return _data.PreferPrintDialog; }
+        set { lock (Gate) { _data.PreferPrintDialog = value; Save(); } }
+    }
+
     public IReadOnlyList<string> RecentServers
     {
         get { lock (Gate) return _data.RecentServers.ToList(); }
@@ -115,6 +164,21 @@ public sealed class AppSettingsStore : IAppSettingsStore
     public bool HasServerUrl
     {
         get { lock (Gate) return !string.IsNullOrWhiteSpace(_data.ServerUrl); }
+    }
+
+    public string? PrinterForKind(string kind)
+    {
+        lock (Gate)
+        {
+            return kind.ToLowerInvariant() switch
+            {
+                "a4" or "quote" => _data.QuotePrinter ?? _data.DefaultPrinter,
+                "invoice" => _data.InvoicePrinter ?? _data.QuotePrinter ?? _data.DefaultPrinter,
+                "receipt" => _data.ReceiptPrinter ?? _data.DefaultPrinter,
+                "label" or "job-label" or "test-label" => _data.LabelPrinter ?? _data.DefaultPrinter,
+                _ => _data.DefaultPrinter,
+            };
+        }
     }
 
     public void RememberServer(string url, string? shopName = null)
@@ -152,6 +216,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var theme = _data.ThemeMode;
             var preferPin = _data.PreferPinLogin;
             var firstRun = _data.FirstRunComplete;
+            var quotePrinter = _data.QuotePrinter;
+            var invoicePrinter = _data.InvoicePrinter;
+            var labelPrinter = _data.LabelPrinter;
+            var receiptPrinter = _data.ReceiptPrinter;
+            var defaultPrinter = _data.DefaultPrinter;
+            var preferDialog = _data.PreferPrintDialog;
             _data = new SettingsDto
             {
                 RememberedEmail = email,
@@ -160,10 +230,19 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 ThemeMode = theme,
                 PreferPinLogin = preferPin,
                 FirstRunComplete = firstRun,
+                QuotePrinter = quotePrinter,
+                InvoicePrinter = invoicePrinter,
+                LabelPrinter = labelPrinter,
+                ReceiptPrinter = receiptPrinter,
+                DefaultPrinter = defaultPrinter,
+                PreferPrintDialog = preferDialog,
             };
             Save();
         }
     }
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private SettingsDto Load()
     {

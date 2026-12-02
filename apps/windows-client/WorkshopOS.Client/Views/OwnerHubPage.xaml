@@ -45,6 +45,11 @@
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
       <ListView ItemsSource="{x:Bind ViewModel.WeeklyLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
 
+      <TextBlock Text="Quote analytics" FontWeight="SemiBold" FontSize="18" />
+      <TextBlock Text="{x:Bind ViewModel.QuoteAnalyticsHeader, Mode=OneWay}" TextWrapping="Wrap"
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+      <ListView ItemsSource="{x:Bind ViewModel.QuoteAnalyticsLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
+
       <TextBlock Text="Staff commission (7 days)" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.CommissionHeader, Mode=OneWay}" FontSize="12"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />

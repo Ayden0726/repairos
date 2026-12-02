@@ -4,11 +4,13 @@ public sealed class PrintQueueWorker
 {
     private readonly ApiClient _api;
     private readonly NotificationCenter _notifications;
+    private readonly IAppSettingsStore _settings;
 
-    public PrintQueueWorker(ApiClient api, NotificationCenter notifications)
+    public PrintQueueWorker(ApiClient api, NotificationCenter notifications, IAppSettingsStore settings)
     {
         _api = api;
         _notifications = notifications;
+        _settings = settings;
     }
 
     public async Task TickAsync()
@@ -20,9 +22,15 @@ public sealed class PrintQueueWorker
             {
                 try
                 {
-                    await LabelPrint.PrintPdfAsync(_api, item.Path, $"{item.Id}.pdf");
+                    var printer = _settings.PrinterForKind(item.Kind);
+                    await LabelPrint.PrintPdfAsync(
+                        _api,
+                        item.Path,
+                        $"{item.Id}.pdf",
+                        printer,
+                        preferDialog: _settings.PreferPrintDialog && string.IsNullOrWhiteSpace(printer));
                     await _api.MarkPrintAsync(item.Id, "done");
-                    _notifications.Raise("Printed", item.Label, "print", item.JobId is null ? null : $"job:{item.JobId}", $"print-done:{item.Id}", toastOs: false);
+                    _notifications.Raise("Print submitted", $"{item.Label}{(string.IsNullOrWhiteSpace(printer) ? "" : $" → {printer}")}", "print", item.JobId is null ? null : $"job:{item.JobId}", $"print-done:{item.Id}", toastOs: false);
                 }
                 catch (Exception ex)
                 {

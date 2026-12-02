@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.21",
-  "codename": "Quote Engine",
+  "version": "2.0.22",
+  "codename": "Quote Complete",
   "released": "2026-12-02",
-  "notes": "Repair catalogue, central pricing engine, Quick Quote, and quote desk stats."
+  "notes": "Full quote stages 3–6: documents, printers, options, approvals, analytics, public enquiry."
 }

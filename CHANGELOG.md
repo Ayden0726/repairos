@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.22 — Quote Complete (2026-12-02)
+
+- **Documents:** editable quote document settings; richer A4 PDF with options and acceptance block.
+- **Printing:** per-workstation printer map; Windows `print`/`printto`; print history.
+- **Options:** seed Soft/Hard OLED style alternatives on a quote; select one before approve.
+- **Approvals:** acceptance recording; portal approve always reserves stock via `approveQuote`.
+- **Comms / payments:** quote email templates (simulated); payment summary + suggested deposit; Square invoice path unchanged.
+- **Analytics:** owner quote report + CSV; public quote enquiries; repair bundles.
+- API / client version `2.0.22`.
+
 ## 2.0.21 — Quote Engine (2026-12-02)
 
 - **Repair catalogue:** DB-backed repair types, part qualities, and device labour overrides with owner Settings UI.

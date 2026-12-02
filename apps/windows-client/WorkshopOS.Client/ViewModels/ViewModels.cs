@@ -1498,6 +1498,7 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string conflictText = "";
     [ObservableProperty] private string quoteStatusText = "";
     [ObservableProperty] private string quoteSummaryText = "";
+    [ObservableProperty] private string quotePaymentSummaryText = "";
     [ObservableProperty] private string quotePolicyText = "";
     [ObservableProperty] private string discountDescription = "Goodwill discount";
     [ObservableProperty] private string discountAmount = "";
@@ -1519,6 +1520,7 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
     public ObservableCollection<QuoteLineDto> QuoteLines { get; } = new();
+    public ObservableCollection<QuoteOptionDto> QuoteOptions { get; } = new();
     public ObservableCollection<LabourChoiceDto> LabourChoices { get; } = new();
     public ObservableCollection<QuoteTemplateDto> QuoteTemplates { get; } = new();
     public ObservableCollection<InventoryPartDto> PartSearchResults { get; } = new();
@@ -1608,6 +1610,17 @@ public partial class JobDetailViewModel : ObservableObject
             QuoteLines.Clear();
             foreach (var line in Bundle.Quote?.Summary?.Lines ?? Bundle.Quote?.Lines ?? [])
                 QuoteLines.Add(line);
+            await LoadQuoteOptionsAsync();
+            try
+            {
+                var pay = await _api.GetQuotePaymentSummaryAsync(JobId);
+                QuotePaymentSummaryText =
+                    $"Balance {Money.Aud(pay.BalanceCents)} · suggested deposit {Money.Aud(pay.SuggestedDepositCents)}"
+                    + (pay.CreditCents > 0 ? $" · diagnostic credit {Money.Aud(pay.CreditCents)}" : "");
+                if (pay.SuggestedDepositCents > 0 && string.IsNullOrWhiteSpace(DepositAmount))
+                    DepositAmount = (pay.SuggestedDepositCents / 100m).ToString("0.00");
+            }
+            catch { QuotePaymentSummaryText = ""; }
             Payments.Clear();
             foreach (var p in Bundle.Payments)
                 Payments.Add($"{p.Kind} · {Money.Aud(p.AmountCents)} · {p.Status} · {p.Method}" + (p.Sandbox == 1 ? " · sandbox" : ""));
@@ -1897,7 +1910,13 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task ApproveQuoteAsync()
     {
-        try { await _api.ApproveQuoteAsync(JobId); Info = "Quote approved and stock reserved."; await LoadAsync(); }
+        try
+        {
+            await _api.RecordQuoteAcceptanceAsync(JobId, new { method = "staff", customerName = CustomerName });
+            await _api.ApproveQuoteAsync(JobId);
+            Info = "Quote approved and stock reserved.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
 
@@ -1907,12 +1926,22 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    [RelayCommand] private async Task RecordVerbalAcceptAsync()
+    {
+        try
+        {
+            await _api.RecordQuoteAcceptanceAsync(JobId, new { method = "verbal", customerName = CustomerName });
+            Info = "Verbal acceptance recorded. Use Approve to reserve stock and create the invoice.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     [RelayCommand] private async Task QuotePdfAsync()
     {
         try
         {
             await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/quote.pdf", "Quote PDF", JobId);
-            Info = "Quote PDF queued for print.";
+            Info = "Quote PDF queued for print on this workstation.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -1923,6 +1952,60 @@ public partial class JobDetailViewModel : ObservableObject
         {
             var sms = await _api.SendJobSmsAsync(JobId, "quote");
             Info = sms.Duplicate ? "Quote SMS already sent." : $"SMS {sms.Status}: {sms.Body}";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand] private async Task QuoteEmailAsync()
+    {
+        try
+        {
+            await _api.SendQuoteEmailAsync(JobId, "quote");
+            Info = "Quote email recorded (simulated until an email provider is configured).";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task LoadQuoteOptionsAsync()
+    {
+        QuoteOptions.Clear();
+        var quoteId = Bundle?.Quote?.Id;
+        if (string.IsNullOrWhiteSpace(quoteId)) return;
+        try
+        {
+            var options = await _api.GetQuoteOptionsAsync(quoteId);
+            foreach (var opt in options.Options) QuoteOptions.Add(opt);
+        }
+        catch { /* optional until server update */ }
+    }
+
+    [RelayCommand]
+    private async Task SeedQuoteOptionsAsync()
+    {
+        Error = null;
+        try
+        {
+            var catalogue = await _api.GetRepairCatalogueAsync();
+            var service = catalogue.Services.FirstOrDefault(s => s.Name.Contains("Screen", StringComparison.OrdinalIgnoreCase))
+                ?? catalogue.Services.FirstOrDefault();
+            if (service is null) throw new InvalidOperationException("No repair services in the catalogue.");
+            var brand = Bundle?.Job.Brand ?? "Apple";
+            var model = Bundle?.Job.Model ?? "";
+            await _api.SeedQuoteOptionsAsync(JobId, service.Id, brand, model);
+            Info = "Quality options seeded from the repair catalogue.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SelectQuoteOptionAsync(QuoteOptionDto option)
+    {
+        try
+        {
+            await _api.SelectQuoteOptionAsync(option.Id);
+            Info = $"Selected {option.Label}. Lines updated for this draft/issued quote.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -3875,6 +3958,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string serviceMinutes = "45";
     [ObservableProperty] private string? editingServiceId;
     [ObservableProperty] private int catalogueTabIndex;
+    [ObservableProperty] private string quoteValidityDays = "14";
+    [ObservableProperty] private string quoteFooterText = "";
     [ObservableProperty] private string catalogueServiceName = "";
     [ObservableProperty] private string catalogueServiceLabour = "80.00";
     [ObservableProperty] private string catalogueServiceMinutes = "60";
@@ -3910,6 +3995,27 @@ public partial class SettingsViewModel : ObservableObject
             CatalogueOverrides.Clear();
             foreach (var o in catalogue.LabourOverrides) CatalogueOverrides.Add(o);
             OverrideService ??= CatalogueServices.FirstOrDefault();
+            try
+            {
+                var doc = await _api.GetQuoteDocumentAsync();
+                QuoteValidityDays = doc.ValidityDays.ToString();
+                QuoteFooterText = doc.FooterText ?? "";
+            }
+            catch { /* optional */ }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveQuoteDocumentAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (!int.TryParse(QuoteValidityDays.Trim(), out var days) || days < 1)
+                throw new InvalidOperationException("Enter quote validity as whole days, e.g. 14.");
+            await _api.SaveQuoteDocumentAsync(new { validityDays = days, footerText = QuoteFooterText });
+            Info = "Quote document settings saved.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -4363,10 +4469,28 @@ public partial class SettingsViewModel : ObservableObject
 public partial class PrintCenterViewModel : ObservableObject
 {
     private readonly ApiClient _api;
-    public PrintCenterViewModel(ApiClient api) => _api = api;
+    private readonly IAppSettingsStore _settings;
+    public PrintCenterViewModel(ApiClient api, IAppSettingsStore settings)
+    {
+        _api = api;
+        _settings = settings;
+        QuotePrinter = settings.QuotePrinter ?? "";
+        InvoicePrinter = settings.InvoicePrinter ?? "";
+        LabelPrinter = settings.LabelPrinter ?? "";
+        ReceiptPrinter = settings.ReceiptPrinter ?? "";
+        DefaultPrinter = settings.DefaultPrinter ?? "";
+        PreferPrintDialog = settings.PreferPrintDialog;
+    }
 
     public ObservableCollection<PrintQueueItemDto> Items { get; } = new();
+    public ObservableCollection<PrintHistoryItemDto> History { get; } = new();
     [ObservableProperty] private string jobIdOrNumber = "";
+    [ObservableProperty] private string quotePrinter = "";
+    [ObservableProperty] private string invoicePrinter = "";
+    [ObservableProperty] private string labelPrinter = "";
+    [ObservableProperty] private string receiptPrinter = "";
+    [ObservableProperty] private string defaultPrinter = "";
+    [ObservableProperty] private bool preferPrintDialog;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
@@ -4380,9 +4504,37 @@ public partial class PrintCenterViewModel : ObservableObject
             var queue = await _api.GetPrintQueueAsync();
             Items.Clear();
             foreach (var item in queue.Items) Items.Add(item);
+            try
+            {
+                var history = await _api.GetPrintHistoryAsync();
+                History.Clear();
+                foreach (var item in history.Items) History.Add(item);
+            }
+            catch { /* older servers */ }
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
+    }
+
+    [RelayCommand]
+    private void SavePrinterSettings()
+    {
+        _settings.QuotePrinter = QuotePrinter;
+        _settings.InvoicePrinter = InvoicePrinter;
+        _settings.LabelPrinter = LabelPrinter;
+        _settings.ReceiptPrinter = ReceiptPrinter;
+        _settings.DefaultPrinter = DefaultPrinter;
+        _settings.PreferPrintDialog = PreferPrintDialog;
+        Info = "Workstation printer settings saved on this PC only.";
+    }
+
+    [RelayCommand]
+    private void ResetPrinterSettings()
+    {
+        QuotePrinter = InvoicePrinter = LabelPrinter = ReceiptPrinter = DefaultPrinter = "";
+        PreferPrintDialog = false;
+        SavePrinterSettings();
+        Info = "Printer assignments cleared.";
     }
 
     [RelayCommand]
@@ -4867,6 +5019,7 @@ public partial class OwnerHubViewModel : ObservableObject
     public ObservableCollection<string> ReferralLines { get; } = new();
     public ObservableCollection<TradeInDto> OpenTradeIns { get; } = new();
     public ObservableCollection<string> WeeklyLines { get; } = new();
+    public ObservableCollection<string> QuoteAnalyticsLines { get; } = new();
     public ObservableCollection<string> CommissionLines { get; } = new();
     public ObservableCollection<string> BackupLines { get; } = new();
     public ObservableCollection<string> RmaLines { get; } = new();
@@ -4880,6 +5033,7 @@ public partial class OwnerHubViewModel : ObservableObject
     [ObservableProperty] private string lostFoundNote = "";
     [ObservableProperty] private string referralHeader = "";
     [ObservableProperty] private string weeklyHeader = "";
+    [ObservableProperty] private string quoteAnalyticsHeader = "";
     [ObservableProperty] private string commissionHeader = "";
     [ObservableProperty] private string backupHeader = "";
     [ObservableProperty] private string smsHeader = "";
@@ -4949,6 +5103,18 @@ public partial class OwnerHubViewModel : ObservableObject
                 foreach (var f in weekly.Faults.Take(8)) WeeklyLines.Add(f.DisplayLine);
             }
             catch { WeeklyHeader = ""; }
+
+            try
+            {
+                var quotes = await _api.GetQuoteAnalyticsAsync();
+                QuoteAnalyticsHeader =
+                    $"Quotes {quotes.From} → {quotes.To} · issued {quotes.TotalIssued} · accept {quotes.ConversionRate:0.#}%"
+                    + $" · accepted {Money.Aud(quotes.AcceptedValueCents)} · outstanding {Money.Aud(quotes.OutstandingValueCents)}";
+                QuoteAnalyticsLines.Clear();
+                foreach (var row in quotes.TopRepairs.Take(8)) QuoteAnalyticsLines.Add($"Repair · {row.DisplayLine}");
+                foreach (var row in quotes.TopDevices.Take(8)) QuoteAnalyticsLines.Add($"Device · {row.DisplayLine}");
+            }
+            catch { QuoteAnalyticsHeader = ""; }
 
             try
             {

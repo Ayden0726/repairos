@@ -89,6 +89,8 @@ export async function migrate(db: Db): Promise<void> {
   )`);
   const { ensureQuoteSystemDefaults } = await import("./quote-system.js");
   await ensureQuoteSystemDefaults(db);
+  const { ensureQuoteCompleteSchema } = await import("./quote-complete.js");
+  await ensureQuoteCompleteSchema(db);
 }
 
 type PgQueryable = {

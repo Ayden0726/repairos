@@ -355,6 +355,10 @@
           <TextBlock Text="Repair Catalogue &amp; Pricing" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="Editable repair types, part qualities, and device labour overrides used by Quick Quote and the pricing engine."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBox Header="Quote validity (days)" Text="{x:Bind ViewModel.QuoteValidityDays, Mode=TwoWay}" Width="160" />
+          <TextBox Header="Quote footer / ACL note" Text="{x:Bind ViewModel.QuoteFooterText, Mode=TwoWay}" TextWrapping="Wrap" />
+          <Button Content="Save quote document settings" Command="{x:Bind ViewModel.SaveQuoteDocumentCommand}"
+                  HorizontalAlignment="Left" />
           <ComboBox Header="Catalogue tab" SelectedIndex="{x:Bind ViewModel.CatalogueTabIndex, Mode=TwoWay}"
                     HorizontalAlignment="Stretch">
             <ComboBoxItem Content="Repair types" />

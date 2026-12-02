@@ -1,0 +1,7 @@
+Workshop OS 2.0.22 — Quote Complete
+
+Rebuild the Windows client after pulling this tag/branch:
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\go.ps1
+
+Client version: ClientBrand.cs + WorkshopOS.Client.csproj InformationalVersion.

@@ -572,6 +572,49 @@ public sealed class ApiClient
     public Task<QuickQuoteResultDto> QuickQuoteAsync(object body) =>
         PostAsync<QuickQuoteResultDto>("/api/quotes/quick", body);
 
+    public Task<QuoteOptionsDto> GetQuoteOptionsAsync(string quoteId) =>
+        GetAsync<QuoteOptionsDto>($"/api/quotes/{Uri.EscapeDataString(quoteId)}/options");
+
+    public Task SeedQuoteOptionsAsync(string jobId, string serviceId, string brand, string model) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/options/seed", new { serviceId, brand, model });
+
+    public Task SelectQuoteOptionAsync(string optionId) =>
+        PostAsync($"/api/quote-options/{Uri.EscapeDataString(optionId)}/select", new { });
+
+    public Task RecordQuoteAcceptanceAsync(string jobId, object body) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/accept-record", body);
+
+    public Task SendQuoteEmailAsync(string jobId, string template = "quote") =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/email", new { template });
+
+    public Task<QuotePaymentSummaryDto> GetQuotePaymentSummaryAsync(string jobId) =>
+        GetAsync<QuotePaymentSummaryDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/payment-summary");
+
+    public Task<QuoteDocumentSettingsDto> GetQuoteDocumentAsync() =>
+        GetAsync<QuoteDocumentSettingsDto>("/api/quote-document");
+
+    public Task SaveQuoteDocumentAsync(object body) => PutAsync("/api/quote-document", body);
+
+    public Task<QuoteAnalyticsDto> GetQuoteAnalyticsAsync(string? from = null, string? to = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(from)) qs.Add($"from={Uri.EscapeDataString(from)}");
+        if (!string.IsNullOrWhiteSpace(to)) qs.Add($"to={Uri.EscapeDataString(to)}");
+        var path = "/api/reports/quotes" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
+        return GetAsync<QuoteAnalyticsDto>(path);
+    }
+
+    public Task<PrintHistoryDto> GetPrintHistoryAsync(int limit = 50) =>
+        GetAsync<PrintHistoryDto>($"/api/print-queue/history?limit={limit}");
+
+    public Task<RepairBundlesDto> GetRepairBundlesAsync() => GetAsync<RepairBundlesDto>("/api/repair-bundles");
+
+    public Task SaveRepairBundleAsync(object body) => PutAsync("/api/repair-bundles", body);
+
+    public Task<EmailTemplatesDto> GetEmailTemplatesAsync() => GetAsync<EmailTemplatesDto>("/api/email-templates");
+
+    public Task SaveEmailTemplatesAsync(object body) => PutAsync("/api/email-templates", body);
+
     public Task ConvertQuoteToTicketAsync(string jobId, long? depositCents = null, string? method = null) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/convert-ticket", new { depositCents, depositMethod = method });
 

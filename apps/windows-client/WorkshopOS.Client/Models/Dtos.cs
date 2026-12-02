@@ -2018,3 +2018,123 @@ public sealed class QuotePreviewDto
     [JsonPropertyName("gstRegistered")] public bool GstRegistered { get; set; }
     [JsonPropertyName("pricesIncludeGst")] public bool PricesIncludeGst { get; set; }
 }
+
+public sealed class QuoteOptionsDto
+{
+    [JsonPropertyName("options")] public List<QuoteOptionDto> Options { get; set; } = new();
+}
+
+public sealed class QuoteOptionDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("quoteId")] public string QuoteId { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("qualityName")] public string QualityName { get; set; } = "";
+    [JsonPropertyName("recommended")] public bool Recommended { get; set; }
+    [JsonPropertyName("selected")] public bool Selected { get; set; }
+    [JsonPropertyName("partSellCents")] public long PartSellCents { get; set; }
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
+    [JsonPropertyName("estimatedMinutes")] public int EstimatedMinutes { get; set; }
+    [JsonPropertyName("partId")] public string? PartId { get; set; }
+
+    public string DisplayLine =>
+        $"{(Selected ? "● " : "○ ")}{Label} · {Services.Money.Aud(TotalCents)}"
+        + (Recommended ? " · recommended" : "");
+}
+
+public sealed class QuotePaymentSummaryDto
+{
+    [JsonPropertyName("quoteStatus")] public string QuoteStatus { get; set; } = "";
+    [JsonPropertyName("quoteTotalCents")] public long QuoteTotalCents { get; set; }
+    [JsonPropertyName("balanceCents")] public long BalanceCents { get; set; }
+    [JsonPropertyName("repairDueCents")] public long RepairDueCents { get; set; }
+    [JsonPropertyName("diagnosticDueCents")] public long DiagnosticDueCents { get; set; }
+    [JsonPropertyName("creditCents")] public long CreditCents { get; set; }
+    [JsonPropertyName("suggestedDepositCents")] public long SuggestedDepositCents { get; set; }
+    [JsonPropertyName("invoiceId")] public string? InvoiceId { get; set; }
+}
+
+public sealed class QuoteDocumentSettingsDto
+{
+    [JsonPropertyName("validityDays")] public int ValidityDays { get; set; } = 14;
+    [JsonPropertyName("showPartQuality")] public bool ShowPartQuality { get; set; } = true;
+    [JsonPropertyName("showDuration")] public bool ShowDuration { get; set; } = true;
+    [JsonPropertyName("showItemised")] public bool ShowItemised { get; set; } = true;
+    [JsonPropertyName("accentColor")] public string AccentColor { get; set; } = "#E87A2E";
+    [JsonPropertyName("footerText")] public string FooterText { get; set; } = "";
+    [JsonPropertyName("warrantyText")] public string WarrantyText { get; set; } = "";
+    [JsonPropertyName("termsText")] public string TermsText { get; set; } = "";
+    [JsonPropertyName("requireSignature")] public bool RequireSignature { get; set; }
+}
+
+public sealed class QuoteAnalyticsDto
+{
+    [JsonPropertyName("from")] public string From { get; set; } = "";
+    [JsonPropertyName("to")] public string To { get; set; } = "";
+    [JsonPropertyName("totalIssued")] public int TotalIssued { get; set; }
+    [JsonPropertyName("totalQuotedValueCents")] public long TotalQuotedValueCents { get; set; }
+    [JsonPropertyName("accepted")] public int Accepted { get; set; }
+    [JsonPropertyName("declined")] public int Declined { get; set; }
+    [JsonPropertyName("conversionRate")] public double ConversionRate { get; set; }
+    [JsonPropertyName("acceptedValueCents")] public long AcceptedValueCents { get; set; }
+    [JsonPropertyName("averageQuoteCents")] public long AverageQuoteCents { get; set; }
+    [JsonPropertyName("outstandingValueCents")] public long OutstandingValueCents { get; set; }
+    [JsonPropertyName("topRepairs")] public List<NamedCountDto> TopRepairs { get; set; } = new();
+    [JsonPropertyName("topDevices")] public List<NamedCountDto> TopDevices { get; set; } = new();
+}
+
+public sealed class NamedCountDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("count")] public int Count { get; set; }
+    public string DisplayLine => $"{Name} · {Count}";
+}
+
+public sealed class PrintHistoryDto
+{
+    [JsonPropertyName("items")] public List<PrintHistoryItemDto> Items { get; set; } = new();
+}
+
+public sealed class PrintHistoryItemDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+    [JsonPropertyName("actorName")] public string? ActorName { get; set; }
+    [JsonPropertyName("lastError")] public string? LastError { get; set; }
+
+    public string DisplayLine =>
+        $"{CreatedAt} · {Label} · {Status}"
+        + (string.IsNullOrWhiteSpace(ActorName) ? "" : $" · {ActorName}")
+        + (string.IsNullOrWhiteSpace(LastError) ? "" : $" · {LastError}");
+}
+
+public sealed class RepairBundlesDto
+{
+    [JsonPropertyName("bundles")] public List<RepairBundleDto> Bundles { get; set; } = new();
+}
+
+public sealed class RepairBundleDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("discountCents")] public long DiscountCents { get; set; }
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+
+    public string DisplayLine =>
+        $"{Name} · save {Services.Money.Aud(DiscountCents)}" + (Enabled ? "" : " · off");
+}
+
+public sealed class EmailTemplatesDto
+{
+    [JsonPropertyName("quote")] public string Quote { get; set; } = "";
+    [JsonPropertyName("revision")] public string Revision { get; set; } = "";
+    [JsonPropertyName("expiry")] public string Expiry { get; set; } = "";
+    [JsonPropertyName("deposit")] public string Deposit { get; set; } = "";
+    [JsonPropertyName("accepted")] public string Accepted { get; set; } = "";
+}

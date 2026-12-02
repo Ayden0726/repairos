@@ -194,6 +194,27 @@ import {
   saveRepairService,
 } from "./quote-system.js";
 import {
+  createPublicEnquiry,
+  deleteQuoteOption,
+  getEmailTemplates,
+  getQuoteDocumentSettings,
+  listBundles,
+  listPrintHistory,
+  listPublicEnquiries,
+  listQuoteOptions,
+  quoteAnalytics,
+  quoteAnalyticsCsv,
+  quotePaymentSummary,
+  recordQuoteAcceptance,
+  saveBundle,
+  saveEmailTemplates,
+  saveQuoteDocumentSettings,
+  saveQuoteOption,
+  seedQuoteOptionsFromCatalogue,
+  selectQuoteOption,
+  sendQuoteEmail,
+} from "./quote-complete.js";
+import {
   addLostFoundNote,
   applyQuoteTemplate,
   cashUpCount,
@@ -1056,6 +1077,224 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         })),
       quoteValidityDays: catalogue.quoteValidityDays,
     };
+  });
+
+  app.post("/api/public/quote-enquiries", async (request) => {
+    const body = z
+      .object({
+        name: z.string().min(1),
+        phone: z.string().nullish(),
+        email: z.string().nullish(),
+        brand: z.string().min(1),
+        model: z.string().min(1),
+        serviceId: z.string().nullish(),
+        qualityId: z.string().nullish(),
+        notes: z.string().nullish(),
+      })
+      .parse(request.body);
+    return createPublicEnquiry(db, {
+      name: body.name,
+      phone: body.phone ?? undefined,
+      email: body.email ?? undefined,
+      brand: body.brand,
+      model: body.model,
+      serviceId: body.serviceId ?? undefined,
+      qualityId: body.qualityId ?? undefined,
+      notes: body.notes ?? undefined,
+    });
+  });
+
+  app.get("/api/quote-document", async (request) => {
+    await actor(request);
+    return getQuoteDocumentSettings(db);
+  });
+
+  app.put("/api/quote-document", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        validityDays: z.number().int().positive().optional(),
+        showPartQuality: z.boolean().optional(),
+        showDuration: z.boolean().optional(),
+        showItemised: z.boolean().optional(),
+        accentColor: z.string().optional(),
+        footerText: z.string().optional(),
+        warrantyText: z.string().optional(),
+        termsText: z.string().optional(),
+        requireSignature: z.boolean().optional(),
+        logoDataUrl: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return saveQuoteDocumentSettings(db, user, body);
+  });
+
+  app.get("/api/email-templates", async (request) => {
+    await actor(request);
+    return getEmailTemplates(db);
+  });
+
+  app.put("/api/email-templates", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        quote: z.string().optional(),
+        revision: z.string().optional(),
+        expiry: z.string().optional(),
+        deposit: z.string().optional(),
+        accepted: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return saveEmailTemplates(db, user, body);
+  });
+
+  app.get("/api/repair-bundles", async (request) => {
+    await actor(request);
+    return listBundles(db);
+  });
+
+  app.put("/api/repair-bundles", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        id: z.string().nullish(),
+        name: z.string().min(1),
+        description: z.string().nullish(),
+        serviceIds: z.array(z.string()),
+        discountCents: z.number().int().nonnegative().optional(),
+        discountBps: z.number().int().nonnegative().optional(),
+        enabled: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+      })
+      .parse(request.body);
+    return saveBundle(db, user, {
+      id: body.id ?? undefined,
+      name: body.name,
+      description: body.description ?? undefined,
+      serviceIds: body.serviceIds,
+      discountCents: body.discountCents,
+      discountBps: body.discountBps,
+      enabled: body.enabled,
+      sortOrder: body.sortOrder,
+    });
+  });
+
+  app.get("/api/quotes/:quoteId/options", async (request) => {
+    await actor(request);
+    const params = z.object({ quoteId: z.string() }).parse(request.params);
+    return listQuoteOptions(db, params.quoteId);
+  });
+
+  app.put("/api/quotes/:quoteId/options", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ quoteId: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        id: z.string().nullish(),
+        label: z.string().min(1),
+        description: z.string().nullish(),
+        qualityName: z.string().nullish(),
+        recommended: z.boolean().optional(),
+        partSellCents: z.number().int().nonnegative().optional(),
+        labourCents: z.number().int().nonnegative().optional(),
+        estimatedMinutes: z.number().int().nonnegative().optional(),
+        partId: z.string().nullish(),
+        warrantyDays: z.number().int().nonnegative().optional(),
+        sortOrder: z.number().int().optional(),
+      })
+      .parse(request.body);
+    return saveQuoteOption(db, user, params.quoteId, {
+      ...body,
+      id: body.id ?? undefined,
+      description: body.description ?? undefined,
+      qualityName: body.qualityName ?? undefined,
+      partId: body.partId ?? null,
+    });
+  });
+
+  app.delete("/api/quote-options/:id", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return deleteQuoteOption(db, user, params.id);
+  });
+
+  app.post("/api/jobs/:id/quote/options/seed", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ serviceId: z.string(), brand: z.string(), model: z.string() }).parse(request.body);
+    return seedQuoteOptionsFromCatalogue(db, user, params.id, body);
+  });
+
+  app.post("/api/quote-options/:id/select", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return selectQuoteOption(db, user, params.id);
+  });
+
+  app.post("/api/jobs/:id/quote/accept-record", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        method: z.enum(["staff", "signature", "portal", "verbal", "written"]),
+        customerName: z.string().nullish(),
+        signatureData: z.string().nullish(),
+        optionId: z.string().nullish(),
+      })
+      .parse(request.body ?? {});
+    return recordQuoteAcceptance(db, user, params.id, {
+      method: body.method,
+      customerName: body.customerName ?? undefined,
+      signatureData: body.signatureData ?? undefined,
+      optionId: body.optionId ?? undefined,
+    });
+  });
+
+  app.post("/api/jobs/:id/quote/email", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ template: z.enum(["quote", "revision", "expiry", "deposit", "accepted"]).optional() }).parse(request.body ?? {});
+    return sendQuoteEmail(db, user, params.id, body.template ?? "quote");
+  });
+
+  app.get("/api/jobs/:id/quote/payment-summary", async (request) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return quotePaymentSummary(db, params.id);
+  });
+
+  app.get("/api/reports/quotes", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "reports.view") && !can(user.role, "pricing.manage")) {
+      throw new HttpError(403, "You do not have permission to do that.");
+    }
+    const q = request.query as { from?: string; to?: string };
+    const to = q.to || nowIso().slice(0, 10);
+    const from = q.from || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    return quoteAnalytics(db, from, to);
+  });
+
+  app.get("/api/reports/quotes.csv", async (request, reply) => {
+    const user = await actor(request);
+    if (!can(user.role, "reports.view") && !can(user.role, "pricing.manage")) {
+      throw new HttpError(403, "You do not have permission to do that.");
+    }
+    const q = request.query as { from?: string; to?: string };
+    const to = q.to || nowIso().slice(0, 10);
+    const from = q.from || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    const report = await quoteAnalytics(db, from, to);
+    const csv = quoteAnalyticsCsv(report);
+    return reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", 'attachment; filename="quote-analytics.csv"').send(csv);
+  });
+
+  app.get("/api/print-queue/history", async (request) => {
+    await actor(request);
+    const limit = num((request.query as { limit?: string }).limit) || 50;
+    return listPrintHistory(db, limit);
+  });
+
+  app.get("/api/quote-enquiries", async (request) => {
+    const user = await actor(request);
+    return listPublicEnquiries(db, user);
   });
 
   app.get("/api/pickup-queue", async (request) => {
@@ -2094,24 +2333,63 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const bundle = await jobBundle(db, params.id);
     if (!bundle?.quote) throw new HttpError(404, "Quote not found.");
     const snapshot = bundle.job.terms_snapshot ? JSON.parse(str(bundle.job.terms_snapshot)) : null;
+    const docSettings = await getQuoteDocumentSettings(db);
+    const options = bundle.quote.id ? (await listQuoteOptions(db, str(bundle.quote.id))).options : [];
     const bytes = await documentPdf({
       shopName: str(bundle.shop.name),
       title: `Quote ${str(bundle.job.number)}`,
       subtitle: `${str(bundle.job.brand)} ${str(bundle.job.model)}`,
-      meta: [`Promised ${bundle.job.promised_on ? str(bundle.job.promised_on) : "not set"}`],
-      lines: (bundle.quote.lines as { description: string; qty: number; unitCents: number }[]).map((line) => ({
+      meta: [
+        `Promised ${bundle.job.promised_on ? str(bundle.job.promised_on) : "not set"}`,
+        bundle.quote.expires_on ? `Expires ${str(bundle.quote.expires_on)}` : "",
+      ].filter(Boolean),
+      lines: (bundle.quote.lines as { description: string; qty: number; unitCents: number; kind?: string }[]).map((line) => ({
         description: line.description,
         qty: line.qty,
         amountCents: line.unitCents * line.qty,
+        quality: docSettings.showPartQuality && /oled|lcd|genuine|aftermarket/i.test(line.description)
+          ? line.description.match(/(soft oled|hard oled|lcd|genuine[^·]*|premium aftermarket|standard aftermarket)/i)?.[0]
+          : undefined,
       })),
       totals: [
-        { label: "Total", cents: bundle.quote.summary.totalCents },
+        { label: "Quote total", cents: bundle.quote.summary.totalCents },
         { label: "GST included", cents: bundle.quote.summary.gstCents },
         { label: "Diagnostic applied", cents: bundle.money.creditCents },
         { label: "Balance due", cents: bundle.money.squareRepairCents },
       ],
       notice: [snapshot?.dataLossNotice, snapshot?.refurbishedNotice].filter(Boolean).join("\n\n"),
-      terms: snapshot?.terms,
+      terms: snapshot?.terms || docSettings.termsText || undefined,
+      shop: {
+        phone: str(bundle.shop.phone ?? ""),
+        email: str(bundle.shop.email ?? ""),
+        address: str(bundle.shop.address ?? ""),
+        abn: str(bundle.shop.abn ?? ""),
+      },
+      accentColor: docSettings.accentColor,
+      footerText: docSettings.footerText,
+      warrantyText: docSettings.warrantyText,
+      options: options.map((o) => ({
+        label: o.label,
+        description: o.description,
+        totalCents: o.totalCents,
+        recommended: o.recommended,
+        selected: o.selected,
+      })),
+      customer: {
+        name: bundle.customer ? str(bundle.customer.name) : "",
+        phone: bundle.customer ? str(bundle.customer.phone ?? "") : "",
+        email: bundle.customer ? str(bundle.customer.email ?? "") : "",
+      },
+      device: {
+        brand: str(bundle.job.brand),
+        model: str(bundle.job.model),
+        fault: str(bundle.job.fault || bundle.job.brief || ""),
+      },
+      revision: num(bundle.quote.version),
+      issueDate: bundle.quote.issued_at ? str(bundle.quote.issued_at).slice(0, 10) : undefined,
+      expiryDate: bundle.quote.expires_on ? str(bundle.quote.expires_on) : undefined,
+      estimatedMinutes: docSettings.showDuration ? options.find((o) => o.selected)?.estimatedMinutes : undefined,
+      acceptance: true,
     });
     return sendPdf(reply, bytes, `${str(bundle.job.number)}-quote.pdf`);
   });

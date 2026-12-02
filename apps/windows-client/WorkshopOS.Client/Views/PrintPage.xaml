@@ -4,12 +4,44 @@
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="16">
-    <StackPanel Spacing="12" MaxWidth="720">
+    <StackPanel Spacing="12" MaxWidth="820">
       <TextBlock Text="Print center" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="Queue Brother labels and A4 quote / invoice / receipt PDFs. This PC’s print worker sends them through Windows."
+      <TextBlock Text="Queue labels and A4 documents. This workstation submits jobs to the configured Windows printers (USB, network, or Print to PDF)."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Workstation printers" FontWeight="SemiBold" />
+          <TextBlock Text="Saved on this PC only. Use exact Windows printer names. Leave blank to use the Windows default / print verb."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Grid ColumnSpacing="10" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBox Header="Default printer" Text="{x:Bind ViewModel.DefaultPrinter, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Quotes (A4)" Text="{x:Bind ViewModel.QuotePrinter, Mode=TwoWay}" />
+            <TextBox Grid.Row="1" Header="Invoices" Text="{x:Bind ViewModel.InvoicePrinter, Mode=TwoWay}" />
+            <TextBox Grid.Row="1" Grid.Column="1" Header="Receipts" Text="{x:Bind ViewModel.ReceiptPrinter, Mode=TwoWay}" />
+            <TextBox Grid.Row="2" Header="Labels" Text="{x:Bind ViewModel.LabelPrinter, Mode=TwoWay}" />
+            <CheckBox Grid.Row="2" Grid.Column="1" Content="Prefer Windows print dialogue when no printer set"
+                      IsChecked="{x:Bind ViewModel.PreferPrintDialog, Mode=TwoWay}" VerticalAlignment="Bottom" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save printer settings" Command="{x:Bind ViewModel.SavePrinterSettingsCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Reset" Command="{x:Bind ViewModel.ResetPrinterSettingsCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="8" Padding="14">
@@ -31,10 +63,10 @@
               BorderThickness="1" CornerRadius="8" Padding="14">
         <StackPanel Spacing="8">
           <Grid>
-            <TextBlock Text="Print queue" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="Open queue" FontWeight="SemiBold" VerticalAlignment="Center" />
             <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" HorizontalAlignment="Right" />
           </Grid>
-          <ListView ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}" SelectionMode="None" MinHeight="120">
+          <ListView ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}" SelectionMode="None" MinHeight="100">
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="models:PrintQueueItemDto">
                 <Grid ColumnSpacing="8" Padding="0,4">
@@ -47,6 +79,20 @@
                   <Button Grid.Column="1" Content="Retry" Tag="{x:Bind}" Click="Retry_Click" Padding="8,2" />
                   <Button Grid.Column="2" Content="Cancel" Tag="{x:Bind}" Click="Cancel_Click" Padding="8,2" />
                 </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Print history" FontWeight="SemiBold" />
+          <ListView ItemsSource="{x:Bind ViewModel.History, Mode=OneWay}" SelectionMode="None" MaxHeight="220">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:PrintHistoryItemDto">
+                <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" FontSize="12" Margin="0,3" />
               </DataTemplate>
             </ListView.ItemTemplate>
           </ListView>

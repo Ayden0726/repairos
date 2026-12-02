@@ -111,4 +111,10 @@ public sealed partial class JobDetailPage : Page
         if (sender is Button { Tag: Models.QuoteLineDto line })
             await ViewModel.BumpQuoteQtyCommand.ExecuteAsync(line);
     }
+
+    private async void QuoteOptionSelect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.QuoteOptionDto option })
+            await ViewModel.SelectQuoteOptionAsync(option);
+    }
 }

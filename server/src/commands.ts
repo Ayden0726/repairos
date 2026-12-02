@@ -863,7 +863,9 @@ export async function issueQuote(db: Db, actor: Actor, jobId: string) {
     const totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
     const at = nowIso();
     await tx.query(`UPDATE quotes SET status = 'superseded' WHERE job_id = $1 AND status = 'issued' AND id <> $2`, [str(job.id), str(quote.id)]);
-    const expiresOn = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    const doc = await setting(tx, "quote_document", { validityDays: 14 }) as { validityDays?: number };
+    const validityDays = Math.max(1, num(doc.validityDays) || 14);
+    const expiresOn = new Date(Date.now() + validityDays * 86400000).toISOString().slice(0, 10);
     await tx.query(`UPDATE quotes SET status = 'issued', total_cents = $2, gst_cents = $3, issued_at = $4, expires_on = $5 WHERE id = $1`, [
       str(quote.id),
       totals.totalCents,

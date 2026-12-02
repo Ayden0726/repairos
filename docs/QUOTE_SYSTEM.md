@@ -1,64 +1,67 @@
-# Quote System (2.0.21 — Quote Engine)
+# Quote System (2.0.22 — Quote Complete)
 
-Stage 1–2 slice of the Workshop OS quote redesign.
+Stages 1–6 of the Workshop OS quote redesign.
 
-## What shipped
+## Stage 1 — Catalogue & pricing engine
 
-### Repair Catalogue & Pricing (owner / admin)
-
-- Database tables: `repair_services`, `part_qualities`, `labour_overrides`
-- Seeded phone/tablet/computer repair defaults and part qualities (Soft OLED, Hard OLED, Genuine, etc.)
+- Tables: `repair_services`, `part_qualities`, `labour_overrides`
 - Settings → **Repair Catalogue & Pricing**
-  - Repair types (labour $, minutes, enable/disable)
-  - Part qualities
-  - Device labour overrides (e.g. Apple iPhone 15 Pro screen = $90)
+- Shared engine: markup + labour precedence + GST + diagnostic/deposit balance math
+- APIs: `/api/repair-catalogue`, `/api/quotes/preview`, `/api/quotes/quick`
 
-### Central pricing engine
+## Stage 2 — Desk, Quick Quote, formal ticket quote
 
-- `server/src/quote-system.ts`
-- Markup: buy cost + configurable % (default 10%) → sell price
-- Labour precedence: quote override → model override → default service labour
-- GST-aware totals for AU registered shops
-- Diagnostic / deposit credits reduce **balance**, not the quote total twice
-- Issued/accepted quote snapshots remain on existing quote lines (engine used for previews and Quick Quote)
+- Quote KPIs + searchable list
+- Quick Quote (no customer / no reservation)
+- Formal New Quote + ticket quote editor with inventory search/scan
+- Seed / select quality options on a draft quote
 
-### Quote desk
+## Stage 3 — Documents & Windows printing
 
-- Summary cards: draft, awaiting, accepted, declined, expired, outstanding value, acceptance rate
-- Searchable quote list with open / print actions
-- **Quick Quote**: estimate without creating a customer, reservation, or ticket
-- **New quote**: formal floor quote ticket (existing create flow)
-- Convert Quick → formal by copying the estimate into the new-quote brief
+- Editable quote document settings (`/api/quote-document`) — validity, footer, warranty, accent
+- Professional A4 PDF (light paper, shop details, options, acceptance block)
+- Print center: per-workstation printer map (quotes / invoices / labels / receipts)
+- Direct local Windows print via shell `print` / `printto` (reports submission, not physical confirmation)
+- Print history: `/api/print-queue/history`
 
-### APIs
+**Hardware note:** Physical USB/network printer and driver behaviour must be verified on a Windows PC. This environment cannot complete that test.
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/api/repair-catalogue` | Full catalogue |
-| PUT | `/api/repair-catalogue/services` | Create/update repair type |
-| PUT | `/api/repair-catalogue/qualities` | Create/update part quality |
-| PUT | `/api/repair-catalogue/labour-overrides` | Model labour override |
-| POST | `/api/quotes/preview` | Live pricing math |
-| POST | `/api/quotes/quick` | Quick estimate |
-| GET | `/api/quotes/stats` | Desk KPIs |
-| GET | `/api/public/repair-catalogue` | Website-safe public catalogue (no costs/suppliers) |
+## Stage 4 — Approvals, options, reservations, conversion
+
+- Alternate repair options on a quote (`quote_options`) — seed from catalogue, select one
+- Only the selected option’s parts/labour are written to quote lines
+- Acceptance recording (`/api/jobs/:id/quote/accept-record`) — staff / verbal / portal / signature
+- Portal approve always calls `approveQuote` (stock reservation) after recording acceptance
+- Existing Issue → Approve → invoice + reservation path retained
+- Quote-only → ticket convert retained for legacy rows; new quotes are floor tickets
+
+## Stage 5 — Payments, messaging, analytics, public API
+
+- Quote payment summary + suggested deposit on the ticket
+- Existing Square Terminal checkout on invoice after approve
+- Quote SMS (existing) + quote email templates (simulated until SMTP provider is configured)
+- Owner hub quote analytics + CSV export (`/api/reports/quotes`, `/api/reports/quotes.csv`)
+- Public catalogue + enquiry: `GET /api/public/repair-catalogue`, `POST /api/public/quote-enquiries`
+- Repair bundles in catalogue (`/api/repair-bundles`)
+
+**Hardware note:** Live Square Terminal deposit-from-quote charging still needs a paired terminal on site. Sandbox invoice checkout remains available.
+
+## Stage 6 — Tests & docs
+
+```bash
+npm run test -w @workshop/server -- --run quote-system quote-complete
+```
+
+Covers markup math, labour overrides, catalogue, options seed/select, PDF, public enquiry, analytics CSV, print history.
 
 ## Migrations
 
-`migrate()` in `server/src/db.ts` calls `ensureQuoteSystemDefaults()`. Existing shops get tables + seed rows only when empty. No destructive deletes.
+`migrate()` calls `ensureQuoteSystemDefaults()` and `ensureQuoteCompleteSchema()`. Safe additive tables/settings; no deletes of shop data.
 
-## Remaining (later stages)
+## Remaining hardware / provider work (cannot finish in cloud)
 
-- Alternate options persisted on one formal quote document
-- Bundles / discount limits / manager approval
-- Native Windows print pipeline polish + per-workstation printer map
-- Online customer approval tokens + signatures
-- Inventory reservation edge cases already partially exist on Approve
-- Square deposit-from-quote UX, SMS/email templates for quotes, analytics CSV
-- Hardware tests that need a physical printer / Square Terminal
-
-## Tests
-
-```bash
-npm run test -w @workshop/server -- --run quote-system
-```
+| Item | Why blocked here |
+|------|------------------|
+| Physical A4 / label printer | Needs Windows workstation + drivers |
+| Live Square Terminal deposit UX | Needs paired hardware + production token |
+| Real email delivery | Needs SMTP/API provider keys (templates + simulated send shipped) |

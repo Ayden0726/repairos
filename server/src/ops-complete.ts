@@ -514,16 +514,20 @@ export async function portalApprove(db: Db, token: string) {
   const snap = await portalSnapshot(db, token);
   if (snap.state !== "open" || !snap.canApprove || !snap.quoteId) throw new HttpError(409, "Quote cannot be approved on this link.");
   const actor = await portalStaffActor(db);
-  try {
-    await approveQuote(db, actor, snap.jobId, `portal-approve:${snap.quoteId}`);
-  } catch {
-    await db.query(`UPDATE quotes SET status = 'approved', decided_at = $2 WHERE id = $1`, [snap.quoteId, nowIso()]);
-    await db.query(
-      `UPDATE jobs SET status = 'awaiting_parts', next_action = 'Order or fit parts', updated_at = $2
-       WHERE id = $1 AND status IN ('awaiting_approval','diagnosing')`,
-      [snap.jobId, nowIso()],
-    );
+  // Ensure terms are recorded so approveQuote can reserve stock (customer portal acceptance).
+  const job = await one(db, `SELECT terms_delivered_at FROM jobs WHERE id = $1`, [snap.jobId]);
+  if (job && !job.terms_delivered_at) {
+    await db.query(`UPDATE jobs SET terms_delivered_at = $2, terms_method = COALESCE(NULLIF(terms_method,''), 'portal') WHERE id = $1`, [
+      snap.jobId,
+      nowIso(),
+    ]);
   }
+  const { recordQuoteAcceptance } = await import("./quote-complete.js");
+  await recordQuoteAcceptance(db, actor, snap.jobId, {
+    method: "portal",
+    customerName: snap.customerName || "",
+  });
+  await approveQuote(db, actor, snap.jobId, `portal-approve:${snap.quoteId}`);
   await audit(db, actor.id, "portal.approve", "job", snap.jobId, { token });
   return { ok: true };
 }
