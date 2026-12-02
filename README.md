@@ -1,11 +1,11 @@
-# Workshop OS v2 — Quote Complete (`2.0.22`)
+# Workshop OS v2 — Print Path (`2.0.23`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for any repair workshop.
 
 | | |
 | --- | --- |
-| Current | **2.0.22 — Quote Complete** |
-| Client | `WorkshopOS-Setup-2.0.22.exe` (or client zip) |
+| Current | **2.0.23 — Print Path** |
+| Client | `WorkshopOS-Setup-2.0.23.exe` (or client zip) |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Quote system](docs/QUOTE_SYSTEM.md) · [Changelog](CHANGELOG.md) |
 

@@ -2230,7 +2230,7 @@ public partial class JobDetailViewModel : ObservableObject
     {
         try
         {
-            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/invoice.pdf", "Invoice PDF", JobId);
+            await _api.EnqueuePrintAsync("invoice", $"/api/jobs/{Uri.EscapeDataString(JobId)}/invoice.pdf", "Invoice PDF", JobId);
             Info = "Invoice PDF queued for print.";
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -2240,7 +2240,7 @@ public partial class JobDetailViewModel : ObservableObject
     {
         try
         {
-            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/receipt.pdf", "Receipt PDF", JobId);
+            await _api.EnqueuePrintAsync("receipt", $"/api/jobs/{Uri.EscapeDataString(JobId)}/receipt.pdf", "Receipt PDF", JobId);
             Info = "Receipt PDF queued for print.";
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -4573,10 +4573,10 @@ public partial class PrintCenterViewModel : ObservableObject
     private async Task QueueQuoteAsync() => await QueueForJobAsync("a4", "quote.pdf", "Quote");
 
     [RelayCommand]
-    private async Task QueueInvoiceAsync() => await QueueForJobAsync("a4", "invoice.pdf", "Invoice");
+    private async Task QueueInvoiceAsync() => await QueueForJobAsync("invoice", "invoice.pdf", "Invoice");
 
     [RelayCommand]
-    private async Task QueueReceiptAsync() => await QueueForJobAsync("a4", "receipt.pdf", "Receipt");
+    private async Task QueueReceiptAsync() => await QueueForJobAsync("receipt", "receipt.pdf", "Receipt");
 
     private async Task QueueForJobAsync(string kind, string file, string label)
     {

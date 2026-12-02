@@ -1,4 +1,4 @@
-# Quote System (2.0.22 — Quote Complete)
+# Quote System (2.0.23 — Print Path)
 
 Stages 1–6 of the Workshop OS quote redesign.
 
@@ -21,10 +21,10 @@ Stages 1–6 of the Workshop OS quote redesign.
 - Editable quote document settings (`/api/quote-document`) — validity, footer, warranty, accent
 - Professional A4 PDF (light paper, shop details, options, acceptance block)
 - Print center: per-workstation printer map (quotes / invoices / labels / receipts)
-- Direct local Windows print via shell `print` / `printto` (reports submission, not physical confirmation)
+- Direct local Windows print: SumatraPDF → Adobe Reader → shell `print`/`printto` (Edge alone often fails)
 - Print history: `/api/print-queue/history`
 
-**Hardware note:** Physical USB/network printer and driver behaviour must be verified on a Windows PC. This environment cannot complete that test.
+**Hardware note:** Install SumatraPDF (or Adobe) on the Windows PC for reliable silent PDF print. Physical USB/network printer behaviour must be verified on that PC.
 
 ## Stage 4 — Approvals, options, reservations, conversion
 

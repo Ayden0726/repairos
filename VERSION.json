@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.22",
-  "codename": "Quote Complete",
+  "version": "2.0.23",
+  "codename": "Print Path",
   "released": "2026-12-02",
-  "notes": "Full quote stages 3–6: documents, printers, options, approvals, analytics, public enquiry."
+  "notes": "Reliable PDF print via Sumatra/Adobe/shell; invoice/receipt printer kinds; Prefer dialogue fix."
 }

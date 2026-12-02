@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.23 — Print Path (2026-12-02)
+
+- **Printing:** PDF jobs try SumatraPDF → Adobe Reader → shell `print`/`printto`; clear error + open PDF if all fail (Edge alone often marks done but never prints).
+- Prefer print dialogue always honoured when ticked (not only when printer blank).
+- Invoice / receipt queue kinds map to InvoicePrinter / ReceiptPrinter instead of always QuotePrinter.
+- API / client version `2.0.23`.
+
 ## 2.0.22 — Quote Complete (2026-12-02)
 
 - **Documents:** editable quote document settings; richer A4 PDF with options and acceptance block.

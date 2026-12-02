@@ -6,7 +6,7 @@
   <ScrollViewer Padding="16">
     <StackPanel Spacing="12" MaxWidth="820">
       <TextBlock Text="Print center" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="Queue labels and A4 documents. This workstation submits jobs to the configured Windows printers (USB, network, or Print to PDF)."
+      <TextBlock Text="Queue labels and A4 documents for the printers below. Silent PDF print needs SumatraPDF or Adobe Reader — Edge alone often queues as done but never reaches the printer."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
@@ -15,7 +15,7 @@
               BorderThickness="1" CornerRadius="8" Padding="14">
         <StackPanel Spacing="8">
           <TextBlock Text="Workstation printers" FontWeight="SemiBold" />
-          <TextBlock Text="Saved on this PC only. Use exact Windows printer names. Leave blank to use the Windows default / print verb."
+          <TextBlock Text="Saved on this PC only. Use the exact name from Windows Settings → Printers. Leave blank for the default printer. Prefer dialogue shows the Windows print dialog. Drop SumatraPDF.exe next to WorkshopOS.Client.exe for the most reliable silent print."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
           <Grid ColumnSpacing="10" RowSpacing="8">
             <Grid.ColumnDefinitions>
@@ -32,7 +32,7 @@
             <TextBox Grid.Row="1" Header="Invoices" Text="{x:Bind ViewModel.InvoicePrinter, Mode=TwoWay}" />
             <TextBox Grid.Row="1" Grid.Column="1" Header="Receipts" Text="{x:Bind ViewModel.ReceiptPrinter, Mode=TwoWay}" />
             <TextBox Grid.Row="2" Header="Labels" Text="{x:Bind ViewModel.LabelPrinter, Mode=TwoWay}" />
-            <CheckBox Grid.Row="2" Grid.Column="1" Content="Prefer Windows print dialogue when no printer set"
+            <CheckBox Grid.Row="2" Grid.Column="1" Content="Prefer Windows print dialogue"
                       IsChecked="{x:Bind ViewModel.PreferPrintDialog, Mode=TwoWay}" VerticalAlignment="Bottom" />
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="8">

@@ -28,7 +28,7 @@ public sealed class PrintQueueWorker
                         item.Path,
                         $"{item.Id}.pdf",
                         printer,
-                        preferDialog: _settings.PreferPrintDialog && string.IsNullOrWhiteSpace(printer));
+                        preferDialog: _settings.PreferPrintDialog);
                     await _api.MarkPrintAsync(item.Id, "done");
                     _notifications.Raise("Print submitted", $"{item.Label}{(string.IsNullOrWhiteSpace(printer) ? "" : $" → {printer}")}", "print", item.JobId is null ? null : $"job:{item.JobId}", $"print-done:{item.Id}", toastOs: false);
                 }

@@ -25,7 +25,7 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Integrations / API keys** — Owner/admin SMS provider keys (Generic HTTP or Twilio) and IMEI lookup API keys in Settings; new-ticket IMEI Lookup.
 - **Services & prices** — Add/edit/delete repair services (labour $ + minutes); shop markup, default labour, GST, diagnostic fee.
 - **Square Terminal** — Save Square token on the server, verify account, pair Terminal with a device code, refresh pairing, record physical test before live charges.
-- **Print** — Print center + ticket actions for Brother job/test labels and A4 quote / invoice / receipt PDFs via the print queue.
+- **Print** — Print center + ticket actions for Brother job/test labels and A4 quote / invoice / receipt PDFs. Silent PDF print prefers SumatraPDF or Adobe (Edge alone is unreliable).
 - **Ready + SMS** — Mark ready; send ready message (simulated without SMS credentials).
 - **Handover** — Collector name + rehearsal checklist; clears tray.
 - **Who’s next** — Strip on the shell: oldest walk-in and oldest ready job.
