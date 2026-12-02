@@ -636,11 +636,26 @@ export async function publishTerms(db: Db, actor: Actor, legalReviewConfirmed: b
   });
 }
 
-export async function updatePricing(db: Db, actor: Actor, input: { shopMarkupBps: number; gstRegistered: boolean; gstRateBps: number; defaultLabourCents: number }) {
+export async function updatePricing(
+  db: Db,
+  actor: Actor,
+  input: {
+    shopMarkupBps: number;
+    gstRegistered: boolean;
+    gstRateBps: number;
+    defaultLabourCents: number;
+    defaultMarkupBps?: number;
+  },
+) {
   assertCan(actor, "pricing.manage");
   if (input.defaultLabourCents < 0) throw new HttpError(400, "Labour cannot be negative.");
-  await putSetting(db, "pricing", input);
-  await audit(db, actor.id, "pricing.update", "settings", "pricing", input);
+  const saved = {
+    ...input,
+    defaultMarkupBps: input.defaultMarkupBps ?? input.shopMarkupBps,
+    shopMarkupBps: input.shopMarkupBps,
+  };
+  await putSetting(db, "pricing", saved);
+  await audit(db, actor.id, "pricing.update", "settings", "pricing", saved);
 }
 
 export async function updateDiagnostic(db: Db, actor: Actor, input: { feeCents: number; policy: "apply_to_repair" | "keep_separate" }) {

@@ -553,6 +553,25 @@ public sealed class ApiClient
     public Task<SoftQuoteResponseDto> CreateSoftQuoteAsync(object body) =>
         PostAsync<SoftQuoteResponseDto>("/api/quotes/soft", body);
 
+    public Task<QuoteStatsDto> GetQuoteStatsAsync() => GetAsync<QuoteStatsDto>("/api/quotes/stats");
+
+    public Task<RepairCatalogueDto> GetRepairCatalogueAsync() => GetAsync<RepairCatalogueDto>("/api/repair-catalogue");
+
+    public Task<RepairCatalogueDto> SaveRepairServiceAsync(object body) =>
+        PutAsync<RepairCatalogueDto>("/api/repair-catalogue/services", body);
+
+    public Task<RepairCatalogueDto> SavePartQualityAsync(object body) =>
+        PutAsync<RepairCatalogueDto>("/api/repair-catalogue/qualities", body);
+
+    public Task<RepairCatalogueDto> SaveLabourOverrideAsync(object body) =>
+        PutAsync<RepairCatalogueDto>("/api/repair-catalogue/labour-overrides", body);
+
+    public Task<QuotePreviewDto> PreviewQuoteAsync(object body) =>
+        PostAsync<QuotePreviewDto>("/api/quotes/preview", body);
+
+    public Task<QuickQuoteResultDto> QuickQuoteAsync(object body) =>
+        PostAsync<QuickQuoteResultDto>("/api/quotes/quick", body);
+
     public Task ConvertQuoteToTicketAsync(string jobId, long? depositCents = null, string? method = null) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/convert-ticket", new { depositCents, depositMethod = method });
 

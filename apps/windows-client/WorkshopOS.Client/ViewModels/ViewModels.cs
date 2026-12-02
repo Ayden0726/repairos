@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Client.Views;
@@ -2802,22 +2803,66 @@ public partial class QuotesViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly Dictionary<string, List<string>> _modelsByBrand = new(StringComparer.OrdinalIgnoreCase);
+    private List<QuoteDeckItemDto> _allQuotes = new();
+    private QuickQuoteResultDto? _lastQuick;
 
     public QuotesViewModel(ApiClient api) => _api = api;
 
     public ObservableCollection<QuoteDeckItemDto> Quotes { get; } = new();
     public ObservableCollection<string> Brands { get; } = new();
     public ObservableCollection<string> Models { get; } = new();
+    public ObservableCollection<string> DeviceCategories { get; } = new() { "phone", "tablet", "laptop", "desktop" };
+    public ObservableCollection<RepairServiceDto> RepairServices { get; } = new();
+    public ObservableCollection<PartQualityDto> PartQualities { get; } = new();
+    public ObservableCollection<QuickQuoteAltDto> QuickAlternatives { get; } = new();
+
     [ObservableProperty] private string statusFilter = "active";
+    [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string newName = "";
     [ObservableProperty] private string newPhone = "";
     [ObservableProperty] private string? selectedBrand = "Apple";
     [ObservableProperty] private string? selectedModel;
+    [ObservableProperty] private string quickCategory = "phone";
+    [ObservableProperty] private RepairServiceDto? selectedService;
+    [ObservableProperty] private PartQualityDto? selectedQuality;
     [ObservableProperty] private string newFault = "";
     [ObservableProperty] private string expiresDays = "14";
     [ObservableProperty] private string guideHint = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string mode = "dashboard"; // dashboard | quick | new
+    [ObservableProperty] private string statDraft = "0";
+    [ObservableProperty] private string statAwaiting = "0";
+    [ObservableProperty] private string statAccepted = "0";
+    [ObservableProperty] private string statDeclined = "0";
+    [ObservableProperty] private string statExpired = "0";
+    [ObservableProperty] private string statOutstanding = "A$0.00";
+    [ObservableProperty] private string statAcceptance = "—";
+    [ObservableProperty] private string quickTotalLabel = "—";
+    [ObservableProperty] private string quickBreakdown = "Select device, repair and quality, then calculate.";
+    [ObservableProperty] private string quickStockLine = "";
+    [ObservableProperty] private string quickResultLine = "";
+
+    public Visibility QuickQuoteVisibility => Mode == "quick" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NewQuoteVisibility => Mode == "new" ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(QuickQuoteVisibility));
+        OnPropertyChanged(nameof(NewQuoteVisibility));
+    }
+
+    public void ShowQuickQuote()
+    {
+        Mode = Mode == "quick" ? "dashboard" : "quick";
+        Info = Mode == "quick" ? "Quick quote — no customer record is created until you convert to a formal quote." : null;
+    }
+
+    public void ShowNewQuote()
+    {
+        Mode = Mode == "new" ? "dashboard" : "new";
+        Info = Mode == "new" ? "Create a formal quote ticket for a named customer." : null;
+    }
 
     [RelayCommand]
     private async Task LoadCatalogAsync()
@@ -2842,13 +2887,27 @@ public partial class QuotesViewModel : ObservableObject
             if (Brands.Count == 0)
             {
                 Brands.Add("Apple"); Brands.Add("Samsung"); Brands.Add("Google");
-                _modelsByBrand["Apple"] = new List<string> { "iPhone 15", "iPhone 14", "iPhone 13" };
+                _modelsByBrand["Apple"] = new List<string> { "iPhone 15 Pro", "iPhone 15", "iPhone 14", "iPhone 13" };
                 _modelsByBrand["Samsung"] = new List<string> { "Galaxy S24", "Galaxy A55" };
                 _modelsByBrand["Google"] = new List<string> { "Pixel 9", "Pixel 8" };
                 SelectedBrand = "Apple";
                 RefreshModelsForBrand();
             }
         }
+
+        try
+        {
+            var catalogue = await _api.GetRepairCatalogueAsync();
+            RepairServices.Clear();
+            foreach (var s in catalogue.Services.Where(s => s.Enabled)) RepairServices.Add(s);
+            PartQualities.Clear();
+            foreach (var q in catalogue.Qualities.Where(q => q.Enabled)) PartQualities.Add(q);
+            SelectedService ??= RepairServices.FirstOrDefault(s => s.Name.Contains("Screen", StringComparison.OrdinalIgnoreCase))
+                ?? RepairServices.FirstOrDefault();
+            SelectedQuality ??= PartQualities.FirstOrDefault(q => q.Recommended) ?? PartQualities.FirstOrDefault();
+            ExpiresDays = catalogue.QuoteValidityDays.ToString();
+        }
+        catch { /* catalogue optional until server update */ }
     }
 
     public void RefreshModelsForBrand()
@@ -2868,10 +2927,39 @@ public partial class QuotesViewModel : ObservableObject
         try
         {
             var deck = await _api.GetQuotesDeckAsync(StatusFilter);
-            Quotes.Clear();
-            foreach (var row in deck.Quotes) Quotes.Add(row);
+            _allQuotes = deck.Quotes.ToList();
+            ApplySearchFilter();
+            try
+            {
+                var stats = await _api.GetQuoteStatsAsync();
+                StatDraft = stats.Draft.Count.ToString();
+                StatAwaiting = stats.AwaitingApproval.Count.ToString();
+                StatAccepted = stats.Accepted.Count.ToString();
+                StatDeclined = stats.Declined.Count.ToString();
+                StatExpired = stats.Expired.Count.ToString();
+                StatOutstanding = Money.Aud(stats.OutstandingValueCents);
+                StatAcceptance = stats.AcceptanceRate <= 0 && stats.Accepted.Count + stats.Declined.Count == 0
+                    ? "—"
+                    : $"{stats.AcceptanceRate:0.#}%";
+            }
+            catch { /* older servers */ }
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public void ApplySearchFilter()
+    {
+        Quotes.Clear();
+        var q = SearchText.Trim();
+        foreach (var row in _allQuotes)
+        {
+            if (q.Length > 0)
+            {
+                var hay = $"{row.Number} {row.CustomerName} {row.CustomerPhone} {row.Device} {row.NextAction}";
+                if (hay.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            }
+            Quotes.Add(row);
+        }
     }
 
     [RelayCommand]
@@ -2883,21 +2971,138 @@ public partial class QuotesViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(NewName)) throw new InvalidOperationException("Enter the customer name.");
             if (string.IsNullOrWhiteSpace(SelectedBrand) || string.IsNullOrWhiteSpace(SelectedModel))
                 throw new InvalidOperationException("Pick a brand and model.");
-            if (string.IsNullOrWhiteSpace(NewFault)) throw new InvalidOperationException("Enter a brief description.");
+            var fault = string.IsNullOrWhiteSpace(NewFault)
+                ? SelectedService?.Name ?? ""
+                : NewFault.Trim();
+            if (string.IsNullOrWhiteSpace(fault)) throw new InvalidOperationException("Enter a brief description or pick a repair type.");
             int? days = int.TryParse(ExpiresDays, out var d) ? d : 14;
+            var deviceType = QuickCategory is "tablet" or "laptop" or "desktop" ? QuickCategory : "phone";
             var created = await _api.CreateSoftQuoteAsync(new
             {
                 customer = new { name = NewName.Trim(), phone = NewPhone.Trim() },
-                deviceType = "phone",
+                deviceType,
                 brand = SelectedBrand!.Trim(),
                 model = SelectedModel!.Trim(),
-                fault = NewFault.Trim(),
+                fault,
                 expiresInDays = days,
             });
             Info = $"Quote {created.Number} created — open it to search/scan parts, add labour, Issue, and print."
                 + (created.ExpiresOn is null ? "" : $" Expires {created.ExpiresOn}.");
             NewName = NewPhone = NewFault = "";
+            Mode = "dashboard";
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CalculateQuickQuoteAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedBrand) || string.IsNullOrWhiteSpace(SelectedModel))
+                throw new InvalidOperationException("Pick a brand and model.");
+            if (SelectedService is null) throw new InvalidOperationException("Pick a repair type from the catalogue.");
+            var result = await _api.QuickQuoteAsync(new
+            {
+                deviceCategory = QuickCategory,
+                brand = SelectedBrand!.Trim(),
+                model = SelectedModel!.Trim(),
+                serviceId = SelectedService.Id,
+                qualityId = SelectedQuality?.Id,
+            });
+            ApplyQuickResult(result);
+            Info = "Estimate calculated — no customer, stock reservation, or ticket was created.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private void ApplyQuickResult(QuickQuoteResultDto result)
+    {
+        _lastQuick = result;
+        QuickTotalLabel = Money.Aud(result.Pricing.TotalCents);
+        QuickBreakdown =
+            $"Part {Money.Aud(result.Pricing.PartSellCents)} · Labour {Money.Aud(result.Pricing.LabourCents)}"
+            + (result.Pricing.DiscountCents > 0 ? $" · Discount −{Money.Aud(result.Pricing.DiscountCents)}" : "")
+            + $"\nRule: {result.LabourRule} · ~{result.EstimatedMinutes} min";
+        QuickStockLine = result.Part is null
+            ? "No matching inventory part found — labour only, or add a part on the formal quote."
+            : $"Part {result.Part.Name} ({result.Part.Sku}) · stock {result.StockAvailable}"
+              + (string.IsNullOrWhiteSpace(result.Part.Bin) ? "" : $" · bin {result.Part.Bin}");
+        QuickResultLine = $"{result.Brand} {result.Model} — {result.ServiceName}"
+            + (result.Quality is null ? "" : $" · {result.Quality.Name}");
+        QuickAlternatives.Clear();
+        foreach (var alt in result.Alternatives) QuickAlternatives.Add(alt);
+    }
+
+    public async Task SelectAlternativeAsync(QuickQuoteAltDto alt)
+    {
+        if (SelectedService is null || string.IsNullOrWhiteSpace(SelectedBrand) || string.IsNullOrWhiteSpace(SelectedModel))
+            return;
+        try
+        {
+            SelectedQuality = PartQualities.FirstOrDefault(q => q.Id == alt.QualityId) ?? SelectedQuality;
+            var result = await _api.QuickQuoteAsync(new
+            {
+                deviceCategory = QuickCategory,
+                brand = SelectedBrand!.Trim(),
+                model = SelectedModel!.Trim(),
+                serviceId = SelectedService.Id,
+                qualityId = alt.QualityId,
+                partId = alt.PartId,
+            });
+            ApplyQuickResult(result);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private void ResetQuickQuote()
+    {
+        _lastQuick = null;
+        QuickTotalLabel = "—";
+        QuickBreakdown = "Select device, repair and quality, then calculate.";
+        QuickStockLine = "";
+        QuickResultLine = "";
+        QuickAlternatives.Clear();
+        Info = null;
+    }
+
+    [RelayCommand]
+    private async Task CopyQuickEstimateAsync()
+    {
+        if (_lastQuick is null)
+        {
+            Error = "Calculate an estimate first.";
+            return;
+        }
+        var text =
+            $"{_lastQuick.Brand} {_lastQuick.Model} — {_lastQuick.ServiceName}"
+            + (_lastQuick.Quality is null ? "" : $" ({_lastQuick.Quality.Name})")
+            + $"\nPart {Money.Aud(_lastQuick.Pricing.PartSellCents)} + labour {Money.Aud(_lastQuick.Pricing.LabourCents)}"
+            + $" = {Money.Aud(_lastQuick.Pricing.TotalCents)}"
+            + $"\n~{_lastQuick.EstimatedMinutes} min · Workshop OS estimate (not a formal quote)";
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContent(package);
+        Info = "Estimate copied to clipboard.";
+        await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task ConvertQuickToFormalAsync()
+    {
+        Error = null;
+        try
+        {
+            if (_lastQuick is null) throw new InvalidOperationException("Calculate a quick estimate first.");
+            Mode = "new";
+            NewFault = _lastQuick.ServiceName
+                + (_lastQuick.Quality is null ? "" : $" — {_lastQuick.Quality.Name}")
+                + $" (est. {Money.Aud(_lastQuick.Pricing.TotalCents)})";
+            Info = "Enter the customer name, then Create quote. The estimate amounts are in the brief — confirm parts on the ticket.";
+            await Task.CompletedTask;
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3222,6 +3427,9 @@ public partial class SettingsViewModel : ObservableObject
 
     public ObservableCollection<PersonRow> People { get; } = new();
     public ObservableCollection<PresetDto> ServicePresets { get; } = new();
+    public ObservableCollection<RepairServiceDto> CatalogueServices { get; } = new();
+    public ObservableCollection<PartQualityDto> CatalogueQualities { get; } = new();
+    public ObservableCollection<LabourOverrideDto> CatalogueOverrides { get; } = new();
     public ObservableCollection<SquareDeviceDto> SquareDevices { get; } = new();
     public ObservableCollection<RoleInfoDto> RoleGuide { get; } = new();
 
@@ -3307,7 +3515,8 @@ public partial class SettingsViewModel : ObservableObject
             _settings.LastShopName = settings.Shop.Name;
             if (settings.Pricing is not null)
             {
-                MarkupPercent = (settings.Pricing.ShopMarkupBps / 100m).ToString("0.##");
+                var markupBps = settings.Pricing.DefaultMarkupBps ?? settings.Pricing.ShopMarkupBps;
+                MarkupPercent = (markupBps / 100m).ToString("0.##");
                 DefaultLabour = (settings.Pricing.DefaultLabourCents / 100m).ToString("0.00");
                 GstRegistered = settings.Pricing.GstRegistered;
             }
@@ -3332,7 +3541,11 @@ public partial class SettingsViewModel : ObservableObject
             }
             await LoadSmsTemplatesAsync();
             await LoadPinStatusAsync();
-            if (CanManagePricing) await LoadFaultChipsAsync();
+            if (CanManagePricing)
+            {
+                await LoadFaultChipsAsync();
+                await LoadCatalogueAsync();
+            }
             if (CanManagePeople) await LoadPeopleAsync();
             if (CanManageSquare) await LoadSquareAsync();
         }
@@ -3661,6 +3874,167 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string serviceLabour = "";
     [ObservableProperty] private string serviceMinutes = "45";
     [ObservableProperty] private string? editingServiceId;
+    [ObservableProperty] private int catalogueTabIndex;
+    [ObservableProperty] private string catalogueServiceName = "";
+    [ObservableProperty] private string catalogueServiceLabour = "80.00";
+    [ObservableProperty] private string catalogueServiceMinutes = "60";
+    [ObservableProperty] private string? editingCatalogueServiceId;
+    [ObservableProperty] private string qualityName = "";
+    [ObservableProperty] private string qualityCode = "";
+    [ObservableProperty] private string qualityDescription = "";
+    [ObservableProperty] private string overrideBrand = "Apple";
+    [ObservableProperty] private string overrideModel = "";
+    [ObservableProperty] private string overrideLabour = "80.00";
+    [ObservableProperty] private RepairServiceDto? overrideService;
+
+    public Visibility CatalogueRepairVisibility => CatalogueTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CatalogueQualityVisibility => CatalogueTabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CatalogueOverrideVisibility => CatalogueTabIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnCatalogueTabIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(CatalogueRepairVisibility));
+        OnPropertyChanged(nameof(CatalogueQualityVisibility));
+        OnPropertyChanged(nameof(CatalogueOverrideVisibility));
+    }
+
+    private async Task LoadCatalogueAsync()
+    {
+        try
+        {
+            var catalogue = await _api.GetRepairCatalogueAsync();
+            CatalogueServices.Clear();
+            foreach (var s in catalogue.Services) CatalogueServices.Add(s);
+            CatalogueQualities.Clear();
+            foreach (var q in catalogue.Qualities) CatalogueQualities.Add(q);
+            CatalogueOverrides.Clear();
+            foreach (var o in catalogue.LabourOverrides) CatalogueOverrides.Add(o);
+            OverrideService ??= CatalogueServices.FirstOrDefault();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveCatalogueServiceAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(CatalogueServiceName))
+                throw new InvalidOperationException("Enter the repair service name.");
+            var labourCents = ParseDollarsToCents(CatalogueServiceLabour);
+            if (labourCents < 0) throw new InvalidOperationException("Enter labour as dollars, e.g. 80.00.");
+            if (!int.TryParse(CatalogueServiceMinutes.Trim(), out var minutes) || minutes < 0)
+                throw new InvalidOperationException("Enter estimated minutes.");
+            var catalogue = await _api.SaveRepairServiceAsync(new
+            {
+                id = string.IsNullOrWhiteSpace(EditingCatalogueServiceId) ? null : EditingCatalogueServiceId,
+                name = CatalogueServiceName.Trim(),
+                labourCents,
+                estimatedMinutes = minutes,
+                enabled = true,
+            });
+            ApplyCatalogue(catalogue);
+            CatalogueServiceName = "";
+            CatalogueServiceLabour = "80.00";
+            CatalogueServiceMinutes = "60";
+            EditingCatalogueServiceId = null;
+            Info = "Repair catalogue service saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public void EditCatalogueService(RepairServiceDto service)
+    {
+        EditingCatalogueServiceId = service.Id;
+        CatalogueServiceName = service.Name;
+        CatalogueServiceLabour = (service.LabourCents / 100m).ToString("0.00");
+        CatalogueServiceMinutes = service.EstimatedMinutes.ToString();
+        CatalogueTabIndex = 0;
+        Info = $"Editing {service.Name}";
+    }
+
+    [RelayCommand]
+    private async Task ToggleCatalogueServiceAsync(RepairServiceDto? service)
+    {
+        if (service is null) return;
+        try
+        {
+            var catalogue = await _api.SaveRepairServiceAsync(new
+            {
+                id = service.Id,
+                name = service.Name,
+                description = service.Description,
+                deviceCategories = service.DeviceCategories,
+                labourCents = service.LabourCents,
+                estimatedMinutes = service.EstimatedMinutes,
+                warrantyDays = service.WarrantyDays,
+                enabled = !service.Enabled,
+                sortOrder = service.SortOrder,
+                requiresAssessment = service.RequiresAssessment,
+                publicQuote = service.PublicQuote,
+            });
+            ApplyCatalogue(catalogue);
+            Info = service.Enabled ? $"Disabled {service.Name}." : $"Enabled {service.Name}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveCatalogueQualityAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(QualityName) || string.IsNullOrWhiteSpace(QualityCode))
+                throw new InvalidOperationException("Enter quality name and short code.");
+            var catalogue = await _api.SavePartQualityAsync(new
+            {
+                name = QualityName.Trim(),
+                code = QualityCode.Trim(),
+                description = QualityDescription.Trim(),
+                enabled = true,
+            });
+            ApplyCatalogue(catalogue);
+            QualityName = QualityCode = QualityDescription = "";
+            Info = "Part quality saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveCatalogueOverrideAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (OverrideService is null) throw new InvalidOperationException("Pick a repair service for the override.");
+            if (string.IsNullOrWhiteSpace(OverrideBrand)) throw new InvalidOperationException("Enter a brand.");
+            var labourCents = ParseDollarsToCents(OverrideLabour);
+            if (labourCents < 0) throw new InvalidOperationException("Enter labour as dollars.");
+            var catalogue = await _api.SaveLabourOverrideAsync(new
+            {
+                serviceId = OverrideService.Id,
+                brand = OverrideBrand.Trim(),
+                model = OverrideModel.Trim(),
+                labourCents,
+            });
+            ApplyCatalogue(catalogue);
+            OverrideModel = "";
+            Info = "Device labour override saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private void ApplyCatalogue(RepairCatalogueDto catalogue)
+    {
+        CatalogueServices.Clear();
+        foreach (var s in catalogue.Services) CatalogueServices.Add(s);
+        CatalogueQualities.Clear();
+        foreach (var q in catalogue.Qualities) CatalogueQualities.Add(q);
+        CatalogueOverrides.Clear();
+        foreach (var o in catalogue.LabourOverrides) CatalogueOverrides.Add(o);
+    }
 
     [RelayCommand]
     private async Task LoadSmsTemplatesAsync()
@@ -3725,9 +4099,11 @@ public partial class SettingsViewModel : ObservableObject
                 throw new InvalidOperationException("Enter the shop markup percent, e.g. 10.");
             var labourCents = ParseDollarsToCents(DefaultLabour);
             if (labourCents < 0) throw new InvalidOperationException("Enter default labour as dollars, e.g. 50.00.");
+            var markupBps = (int)Math.Round(markup * 100m);
             await _api.SavePricingAsync(new
             {
-                shopMarkupBps = (int)Math.Round(markup * 100m),
+                shopMarkupBps = markupBps,
+                defaultMarkupBps = markupBps,
                 gstRegistered = GstRegistered,
                 gstRateBps = 1000,
                 defaultLabourCents = labourCents,

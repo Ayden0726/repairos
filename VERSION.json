@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.20",
-  "codename": "Smart SKU",
+  "version": "2.0.21",
+  "codename": "Quote Engine",
   "released": "2026-12-02",
-  "notes": "Auto SKUs from part name (e.g. iPhone 15 Pro soft OLED screen → IP15PSCRSO)."
+  "notes": "Repair catalogue, central pricing engine, Quick Quote, and quote desk stats."
 }

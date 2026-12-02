@@ -169,7 +169,13 @@ export async function putSetting(db: Db, key: string, value: unknown): Promise<v
 }
 
 export type ShopSettings = { name: string; phone: string; email: string; address: string; abn: string };
-export type PricingSettings = { shopMarkupBps: number; gstRegistered: boolean; gstRateBps: number; defaultLabourCents: number };
+export type PricingSettings = {
+  shopMarkupBps: number;
+  defaultMarkupBps?: number;
+  gstRegistered: boolean;
+  gstRateBps: number;
+  defaultLabourCents: number;
+};
 export type DiagnosticSettings = { feeCents: number; policy: "apply_to_repair" | "keep_separate" };
 export type NoticeSettings = { refurbishedPractice: boolean };
 export type RetentionSettings = { photoDays: number; jobDays: number; financialDays: number };
@@ -190,6 +196,7 @@ export const DEFAULT_SHOP: ShopSettings = {
 };
 export const DEFAULT_PRICING: PricingSettings = {
   shopMarkupBps: 1000,
+  defaultMarkupBps: 1000,
   gstRegistered: true,
   gstRateBps: 1000,
   defaultLabourCents: 5000,

@@ -1,13 +1,13 @@
-# Workshop OS v2 — Smart SKU (`2.0.20`)
+# Workshop OS v2 — Quote Engine (`2.0.21`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for any repair workshop.
 
 | | |
 | --- | --- |
-| Current | **2.0.20 — Smart SKU** |
-| Client | `WorkshopOS-Setup-2.0.20.exe` (or client zip) |
+| Current | **2.0.21 — Quote Engine** |
+| Client | `WorkshopOS-Setup-2.0.21.exe` (or client zip) |
 | API port | **4781** |
-| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Changelog](CHANGELOG.md) |
+| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Quote system](docs/QUOTE_SYSTEM.md) · [Changelog](CHANGELOG.md) |
 
 ---
 

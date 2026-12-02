@@ -1,0 +1,11 @@
+Workshop OS 2.0.21 — Quote Engine
+
+Rebuild the Windows client after pulling this tag/branch:
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\go.ps1
+
+Or:
+
+  dotnet build apps\windows-client\WorkshopOS.Client\WorkshopOS.Client.csproj -c Release
+
+Client version constants: ClientBrand.cs + WorkshopOS.Client.csproj InformationalVersion.

@@ -18,7 +18,7 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 - **Barcode wedge / shell search** — Scan or type; phone opens Customers, one job opens the ticket.
 - **Ticket workspace** — Workflow stage + next action; advance status buttons; notes history + status timeline; tray/bay; priority and promise editors; checks; quote (issue / approve / **decline**); payments; ready; handover; warranty; customer links.
 - **Workflow API** — `GET /api/jobs/:id/workflow` returns stage, allowed manual statuses, and suggested next actions.
-- **Quotes tab** — Side nav **Quotes** lists jobs needing attention / draft / issued / approved; open a row to edit on the ticket.
+- **Quotes tab** — Desk KPIs, searchable list, **Quick Quote** (estimate without a customer), and **New quote** formal tickets. Repair Catalogue & Pricing lives under Settings (owner/admin). See [QUOTE_SYSTEM.md](QUOTE_SYSTEM.md).
 - **Quote** — Scan parts → labour chooser / authorised labour; draft edit (remove line, qty, discount); summary with GST; issue → approve (reserves stock); decline; reissue; Quote PDF / SMS; plain-English margin explain; part conflict warnings (e.g. OLED needs frame).
 - **Integrations / API keys** — Owner/admin SMS provider keys (Generic HTTP or Twilio) and IMEI lookup API keys in Settings; new-ticket IMEI Lookup.
 - **Services & prices** — Add/edit/delete repair services (labour $ + minutes); shop markup, default labour, GST, diagnostic fee.

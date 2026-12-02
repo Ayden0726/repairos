@@ -441,6 +441,7 @@ public sealed class SettingsPayloadDto
 public sealed class PricingDto
 {
     [JsonPropertyName("shopMarkupBps")] public int ShopMarkupBps { get; set; } = 1000;
+    [JsonPropertyName("defaultMarkupBps")] public int? DefaultMarkupBps { get; set; }
     [JsonPropertyName("gstRegistered")] public bool GstRegistered { get; set; } = true;
     [JsonPropertyName("gstRateBps")] public int GstRateBps { get; set; } = 1000;
     [JsonPropertyName("defaultLabourCents")] public long DefaultLabourCents { get; set; } = 5000;
@@ -811,6 +812,8 @@ public sealed class QuoteDeckItemDto
             return string.Join(" · ", bits);
         }
     }
+
+    public string TotalLabel => TotalCents is null ? "—" : Services.Money.Aud(TotalCents.Value);
 
     public string StatusLine
     {
@@ -1879,4 +1882,139 @@ public sealed class DemoSeedDto
 {
     [JsonPropertyName("ok")] public bool Ok { get; set; }
     [JsonPropertyName("message")] public string Message { get; set; } = "";
+}
+
+public sealed class QuoteStatsDto
+{
+    [JsonPropertyName("draft")] public QuoteStatBucketDto Draft { get; set; } = new();
+    [JsonPropertyName("awaitingApproval")] public QuoteStatBucketDto AwaitingApproval { get; set; } = new();
+    [JsonPropertyName("accepted")] public QuoteStatBucketDto Accepted { get; set; } = new();
+    [JsonPropertyName("declined")] public QuoteStatBucketDto Declined { get; set; } = new();
+    [JsonPropertyName("expired")] public QuoteStatBucketDto Expired { get; set; } = new();
+    [JsonPropertyName("outstandingValueCents")] public long OutstandingValueCents { get; set; }
+    [JsonPropertyName("acceptanceRate")] public double AcceptanceRate { get; set; }
+}
+
+public sealed class QuoteStatBucketDto
+{
+    [JsonPropertyName("count")] public int Count { get; set; }
+    [JsonPropertyName("valueCents")] public long ValueCents { get; set; }
+}
+
+public sealed class RepairCatalogueDto
+{
+    [JsonPropertyName("services")] public List<RepairServiceDto> Services { get; set; } = new();
+    [JsonPropertyName("qualities")] public List<PartQualityDto> Qualities { get; set; } = new();
+    [JsonPropertyName("labourOverrides")] public List<LabourOverrideDto> LabourOverrides { get; set; } = new();
+    [JsonPropertyName("defaultMarkupBps")] public int DefaultMarkupBps { get; set; } = 1000;
+    [JsonPropertyName("quoteValidityDays")] public int QuoteValidityDays { get; set; } = 14;
+}
+
+public sealed class RepairServiceDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("deviceCategories")] public List<string> DeviceCategories { get; set; } = new();
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+    [JsonPropertyName("estimatedMinutes")] public int EstimatedMinutes { get; set; }
+    [JsonPropertyName("warrantyDays")] public int WarrantyDays { get; set; }
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+    [JsonPropertyName("sortOrder")] public int SortOrder { get; set; }
+    [JsonPropertyName("requiresAssessment")] public bool RequiresAssessment { get; set; }
+    [JsonPropertyName("publicQuote")] public bool PublicQuote { get; set; } = true;
+
+    public string DisplayLine =>
+        $"{Name} · {Services.Money.Aud(LabourCents)} · {EstimatedMinutes} min"
+        + (Enabled ? "" : " · disabled");
+}
+
+public sealed class PartQualityDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("code")] public string Code { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("warrantyDays")] public int WarrantyDays { get; set; }
+    [JsonPropertyName("recommended")] public bool Recommended { get; set; }
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+    [JsonPropertyName("sortOrder")] public int SortOrder { get; set; }
+    [JsonPropertyName("applicableParts")] public List<string> ApplicableParts { get; set; } = new();
+
+    public string DisplayLine =>
+        Recommended ? $"{Name} ({Code}) · recommended" : $"{Name} ({Code})";
+}
+
+public sealed class LabourOverrideDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("serviceId")] public string ServiceId { get; set; } = "";
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+
+    public string DisplayLine =>
+        $"{Brand} {Model} · {Services.Money.Aud(LabourCents)}".Trim();
+}
+
+public sealed class QuickQuoteResultDto
+{
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("serviceId")] public string ServiceId { get; set; } = "";
+    [JsonPropertyName("serviceName")] public string ServiceName { get; set; } = "";
+    [JsonPropertyName("labourRule")] public string LabourRule { get; set; } = "";
+    [JsonPropertyName("estimatedMinutes")] public int EstimatedMinutes { get; set; }
+    [JsonPropertyName("quality")] public PartQualityDto? Quality { get; set; }
+    [JsonPropertyName("part")] public QuickQuotePartDto? Part { get; set; }
+    [JsonPropertyName("stockAvailable")] public int StockAvailable { get; set; }
+    [JsonPropertyName("priceSource")] public string PriceSource { get; set; } = "";
+    [JsonPropertyName("pricing")] public QuotePreviewDto Pricing { get; set; } = new();
+    [JsonPropertyName("alternatives")] public List<QuickQuoteAltDto> Alternatives { get; set; } = new();
+}
+
+public sealed class QuickQuotePartDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("grade")] public string Grade { get; set; } = "";
+    [JsonPropertyName("bin")] public string Bin { get; set; } = "";
+}
+
+public sealed class QuickQuoteAltDto
+{
+    [JsonPropertyName("qualityId")] public string QualityId { get; set; } = "";
+    [JsonPropertyName("qualityName")] public string QualityName { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("recommended")] public bool Recommended { get; set; }
+    [JsonPropertyName("partId")] public string? PartId { get; set; }
+    [JsonPropertyName("partName")] public string? PartName { get; set; }
+    [JsonPropertyName("stockAvailable")] public int StockAvailable { get; set; }
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
+    [JsonPropertyName("partSellCents")] public long PartSellCents { get; set; }
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+
+    public string DisplayLine =>
+        Recommended
+            ? $"{QualityName} · {Services.Money.Aud(TotalCents)} · recommended"
+            : $"{QualityName} · {Services.Money.Aud(TotalCents)}";
+}
+
+public sealed class QuotePreviewDto
+{
+    [JsonPropertyName("partCostCents")] public long PartCostCents { get; set; }
+    [JsonPropertyName("partMarkupBps")] public int PartMarkupBps { get; set; }
+    [JsonPropertyName("partSellCents")] public long PartSellCents { get; set; }
+    [JsonPropertyName("labourCents")] public long LabourCents { get; set; }
+    [JsonPropertyName("discountCents")] public long DiscountCents { get; set; }
+    [JsonPropertyName("depositCents")] public long DepositCents { get; set; }
+    [JsonPropertyName("diagnosticCreditCents")] public long DiagnosticCreditCents { get; set; }
+    [JsonPropertyName("subtotalCents")] public long SubtotalCents { get; set; }
+    [JsonPropertyName("gstCents")] public long GstCents { get; set; }
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
+    [JsonPropertyName("balanceCents")] public long BalanceCents { get; set; }
+    [JsonPropertyName("grossProfitCents")] public long GrossProfitCents { get; set; }
+    [JsonPropertyName("gstRegistered")] public bool GstRegistered { get; set; }
+    [JsonPropertyName("pricesIncludeGst")] public bool PricesIncludeGst { get; set; }
 }

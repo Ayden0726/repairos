@@ -36,6 +36,18 @@ public sealed partial class SettingsPage : Page
             await ViewModel.DeleteServiceCommand.ExecuteAsync(preset);
     }
 
+    private void CatalogueEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: RepairServiceDto service })
+            ViewModel.EditCatalogueService(service);
+    }
+
+    private async void CatalogueToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: RepairServiceDto service })
+            await ViewModel.ToggleCatalogueServiceCommand.ExecuteAsync(service);
+    }
+
     private async void SetRole_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: PersonRow person })

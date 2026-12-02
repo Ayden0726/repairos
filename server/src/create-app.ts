@@ -185,6 +185,15 @@ import {
 } from "./counter-hub.js";
 import { getDeviceCatalog } from "./device-catalog.js";
 import {
+  calculateQuickQuote,
+  getRepairCatalogue,
+  quoteDeckStats,
+  quotePreview,
+  saveLabourOverride,
+  savePartQuality,
+  saveRepairService,
+} from "./quote-system.js";
+import {
   addLostFoundNote,
   applyQuoteTemplate,
   cashUpCount,
@@ -610,6 +619,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const body = z
       .object({
         shopMarkupBps: z.number().int(),
+        defaultMarkupBps: z.number().int().optional(),
         gstRegistered: z.boolean(),
         gstRateBps: z.number().int().nonnegative(),
         defaultLabourCents: z.number().int().nonnegative(),
@@ -895,6 +905,157 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ templateId: z.string() }).parse(request.body);
     return applyQuoteTemplate(db, user, params.id, body.templateId);
+  });
+
+  app.get("/api/repair-catalogue", async (request) => {
+    await actor(request);
+    return getRepairCatalogue(db);
+  });
+
+  app.put("/api/repair-catalogue/services", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        id: z.string().nullish(),
+        name: z.string().min(1),
+        description: z.string().nullish(),
+        deviceCategories: z.array(z.string()).optional(),
+        labourCents: z.number().int().nonnegative().optional(),
+        estimatedMinutes: z.number().int().nonnegative().optional(),
+        warrantyDays: z.number().int().nonnegative().optional(),
+        enabled: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+        requiresAssessment: z.boolean().optional(),
+        publicQuote: z.boolean().optional(),
+      })
+      .parse(request.body);
+    return saveRepairService(db, user, {
+      ...body,
+      id: body.id ?? undefined,
+      description: body.description ?? "",
+    });
+  });
+
+  app.put("/api/repair-catalogue/qualities", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        id: z.string().nullish(),
+        name: z.string().min(1),
+        code: z.string().min(1),
+        description: z.string().nullish(),
+        warrantyDays: z.number().int().nonnegative().optional(),
+        recommended: z.boolean().optional(),
+        enabled: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+        applicableParts: z.array(z.string()).optional(),
+      })
+      .parse(request.body);
+    return savePartQuality(db, user, {
+      ...body,
+      id: body.id ?? undefined,
+      description: body.description ?? "",
+    });
+  });
+
+  app.put("/api/repair-catalogue/labour-overrides", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        id: z.string().nullish(),
+        serviceId: z.string().min(1),
+        brand: z.string(),
+        model: z.string(),
+        labourCents: z.number().int().nonnegative(),
+      })
+      .parse(request.body);
+    return saveLabourOverride(db, user, {
+      id: body.id ?? undefined,
+      serviceId: body.serviceId,
+      brand: body.brand,
+      model: body.model,
+      labourCents: body.labourCents,
+    });
+  });
+
+  app.post("/api/quotes/preview", async (request) => {
+    await actor(request);
+    const body = z
+      .object({
+        partCostCents: z.number().int().nonnegative().optional(),
+        partMarkupBps: z.number().int().nullish(),
+        partSellCents: z.number().int().nonnegative().nullish(),
+        labourCents: z.number().int().nonnegative().optional(),
+        discountCents: z.number().int().nonnegative().optional(),
+        depositCents: z.number().int().nonnegative().optional(),
+        diagnosticCreditCents: z.number().int().nonnegative().optional(),
+        applyGst: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return quotePreview(db, {
+      ...body,
+      partMarkupBps: body.partMarkupBps ?? null,
+      partSellCents: body.partSellCents ?? null,
+    });
+  });
+
+  app.post("/api/quotes/quick", async (request) => {
+    await actor(request);
+    const body = z
+      .object({
+        deviceCategory: z.string().default("phone"),
+        brand: z.string().min(1),
+        model: z.string().min(1),
+        serviceId: z.string().min(1),
+        qualityId: z.string().nullish(),
+        partId: z.string().nullish(),
+        markupBps: z.number().int().nullish(),
+      })
+      .parse(request.body);
+    return calculateQuickQuote(db, {
+      deviceCategory: body.deviceCategory,
+      brand: body.brand,
+      model: body.model,
+      serviceId: body.serviceId,
+      qualityId: body.qualityId ?? undefined,
+      partId: body.partId ?? undefined,
+      markupBps: body.markupBps ?? null,
+    });
+  });
+
+  app.get("/api/quotes/stats", async (request) => {
+    await actor(request);
+    return quoteDeckStats(db);
+  });
+
+  /** Public website catalogue — no stock costs, suppliers, or staff data. */
+  app.get("/api/public/repair-catalogue", async () => {
+    const catalogue = await getRepairCatalogue(db);
+    return {
+      services: catalogue.services
+        .filter((s) => s.enabled && s.publicQuote)
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          deviceCategories: s.deviceCategories,
+          labourCents: s.labourCents,
+          estimatedMinutes: s.estimatedMinutes,
+          warrantyDays: s.warrantyDays,
+        })),
+      qualities: catalogue.qualities
+        .filter((q) => q.enabled)
+        .map((q) => ({
+          id: q.id,
+          name: q.name,
+          code: q.code,
+          description: q.description,
+          warrantyDays: q.warrantyDays,
+          recommended: q.recommended,
+          applicableParts: q.applicableParts,
+        })),
+      quoteValidityDays: catalogue.quoteValidityDays,
+    };
   });
 
   app.get("/api/pickup-queue", async (request) => {

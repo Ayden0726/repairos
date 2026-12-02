@@ -3,7 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="24">
-    <StackPanel MaxWidth="560" Spacing="20">
+    <StackPanel MaxWidth="720" Spacing="20">
       <StackPanel Spacing="4">
         <TextBlock Text="Settings" FontSize="26" FontWeight="SemiBold" />
         <TextBlock Text="This PC, your PIN, appearance, and owner tools."
@@ -292,9 +292,10 @@
               Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
           <TextBlock Text="Services &amp; prices" FontSize="16" FontWeight="SemiBold" />
-          <TextBlock Text="Shop defaults apply when a part has no own sell price. Repair services are used for labour on quotes."
+          <TextBlock Text="Shop defaults apply when a part has no own sell price. Default markup feeds Quick Quote and inventory sell prices."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
-          <TextBox Header="Shop markup %" Text="{x:Bind ViewModel.MarkupPercent, Mode=TwoWay}" />
+          <TextBox Header="Default part markup %" Text="{x:Bind ViewModel.MarkupPercent, Mode=TwoWay}"
+                   PlaceholderText="10" />
           <TextBox Header="Default labour $" Text="{x:Bind ViewModel.DefaultLabour, Mode=TwoWay}" />
           <CheckBox Content="GST registered (customer prices include GST)"
                     IsChecked="{x:Bind ViewModel.GstRegistered, Mode=TwoWay}" />
@@ -307,8 +308,8 @@
           <Button Content="Save pricing" Command="{x:Bind ViewModel.SavePricingCommand}"
                   Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
 
-          <TextBlock Text="Repair services" FontWeight="SemiBold" Margin="0,12,0,0" />
-          <ListView ItemsSource="{x:Bind ViewModel.ServicePresets, Mode=OneWay}" MaxHeight="200" SelectionMode="None">
+          <TextBlock Text="Model presets (ticket labour shortcuts)" FontWeight="SemiBold" Margin="0,12,0,0" />
+          <ListView ItemsSource="{x:Bind ViewModel.ServicePresets, Mode=OneWay}" MaxHeight="160" SelectionMode="None">
             <ListView.ItemTemplate>
               <DataTemplate xmlns:models="using:WorkshopOS.Client.Models">
                 <Grid ColumnSpacing="8" Padding="0,4">
@@ -339,9 +340,101 @@
             <TextBox Grid.Column="1" Header="Minutes" Text="{x:Bind ViewModel.ServiceMinutes, Mode=TwoWay}" />
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="Save service" Command="{x:Bind ViewModel.SaveServiceCommand}"
+            <Button Content="Save preset" Command="{x:Bind ViewModel.SaveServiceCommand}"
                     Style="{StaticResource AccentButtonStyle}" />
             <Button Content="Cancel edit" Command="{x:Bind ViewModel.CancelEditServiceCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Repair Catalogue &amp; Pricing" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Editable repair types, part qualities, and device labour overrides used by Quick Quote and the pricing engine."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <ComboBox Header="Catalogue tab" SelectedIndex="{x:Bind ViewModel.CatalogueTabIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Repair types" />
+            <ComboBoxItem Content="Part qualities" />
+            <ComboBoxItem Content="Device overrides" />
+          </ComboBox>
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CatalogueRepairVisibility, Mode=OneWay}">
+            <ListView ItemsSource="{x:Bind ViewModel.CatalogueServices, Mode=OneWay}" MaxHeight="220" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate xmlns:models="using:WorkshopOS.Client.Models">
+                  <Grid ColumnSpacing="8" Padding="0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+                    <Button Grid.Column="1" Content="Edit" Tag="{Binding}" Click="CatalogueEdit_Click" Padding="8,2" />
+                    <Button Grid.Column="2" Content="Toggle" Tag="{Binding}" Click="CatalogueToggle_Click" Padding="8,2" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+            <TextBox Header="Repair service" Text="{x:Bind ViewModel.CatalogueServiceName, Mode=TwoWay}"
+                     PlaceholderText="Screen replacement" />
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Labour $" Text="{x:Bind ViewModel.CatalogueServiceLabour, Mode=TwoWay}" />
+              <TextBox Grid.Column="1" Header="Minutes" Text="{x:Bind ViewModel.CatalogueServiceMinutes, Mode=TwoWay}" />
+            </Grid>
+            <Button Content="Save repair type" Command="{x:Bind ViewModel.SaveCatalogueServiceCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+          </StackPanel>
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CatalogueQualityVisibility, Mode=OneWay}">
+            <ListView ItemsSource="{x:Bind ViewModel.CatalogueQualities, Mode=OneWay}" MaxHeight="200" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayLine}" FontSize="12" Margin="0,4" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+            <TextBox Header="Quality name" Text="{x:Bind ViewModel.QualityName, Mode=TwoWay}" PlaceholderText="Soft OLED" />
+            <TextBox Header="Code" Text="{x:Bind ViewModel.QualityCode, Mode=TwoWay}" PlaceholderText="SO" />
+            <TextBox Header="Description" Text="{x:Bind ViewModel.QualityDescription, Mode=TwoWay}"
+                     PlaceholderText="Flexible OLED · Recommended" />
+            <Button Content="Add part quality" Command="{x:Bind ViewModel.SaveCatalogueQualityCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+          </StackPanel>
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CatalogueOverrideVisibility, Mode=OneWay}">
+            <ListView ItemsSource="{x:Bind ViewModel.CatalogueOverrides, Mode=OneWay}" MaxHeight="160" SelectionMode="None">
+              <ListView.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayLine}" FontSize="12" Margin="0,4" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+            <ComboBox Header="Repair service"
+                      ItemsSource="{x:Bind ViewModel.CatalogueServices, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.OverrideService, Mode=TwoWay}"
+                      DisplayMemberPath="Name"
+                      HorizontalAlignment="Stretch" />
+            <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Brand" Text="{x:Bind ViewModel.OverrideBrand, Mode=TwoWay}" />
+              <TextBox Grid.Column="1" Header="Model" Text="{x:Bind ViewModel.OverrideModel, Mode=TwoWay}"
+                       PlaceholderText="iPhone 15 Pro" />
+              <TextBox Grid.Column="2" Header="Labour $" Text="{x:Bind ViewModel.OverrideLabour, Mode=TwoWay}" />
+            </Grid>
+            <Button Content="Save labour override" Command="{x:Bind ViewModel.SaveCatalogueOverrideCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
           </StackPanel>
         </StackPanel>
       </Border>

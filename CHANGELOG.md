@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.21 — Quote Engine (2026-12-02)
+
+- **Repair catalogue:** DB-backed repair types, part qualities, and device labour overrides with owner Settings UI.
+- **Pricing engine:** shared markup + labour resolution for Quick Quote and preview (`$180 + 10% = $198` + labour).
+- **Quote desk:** KPI cards, search, Quick Quote (no customer), formal New Quote, convert estimate → formal.
+- **Public API prep:** `/api/public/repair-catalogue` without costs or suppliers.
+- API / client version `2.0.21`.
+
 ## 2.0.20 — Smart SKU (2026-12-02)
 
 - **Inventory:** blank SKU auto-builds from the name — model + part + variant (e.g. iPhone 15 Pro soft OLED screen → `IP15PSCRSO`). Duplicates get a numeric suffix.
