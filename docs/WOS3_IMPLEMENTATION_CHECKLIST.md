@@ -92,7 +92,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Existing customers/calendar/portal/SMS retained
 - [ ] Duplicate merge
 - [ ] Signature capture redesign
-- [ ] Customer display mode
+- [x] Customer display mode (`/d/:token` short-lived tablet sessions)
 - [ ] Real email provider wiring
 - [~] Notification centre read/unread + mark-all API
 - [x] Website integration settings API + public estimate/contact/refurb endpoints + contract doc
