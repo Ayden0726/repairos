@@ -47,6 +47,10 @@
             <ComboBoxItem Content="Counter" />
             <ComboBoxItem Content="Technician" />
             <ComboBoxItem Content="Admin" />
+            <ComboBoxItem Content="Manager" />
+            <ComboBoxItem Content="Inventory" />
+            <ComboBoxItem Content="Accounts" />
+            <ComboBoxItem Content="Trainee" />
           </ComboBox>
           <Button Grid.Row="2" Grid.Column="1" Content="Create employee"
                   Click="Create_Click" VerticalAlignment="Bottom"

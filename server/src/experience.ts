@@ -181,6 +181,8 @@ export async function takeDeposit(
   key: string | undefined,
 ) {
   assertCan(actor, "payments.take");
+  const { assertNotTrainingBlocked } = await import("./training-mode.js");
+  await assertNotTrainingBlocked(db, "payment");
   if (amountCents < 100) throw new HttpError(400, "Deposit must be at least A$1.00.");
   const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [jobId]);
   if (!job) throw new HttpError(404, "Job not found.");

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
@@ -14,6 +15,12 @@ public sealed partial class InventoryPage : Page
         ViewModel = App.Services.GetRequiredService<InventoryViewModel>();
         InitializeComponent();
         Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        if (e.Parameter is string q && !string.IsNullOrWhiteSpace(q))
+            ViewModel.Query = q;
     }
 
     private async void AddPart_Click(object sender, RoutedEventArgs e)
@@ -42,6 +49,23 @@ public sealed partial class InventoryPage : Page
         var bin = Field("Bin", ViewModel.NewBin);
         var reorder = Field("Reorder at", ViewModel.NewReorder);
         var supplier = Field("Supplier", ViewModel.NewSupplier);
+        var locationItems = new List<StorageLocationDto>
+        {
+            new() { Id = "", Code = "(none)", Name = "No location", Kind = "" },
+        };
+        locationItems.AddRange(ViewModel.Locations);
+        var locationBox = new ComboBox
+        {
+            Header = "Storage location",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            DisplayMemberPath = "DisplayLine",
+            SelectedValuePath = "Id",
+            ItemsSource = locationItems,
+        };
+        if (!string.IsNullOrWhiteSpace(ViewModel.NewLocationId))
+            locationBox.SelectedValue = ViewModel.NewLocationId;
+        else
+            locationBox.SelectedIndex = 0;
 
         var panel = new StackPanel { Spacing = 8, Width = 420 };
         panel.Children.Add(new TextBlock
@@ -53,6 +77,7 @@ public sealed partial class InventoryPage : Page
         });
         foreach (var box in new[] { sku, barcode, name, models, cost, markup, sell, bin, reorder, supplier })
             panel.Children.Add(box);
+        panel.Children.Add(locationBox);
 
         var dialog = new ContentDialog
         {
@@ -76,6 +101,9 @@ public sealed partial class InventoryPage : Page
         ViewModel.NewBin = bin.Text ?? "";
         ViewModel.NewReorder = reorder.Text ?? "2";
         ViewModel.NewSupplier = supplier.Text ?? "";
+        ViewModel.NewLocationId = locationBox.SelectedValue as string;
+        if (string.IsNullOrWhiteSpace(ViewModel.NewLocationId))
+            ViewModel.NewLocationId = null;
         await ViewModel.SavePartCommand.ExecuteAsync(null);
     }
 

@@ -292,6 +292,25 @@ export async function setOwnPin(db: Db, actor: Actor, pin: string | null) {
   return { hasPin: true };
 }
 
+export async function changeOwnPassword(db: Db, actor: Actor, currentPassword: string, newPassword: string) {
+  const user = await one(db, `SELECT * FROM users WHERE id = $1`, [actor.id]);
+  if (!user || num(user.active) !== 1) throw new HttpError(401, "Sign in again.");
+  if (num(user.must_change_password) === 1) {
+    throw new HttpError(403, "Complete account setup before changing your password from My Profile.");
+  }
+  const ok = await verifyPassword(currentPassword, str(user.password_hash));
+  if (!ok) throw new HttpError(401, "Current password is incorrect.");
+  if (str(newPassword).length < 10) throw new HttpError(400, "Use at least 10 characters.");
+  if (currentPassword === newPassword) throw new HttpError(400, "Choose a different password.");
+  const passwordHash = await hashPassword(newPassword);
+  await db.query(
+    `UPDATE users SET password_hash = $2, password_changed_at = $3, temp_password_hash = NULL, temp_password_expires_at = NULL WHERE id = $1`,
+    [actor.id, passwordHash, nowIso()],
+  );
+  await audit(db, actor.id, "employee.change_password", "user", actor.id, {});
+  return { ok: true };
+}
+
 export async function logout(db: Db, token: string) {
   await db.query(`UPDATE sessions SET revoked_at = $2 WHERE token_hash = $1`, [sha256(token), nowIso()]);
 }
@@ -1599,6 +1618,8 @@ async function deductPosStock(db: Db, saleId: string, actorId: string | null) {
 
 export async function posPay(db: Db, actor: Actor, saleId: string, method: string, key: string | undefined) {
   assertCan(actor, "pos.sell");
+  const { assertNotTrainingBlocked } = await import("./training-mode.js");
+  await assertNotTrainingBlocked(db, "payment");
   if (method === "square") {
     const sale = await one(db, `SELECT * FROM pos_sales WHERE id = $1`, [saleId]);
     if (!sale) throw new HttpError(404, "Sale not found.");

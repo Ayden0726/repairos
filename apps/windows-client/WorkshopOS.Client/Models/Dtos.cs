@@ -522,9 +522,19 @@ public sealed class PaymentDto
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("amount_cents")] public long AmountCents { get; set; }
+    [JsonPropertyName("amountCents")] public long AmountCentsCamel { set => AmountCents = value != 0 ? value : AmountCents; }
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("method")] public string Method { get; set; } = "";
     [JsonPropertyName("sandbox")] public int Sandbox { get; set; }
+
+    public bool IsPending => string.Equals(Status, "pending", StringComparison.OrdinalIgnoreCase);
+    public string DisplayLine =>
+        $"{Kind} · A${AmountCents / 100m:0.00} · {Status} · {Method}" + (Sandbox == 1 ? " · sandbox" : "");
+}
+
+public sealed class BusinessModeDto
+{
+    [JsonPropertyName("operatingMode")] public string OperatingMode { get; set; } = "small_shop";
 }
 
 public sealed class ReservationDto
@@ -1397,6 +1407,8 @@ public sealed class InventoryPartDto
     [JsonPropertyName("models")] public string Models { get; set; } = "";
     [JsonPropertyName("supplier")] public string Supplier { get; set; } = "";
     [JsonPropertyName("bin")] public string Bin { get; set; } = "";
+    [JsonPropertyName("locationId")] public string? LocationId { get; set; }
+    [JsonPropertyName("locationCode")] public string? LocationCode { get; set; }
     [JsonPropertyName("costCents")] public long CostCents { get; set; }
     [JsonPropertyName("sellCents")] public long? SellCents { get; set; }
     [JsonPropertyName("priceSource")] public string? PriceSource { get; set; }
@@ -1414,8 +1426,27 @@ public sealed class InventoryPartDto
         ManualSellCents is not null ? "manual sell"
         : PartMarkupBps is null ? "shop markup"
         : $"markup {PartMarkupBps.Value / 100.0:0.##}%";
+    public string LocationLabel => string.IsNullOrWhiteSpace(LocationCode) ? (string.IsNullOrWhiteSpace(Bin) ? "—" : Bin) : LocationCode!;
     public string PriceSearchLine => $"{Name} · {Sku} · {CostLabel} · {SellLabel} · {MarkupLabel} · avail {Available}";
     public string LowLabel => Low ? "LOW STOCK" : "";
+}
+
+public sealed class StorageLocationsDto
+{
+    [JsonPropertyName("locations")] public List<StorageLocationDto> Locations { get; set; } = new();
+}
+
+public sealed class StorageLocationDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("code")] public string Code { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("parentId")] public string? ParentId { get; set; }
+    [JsonPropertyName("active")] public bool Active { get; set; } = true;
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+
+    public string DisplayLine => $"{Code} · {Name} ({Kind})";
 }
 
 public sealed class DeadStockReportDto
@@ -2537,4 +2568,84 @@ public sealed class BuybackQuoteDto
     [JsonPropertyName("payoutCents")] public long PayoutCents { get; set; }
     [JsonPropertyName("payoutLabel")] public string PayoutLabel { get; set; } = "";
     [JsonPropertyName("tradeInId")] public string? TradeInId { get; set; }
+}
+
+public sealed class GlobalSearchDto
+{
+    [JsonPropertyName("q")] public string Q { get; set; } = "";
+    [JsonPropertyName("customers")] public List<GlobalSearchHitDto> Customers { get; set; } = new();
+    [JsonPropertyName("jobs")] public List<GlobalSearchHitDto> Jobs { get; set; } = new();
+    [JsonPropertyName("quotes")] public List<GlobalSearchHitDto> Quotes { get; set; } = new();
+    [JsonPropertyName("parts")] public List<GlobalSearchHitDto> Parts { get; set; } = new();
+}
+
+public sealed class GlobalSearchHitDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("subtitle")] public string Subtitle { get; set; } = "";
+    [JsonPropertyName("href")] public string Href { get; set; } = "";
+
+    public string KindLabel => Kind switch
+    {
+        "customer" => "Customer",
+        "job" => "Job",
+        "quote" => "Quote",
+        "part" => "Part",
+        _ => Kind,
+    };
+
+    public string DisplayLine => $"{KindLabel} · {Title}";
+}
+
+public sealed class CashRegisterSettingsDto
+{
+    [JsonPropertyName("required")] public bool Required { get; set; }
+}
+
+public sealed class CashSessionResponseDto
+{
+    [JsonPropertyName("session")] public CashSessionDto? Session { get; set; }
+}
+
+public sealed class CashSessionDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("locationId")] public string? LocationId { get; set; }
+    [JsonPropertyName("openedBy")] public string OpenedBy { get; set; } = "";
+    [JsonPropertyName("openedAt")] public string OpenedAt { get; set; } = "";
+    [JsonPropertyName("openingFloatCents")] public long OpeningFloatCents { get; set; }
+    [JsonPropertyName("closedBy")] public string? ClosedBy { get; set; }
+    [JsonPropertyName("closedAt")] public string? ClosedAt { get; set; }
+    [JsonPropertyName("countedCents")] public long? CountedCents { get; set; }
+    [JsonPropertyName("expectedCents")] public long? ExpectedCents { get; set; }
+    [JsonPropertyName("varianceCents")] public long? VarianceCents { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "closed";
+    [JsonPropertyName("notes")] public string Notes { get; set; } = "";
+
+    public bool IsOpen => string.Equals(Status, "open", StringComparison.OrdinalIgnoreCase);
+
+    public string StatusLine =>
+        IsOpen
+            ? $"Till open · float A${OpeningFloatCents / 100m:0.00} · since {OpenedAt}"
+            : "No open cash session.";
+
+    public string VarianceLine
+    {
+        get
+        {
+            if (VarianceCents is null || ExpectedCents is null || CountedCents is null)
+                return "";
+            var sign = VarianceCents.Value >= 0 ? "+" : "−";
+            var abs = Math.Abs(VarianceCents.Value) / 100m;
+            return $"Expected A${ExpectedCents.Value / 100m:0.00} · counted A${CountedCents.Value / 100m:0.00} · variance {sign}A${abs:0.00}";
+        }
+    }
+}
+
+public sealed class CashMoveResultDto
+{
+    [JsonPropertyName("ok")] public bool Ok { get; set; }
+    [JsonPropertyName("sessionId")] public string SessionId { get; set; } = "";
 }

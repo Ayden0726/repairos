@@ -4,6 +4,9 @@ import type { Role } from "@workshop/domain";
 import { can, type Permission } from "@workshop/domain";
 import type { Db, Row } from "./db.js";
 
+export { can };
+export type { Permission };
+
 const scryptAsync = promisify(scrypt);
 
 export class HttpError extends Error {

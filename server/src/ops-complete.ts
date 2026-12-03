@@ -578,6 +578,8 @@ export async function portalDeposit(
   token: string,
   input: { amountDollars: number; method: string; payerName: string },
 ) {
+  const { assertNotTrainingBlocked } = await import("./training-mode.js");
+  await assertNotTrainingBlocked(db, "payment");
   const snap = await portalSnapshot(db, token);
   if (snap.state !== "open") throw new HttpError(409, "Link is not valid.");
   const cents = Math.round(Number(input.amountDollars) * 100);

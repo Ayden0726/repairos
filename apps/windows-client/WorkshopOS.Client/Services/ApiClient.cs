@@ -750,6 +750,12 @@ public sealed class ApiClient
     public Task AdjustStockAsync(string partId, string kind, int qty, string? note = null) =>
         PostAsync($"/api/parts/{Uri.EscapeDataString(partId)}/stock", new { kind, qty, note });
 
+    public Task<StorageLocationsDto> GetStorageLocationsAsync() =>
+        GetAsync<StorageLocationsDto>("/api/storage-locations");
+
+    public Task AssignPartLocationAsync(string partId, string? locationId) =>
+        PostAsync($"/api/parts/{Uri.EscapeDataString(partId)}/location", new { locationId });
+
     public Task SaveSupplierAsync(object body) => PostAsync("/api/suppliers", body);
 
     public Task<StocktakeSessionDto> StartStocktakeAsync() =>
@@ -890,6 +896,36 @@ public sealed class ApiClient
         PostAsync($"/api/part-rmas/{Uri.EscapeDataString(id)}/resolve", new { resolution });
     public Task<TourDto> GetTourAsync() => GetAsync<TourDto>("/api/tour");
     public Task<DemoSeedDto> SeedDemoAsync() => PostAsync<DemoSeedDto>("/api/demo/seed", new { });
+
+    public Task<GlobalSearchDto> SearchAsync(string q) =>
+        GetAsync<GlobalSearchDto>($"/api/search?q={Uri.EscapeDataString(q ?? "")}");
+
+    public Task<BusinessModeDto> GetBusinessModeAsync() =>
+        GetAsync<BusinessModeDto>("/api/business-mode");
+
+    public Task<BusinessModeDto> SaveBusinessModeAsync(string operatingMode) =>
+        PutAsync<BusinessModeDto>("/api/business-mode", new { operatingMode });
+
+    public Task ConfirmPendingDepositAsync(string paymentId) =>
+        PostAsync($"/api/payments/{Uri.EscapeDataString(paymentId)}/confirm-deposit", new { });
+
+    public Task<CashRegisterSettingsDto> GetCashRegisterSettingsAsync() =>
+        GetAsync<CashRegisterSettingsDto>("/api/cash-register/settings");
+
+    public Task<CashRegisterSettingsDto> SaveCashRegisterSettingsAsync(bool required) =>
+        PutAsync<CashRegisterSettingsDto>("/api/cash-register/settings", new { required });
+
+    public Task<CashSessionResponseDto> GetCashRegisterSessionAsync() =>
+        GetAsync<CashSessionResponseDto>("/api/cash-register/session");
+
+    public Task<CashSessionDto> OpenCashRegisterAsync(long openingFloatCents, string? notes = null) =>
+        PostAsync<CashSessionDto>("/api/cash-register/open", new { openingFloatCents, notes });
+
+    public Task<CashMoveResultDto> MoveCashRegisterAsync(string kind, long amountCents, string? reason = null) =>
+        PostAsync<CashMoveResultDto>("/api/cash-register/move", new { kind, amountCents, reason });
+
+    public Task<CashSessionDto> CloseCashRegisterAsync(long countedCents, string? notes = null) =>
+        PostAsync<CashSessionDto>("/api/cash-register/close", new { countedCents, notes });
 
     public async Task<byte[]> DownloadBytesAsync(string path)
     {

@@ -78,6 +78,26 @@
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PeopleVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Operating mode" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Shapes which modules stay on for this shop — home workshop, small shop, retail, or multi-location."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ComboBox Header="Mode" SelectedIndex="{x:Bind ViewModel.OperatingModeIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Home workshop" Tag="home_workshop" />
+            <ComboBoxItem Content="Small shop" Tag="small_shop" />
+            <ComboBoxItem Content="Retail" Tag="retail" />
+            <ComboBoxItem Content="Multi-location" Tag="multi_location" />
+          </ComboBox>
+          <Button Content="Save operating mode" Command="{x:Bind ViewModel.SaveBusinessModeCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
           <TextBlock Text="Shop-floor rules" FontSize="16" FontWeight="SemiBold" />
@@ -126,11 +146,15 @@
                              Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
                   <StackPanel Orientation="Horizontal" Spacing="8"
                               Visibility="{Binding RoleEditVisibility}">
-                    <ComboBox SelectedIndex="{Binding RoleIndex, Mode=TwoWay}" Width="140"
+                    <ComboBox SelectedIndex="{Binding RoleIndex, Mode=TwoWay}" Width="160"
                               VerticalAlignment="Center">
                       <ComboBoxItem Content="Counter" />
                       <ComboBoxItem Content="Technician" />
                       <ComboBoxItem Content="Admin" />
+                      <ComboBoxItem Content="Manager" />
+                      <ComboBoxItem Content="Inventory" />
+                      <ComboBoxItem Content="Accounts" />
+                      <ComboBoxItem Content="Trainee" />
                     </ComboBox>
                     <Button Content="Set role" Tag="{Binding}" Click="SetRole_Click" Padding="10,4" />
                     <Button Content="Deactivate" Tag="{Binding}" Click="Deactivate_Click" Padding="10,4"
@@ -152,6 +176,10 @@
             <ComboBoxItem Content="Counter" />
             <ComboBoxItem Content="Technician" />
             <ComboBoxItem Content="Admin" />
+            <ComboBoxItem Content="Manager" />
+            <ComboBoxItem Content="Inventory" />
+            <ComboBoxItem Content="Accounts" />
+            <ComboBoxItem Content="Trainee" />
           </ComboBox>
           <PasswordBox x:Name="NewPinBox" Header="Optional starter PIN"
                        PasswordChanged="NewPin_PasswordChanged" />

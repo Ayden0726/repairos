@@ -427,7 +427,22 @@
                   <Button Content="Take deposit" Command="{x:Bind ViewModel.TakeDepositCommand}" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}" />
                 </StackPanel>
                 <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}" Style="{StaticResource AccentButtonStyle}" />
-                <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" Height="80" />
+                <ListView ItemsSource="{x:Bind ViewModel.Payments, Mode=OneWay}" MaxHeight="160" SelectionMode="None">
+                  <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:PaymentDto">
+                      <Grid ColumnSpacing="8" Padding="0,4">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+                        <Button Grid.Column="1" Content="Confirm deposit" Tag="{x:Bind}"
+                                Click="ConfirmDeposit_Click" Padding="8,2"
+                                IsEnabled="{x:Bind IsPending}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
                 <TextBlock Text="Handover rehearsal" FontWeight="SemiBold" />
                 <ListView ItemsSource="{x:Bind ViewModel.HandoverSteps, Mode=OneWay}" MaxHeight="120" />
                 <TextBox Header="Collected by" Text="{x:Bind ViewModel.CollectorName, Mode=TwoWay}" />

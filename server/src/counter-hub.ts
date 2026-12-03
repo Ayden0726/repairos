@@ -385,17 +385,25 @@ export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: strin
   const q = (opts?.q ?? "").trim();
   const model = (opts?.model ?? "").trim();
   const params: unknown[] = [];
-  let where = "WHERE active = 1";
+  let where = "WHERE p.active = 1";
   if (q) {
     params.push(`%${q}%`);
-    where += ` AND (sku ILIKE $${params.length} OR name ILIKE $${params.length} OR barcode ILIKE $${params.length} OR models ILIKE $${params.length} OR supplier ILIKE $${params.length})`;
+    where += ` AND (p.sku ILIKE $${params.length} OR p.name ILIKE $${params.length} OR p.barcode ILIKE $${params.length} OR p.models ILIKE $${params.length} OR p.supplier ILIKE $${params.length} OR p.bin ILIKE $${params.length} OR sl.code ILIKE $${params.length})`;
   }
   if (model) {
     params.push(`%${model}%`);
-    where += ` AND models ILIKE $${params.length}`;
+    where += ` AND p.models ILIKE $${params.length}`;
   }
-  if (opts?.lowOnly) where += ` AND (on_hand - reserved) <= reorder_point`;
-  const rows = await many(db, `SELECT * FROM parts ${where} ORDER BY name LIMIT 300`, params);
+  if (opts?.lowOnly) where += ` AND (p.on_hand - p.reserved) <= p.reorder_point`;
+  const rows = await many(
+    db,
+    `SELECT p.*, sl.code AS location_code
+     FROM parts p
+     LEFT JOIN storage_locations sl ON sl.id = p.location_id
+     ${where}
+     ORDER BY p.name LIMIT 300`,
+    params,
+  );
   const parts = [];
   for (const row of rows) {
     const priced = await pricePart(db, row as PartRow);
@@ -408,6 +416,8 @@ export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: strin
       grade: str(row.grade ?? ""),
       supplier: str(row.supplier ?? ""),
       bin: str(row.bin ?? ""),
+      locationId: row.location_id == null ? null : str(row.location_id),
+      locationCode: row.location_code == null ? null : str(row.location_code),
       costCents: num(row.cost_cents),
       sellCents: priced.sellCents,
       priceSource: priced.source,

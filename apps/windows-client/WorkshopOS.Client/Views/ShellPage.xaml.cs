@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Windows.System;
+using WorkshopOS.Client.Models;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Client.ViewModels;
 
@@ -12,10 +14,14 @@ public sealed partial class ShellPage : Page
 {
     public ShellViewModel ViewModel { get; }
     private readonly BarcodeWedge _wedge = new();
+    private readonly ApiClient _api;
+    private CancellationTokenSource? _paletteSearchCts;
+    private readonly List<GlobalSearchHitDto> _paletteHits = new();
 
     public ShellPage()
     {
         ViewModel = App.Services.GetRequiredService<ShellViewModel>();
+        _api = App.Services.GetRequiredService<ApiClient>();
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += (_, _) => ViewModel.Stop();
@@ -164,19 +170,191 @@ public sealed partial class ShellPage : Page
     private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();
     private void Search_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == Windows.System.VirtualKey.Enter) OpenSearch();
+        if (e.Key == VirtualKey.Enter) OpenSearch();
+    }
+
+    private void Shell_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && CommandPaletteOverlay.Visibility == Visibility.Visible)
+        {
+            CloseCommandPalette();
+            e.Handled = true;
+        }
+    }
+
+    private void CommandPalette_Accelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenCommandPalette();
+    }
+
+    private void OpenCommandPalette()
+    {
+        CommandPaletteOverlay.Visibility = Visibility.Visible;
+        CommandPaletteBox.Text = ViewModel.SearchQuery ?? "";
+        CommandPaletteBox.Focus(FocusState.Programmatic);
+        CommandPaletteBox.SelectAll();
+        _ = RunPaletteSearchAsync(CommandPaletteBox.Text);
+    }
+
+    private void CloseCommandPalette()
+    {
+        _paletteSearchCts?.Cancel();
+        CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+        CommandPaletteList.ItemsSource = null;
+        _paletteHits.Clear();
+    }
+
+    private void CommandPalette_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            CloseCommandPalette();
+            e.Handled = true;
+        }
+    }
+
+    private void CommandPaletteBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            CloseCommandPalette();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            if (CommandPaletteList.SelectedItem is GlobalSearchHitDto selected)
+                OpenPaletteHit(selected);
+            else if (_paletteHits.Count > 0)
+                OpenPaletteHit(_paletteHits[0]);
+            return;
+        }
+        if (e.Key == VirtualKey.Down && CommandPaletteList.Items.Count > 0)
+        {
+            CommandPaletteList.SelectedIndex = Math.Min(
+                CommandPaletteList.SelectedIndex < 0 ? 0 : CommandPaletteList.SelectedIndex + 1,
+                CommandPaletteList.Items.Count - 1);
+            CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
+            e.Handled = true;
+        }
+        if (e.Key == VirtualKey.Up && CommandPaletteList.Items.Count > 0)
+        {
+            CommandPaletteList.SelectedIndex = Math.Max(0, CommandPaletteList.SelectedIndex - 1);
+            CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
+            e.Handled = true;
+        }
+    }
+
+    private void CommandPaletteBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        _ = RunPaletteSearchAsync(CommandPaletteBox.Text);
+
+    private async Task RunPaletteSearchAsync(string? raw)
+    {
+        _paletteSearchCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _paletteSearchCts = cts;
+        var q = (raw ?? "").Trim();
+        if (q.Length < 1)
+        {
+            _paletteHits.Clear();
+            CommandPaletteList.ItemsSource = null;
+            CommandPaletteHint.Text = "Type to search · Esc closes · Ctrl+K";
+            return;
+        }
+        try
+        {
+            await Task.Delay(120, cts.Token);
+            var result = await _api.SearchAsync(q);
+            if (cts.IsCancellationRequested) return;
+            _paletteHits.Clear();
+            _paletteHits.AddRange(result.Customers);
+            _paletteHits.AddRange(result.Jobs);
+            _paletteHits.AddRange(result.Quotes);
+            _paletteHits.AddRange(result.Parts);
+            CommandPaletteList.ItemsSource = _paletteHits.ToList();
+            CommandPaletteList.SelectedIndex = _paletteHits.Count > 0 ? 0 : -1;
+            CommandPaletteHint.Text = _paletteHits.Count == 0
+                ? "No matches · Esc closes"
+                : $"{_paletteHits.Count} result(s) · Enter opens · Esc closes";
+        }
+        catch (TaskCanceledException) { /* superseded */ }
+        catch (Exception ex)
+        {
+            if (cts.IsCancellationRequested) return;
+            CommandPaletteHint.Text = ex.Message;
+        }
+    }
+
+    private void CommandPalette_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is GlobalSearchHitDto hit)
+            OpenPaletteHit(hit);
+    }
+
+    private void OpenPaletteHit(GlobalSearchHitDto hit)
+    {
+        CloseCommandPalette();
+        var href = hit.Href ?? "";
+        if (href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
+        {
+            OpenJob(href[4..]);
+            return;
+        }
+        if (href.StartsWith("customer:", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(hit.Kind, "customer", StringComparison.OrdinalIgnoreCase))
+        {
+            ContentFrame.Navigate(typeof(CustomersPage), string.IsNullOrWhiteSpace(hit.Title) ? hit.Id : hit.Title);
+            return;
+        }
+        if (href.StartsWith("part:", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(hit.Kind, "part", StringComparison.OrdinalIgnoreCase))
+        {
+            ContentFrame.Navigate(typeof(InventoryPage), hit.Title);
+            return;
+        }
+        if (string.Equals(hit.Kind, "quote", StringComparison.OrdinalIgnoreCase) &&
+            href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
+        {
+            OpenJob(href[4..]);
+            return;
+        }
+        HandleHref(href);
     }
 
     private async void OpenSearch()
     {
         var q = ViewModel.SearchQuery.Trim();
-        if (string.IsNullOrWhiteSpace(q)) return;
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            OpenCommandPalette();
+            return;
+        }
         // Phone-like lookup goes to customers first.
         if (q.All(ch => char.IsDigit(ch) || ch is '+' or ' ' or '-') && q.Count(char.IsDigit) >= 8)
         {
             ContentFrame.Navigate(typeof(CustomersPage), q);
             return;
         }
+        try
+        {
+            var result = await _api.SearchAsync(q);
+            var jobs = result.Jobs;
+            if (jobs.Count == 1)
+            {
+                OpenJob(jobs[0].Id);
+                return;
+            }
+            if (jobs.Count == 0 && result.Customers.Count == 1)
+            {
+                ContentFrame.Navigate(typeof(CustomersPage), result.Customers[0].Title);
+                return;
+            }
+            OpenCommandPalette();
+            return;
+        }
+        catch { /* fall through */ }
         try
         {
             var jobs = await ViewModel.FindJobsAsync(q);
@@ -209,10 +387,12 @@ public sealed partial class ShellPage : Page
         if (string.IsNullOrWhiteSpace(href)) return;
         if (href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
             OpenJob(href[4..]);
+        else if (href.StartsWith("customer:", StringComparison.OrdinalIgnoreCase))
+            ContentFrame.Navigate(typeof(CustomersPage), href[9..]);
         else if (href.StartsWith("walkin:", StringComparison.OrdinalIgnoreCase))
             ContentFrame.Navigate(typeof(QueuePage));
         else if (href.StartsWith("part:", StringComparison.OrdinalIgnoreCase))
-            ContentFrame.Navigate(typeof(InventoryPage));
+            ContentFrame.Navigate(typeof(InventoryPage), href[5..]);
     }
 
     private void ShowLiveToast(AppNotificationItem item)

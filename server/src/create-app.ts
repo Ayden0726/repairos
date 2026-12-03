@@ -60,6 +60,7 @@ import {
   logout,
   manualPayment,
   setOwnPin,
+  changeOwnPassword,
   markReady,
   moveTray,
   openSigningLink,
@@ -785,6 +786,21 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const body = z.object({ pin: z.string().nullable() }).parse(request.body);
     return setOwnPin(db, user, body.pin);
+  });
+
+  app.post("/api/auth/me/password", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        currentPassword: z.string().min(1),
+        newPassword: z.string().min(10),
+        confirmPassword: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    if (body.confirmPassword != null && body.confirmPassword !== body.newPassword) {
+      throw new HttpError(400, "New password and confirmation do not match.");
+    }
+    return changeOwnPassword(db, user, body.currentPassword, body.newPassword);
   });
 
   app.get("/api/auth/me/pin", async (request) => {
@@ -2399,12 +2415,22 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const rows = q
       ? await many(
           db,
-          `SELECT * FROM parts WHERE active = 1 AND (
-             sku ILIKE $1 OR name ILIKE $1 OR barcode ILIKE $1 OR models ILIKE $1 OR supplier ILIKE $1 OR bin ILIKE $1
-           ) ORDER BY name`,
+          `SELECT p.*, sl.code AS location_code
+           FROM parts p
+           LEFT JOIN storage_locations sl ON sl.id = p.location_id
+           WHERE p.active = 1 AND (
+             p.sku ILIKE $1 OR p.name ILIKE $1 OR p.barcode ILIKE $1 OR p.models ILIKE $1
+             OR p.supplier ILIKE $1 OR p.bin ILIKE $1 OR sl.code ILIKE $1
+           ) ORDER BY p.name`,
           [`%${q}%`],
         )
-      : await many(db, `SELECT * FROM parts WHERE active = 1 ORDER BY name`);
+      : await many(
+          db,
+          `SELECT p.*, sl.code AS location_code
+           FROM parts p
+           LEFT JOIN storage_locations sl ON sl.id = p.location_id
+           WHERE p.active = 1 ORDER BY p.name`,
+        );
     const parts = [];
     for (const row of rows) {
       const priced = await pricePart(db, row as PartRow);
@@ -2420,6 +2446,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         models: str(row.models),
         supplier: str(row.supplier),
         bin: str(row.bin),
+        locationId: row.location_id == null ? null : str(row.location_id),
+        locationCode: row.location_code == null ? null : str(row.location_code),
         costCents: num(row.cost_cents),
         sellCents: priced.sellCents,
         priceSource: priced.source,
@@ -3337,6 +3365,68 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     });
   });
 
+  app.get("/api/storage-locations", async (request) => {
+    await actor(request);
+    const locs = await import("./inventory-locations.js");
+    const q = request.query as { all?: string };
+    return locs.listLocations(db, { activeOnly: !(q.all === "1" || q.all === "true") });
+  });
+
+  app.post("/api/storage-locations", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    const locs = await import("./inventory-locations.js");
+    const body = z
+      .object({
+        code: z.string().min(1),
+        name: z.string().min(1),
+        kind: z.enum(["store", "room", "cabinet", "shelf", "drawer", "bin"]),
+        parentId: z.string().nullish(),
+        active: z.boolean().optional(),
+      })
+      .parse(request.body);
+    return locs.upsertLocation(db, {
+      code: body.code,
+      name: body.name,
+      kind: body.kind,
+      parentId: body.parentId ?? null,
+      active: body.active,
+    });
+  });
+
+  app.patch("/api/storage-locations/:id", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    const locs = await import("./inventory-locations.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        code: z.string().min(1),
+        name: z.string().min(1),
+        kind: z.enum(["store", "room", "cabinet", "shelf", "drawer", "bin"]),
+        parentId: z.string().nullish(),
+        active: z.boolean().optional(),
+      })
+      .parse(request.body);
+    return locs.upsertLocation(db, {
+      id: params.id,
+      code: body.code,
+      name: body.name,
+      kind: body.kind,
+      parentId: body.parentId ?? null,
+      active: body.active,
+    });
+  });
+
+  app.post("/api/parts/:id/location", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    const locs = await import("./inventory-locations.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ locationId: z.string().nullable() }).parse(request.body);
+    return locs.assignPartLocation(db, params.id, body.locationId);
+  });
+
   app.get("/api/suppliers", async (request) => {
     await actor(request);
     return listSuppliers(db);
@@ -3787,6 +3877,38 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return reply.type("text/html").send(portalPageHtml(await portalSnapshot(db, params.token)));
   });
 
+  app.get("/api/approvals", async (request) => {
+    const user = await actor(request);
+    const { listPendingApprovals } = await import("./approvals.js");
+    return listPendingApprovals(db, user);
+  });
+
+  app.post("/api/approvals", async (request) => {
+    const user = await actor(request);
+    const { createApprovalRequest } = await import("./approvals.js");
+    const body = z
+      .object({
+        kind: z.string().min(1),
+        recordType: z.string().min(1),
+        recordId: z.string().min(1),
+        recordVersion: z.string().optional(),
+        payload: z.record(z.unknown()).optional(),
+        reason: z.string().optional(),
+        impactCents: z.number().int().optional(),
+        expiresMinutes: z.number().int().positive().optional(),
+      })
+      .parse(request.body ?? {});
+    return createApprovalRequest(db, user, body);
+  });
+
+  app.post("/api/approvals/:id/decide", async (request) => {
+    const user = await actor(request);
+    const { decideApproval } = await import("./approvals.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ decision: z.enum(["approved", "denied"]) }).parse(request.body ?? {});
+    return decideApproval(db, user, params.id, body.decision);
+  });
+
   app.get("/api/business-mode", async (request) => {
     await actor(request);
     const { getBusinessMode } = await import("./business-modes.js");
@@ -3803,6 +3925,82 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
       })
       .parse(request.body ?? {});
     return saveBusinessMode(db, user, body as any);
+  });
+
+  app.get("/api/training-mode", async (request) => {
+    await actor(request);
+    const { getTrainingMode } = await import("./training-mode.js");
+    return getTrainingMode(db);
+  });
+
+  app.put("/api/training-mode", async (request) => {
+    const user = await actor(request);
+    const { saveTrainingMode } = await import("./training-mode.js");
+    const body = z
+      .object({
+        enabled: z.boolean().optional(),
+        bannerText: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return saveTrainingMode(db, user, body);
+  });
+
+  app.get("/api/cash-register/settings", async (request) => {
+    await actor(request);
+    const cash = await import("./cash-register.js");
+    return cash.getCashRegisterSettings(db);
+  });
+
+  app.put("/api/cash-register/settings", async (request) => {
+    const user = await actor(request);
+    const cash = await import("./cash-register.js");
+    const body = z.object({ required: z.boolean().optional() }).parse(request.body ?? {});
+    return cash.saveCashRegisterSettings(db, user, body);
+  });
+
+  app.get("/api/cash-register/session", async (request) => {
+    await actor(request);
+    const cash = await import("./cash-register.js");
+    return { session: await cash.getOpenCashSession(db) };
+  });
+
+  app.post("/api/cash-register/open", async (request) => {
+    const user = await actor(request);
+    const cash = await import("./cash-register.js");
+    const body = z
+      .object({
+        openingFloatCents: z.number().int(),
+        locationId: z.string().nullable().optional(),
+        notes: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return cash.openCashSession(db, user, body);
+  });
+
+  app.post("/api/cash-register/move", async (request) => {
+    const user = await actor(request);
+    const cash = await import("./cash-register.js");
+    const body = z
+      .object({
+        kind: z.enum(["sale", "refund", "add", "remove"]),
+        amountCents: z.number().int().positive(),
+        reason: z.string().optional(),
+        paymentId: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return cash.recordCashMovement(db, user, body);
+  });
+
+  app.post("/api/cash-register/close", async (request) => {
+    const user = await actor(request);
+    const cash = await import("./cash-register.js");
+    const body = z
+      .object({
+        countedCents: z.number().int(),
+        notes: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return cash.closeCashSession(db, user, body);
   });
 
   app.get("/api/backup/schedule", async (request) => {

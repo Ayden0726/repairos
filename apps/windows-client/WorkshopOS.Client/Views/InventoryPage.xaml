@@ -50,6 +50,7 @@
                   </TextBlock>
                   <TextBlock FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap">
                     <Run Text="{x:Bind Models}" />
+                    <Run Text=" · Loc " /><Run Text="{x:Bind LocationLabel}" />
                     <Run Text=" · Bin " /><Run Text="{x:Bind Bin}" />
                     <Run Text=" · Supplier " /><Run Text="{x:Bind Supplier}" />
                   </TextBlock>

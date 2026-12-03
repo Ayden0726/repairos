@@ -385,9 +385,9 @@ public partial class ServerConnectViewModel : ObservableObject
             {
                 try
                 {
-                    await _api.MeAsync();
+                    var me = await _api.MeAsync();
                     StatusText = $"Signed in to {shopName}.";
-                    frame.Navigate(typeof(ShellPage));
+                    frame.Navigate(me.MustChangePassword ? typeof(AccountSetupPage) : typeof(ShellPage));
                     return;
                 }
                 catch
@@ -562,8 +562,12 @@ public partial class StaffPickItem : ObservableObject
     {
         "owner" => "Owner",
         "admin" => "Admin",
+        "manager" => "Manager",
         "counter" => "Counter",
         "technician" => "Technician",
+        "inventory" => "Inventory",
+        "accounts" => "Accounts",
+        "trainee" => "Trainee",
         _ => Role
     };
     public string PinHint => HasPin ? "PIN ready" : "No PIN — use email";
@@ -880,6 +884,10 @@ public partial class EmployeesViewModel : ObservableObject
     {
         1 => "technician",
         2 => "admin",
+        3 => "manager",
+        4 => "inventory",
+        5 => "accounts",
+        6 => "trainee",
         _ => "counter",
     };
 
@@ -1885,7 +1893,7 @@ public partial class JobDetailViewModel : ObservableObject
 
     partial void OnShowLabourChooserChanged(bool value) =>
         LabourChooserVisibility = value ? Visibility.Visible : Visibility.Collapsed;
-    public ObservableCollection<string> Payments { get; } = new();
+    public ObservableCollection<PaymentDto> Payments { get; } = new();
     public ObservableCollection<CheckDto> Checks { get; } = new();
     public ObservableCollection<PresetDto> Presets { get; } = new();
     public ObservableCollection<string> HandoverSteps { get; } = new();
@@ -1977,7 +1985,7 @@ public partial class JobDetailViewModel : ObservableObject
             catch { QuotePaymentSummaryText = ""; }
             Payments.Clear();
             foreach (var p in Bundle.Payments)
-                Payments.Add($"{p.Kind} · {Money.Aud(p.AmountCents)} · {p.Status} · {p.Method}" + (p.Sandbox == 1 ? " · sandbox" : ""));
+                Payments.Add(p);
             Checks.Clear();
             foreach (var c in Bundle.Checks) Checks.Add(c);
             PhotoLabels.Clear();
@@ -2646,6 +2654,21 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    [RelayCommand] private async Task ConfirmPendingDepositAsync(PaymentDto? payment)
+    {
+        try
+        {
+            if (payment is null || string.IsNullOrWhiteSpace(payment.Id))
+                throw new InvalidOperationException("Pick a pending payment.");
+            if (!payment.IsPending)
+                throw new InvalidOperationException("Only pending deposits can be confirmed.");
+            await _api.ConfirmPendingDepositAsync(payment.Id);
+            Info = $"Confirmed {payment.DisplayLine}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     [RelayCommand] private async Task SmsEtaAsync()
     {
         try
@@ -3060,7 +3083,9 @@ public partial class InventoryViewModel : ObservableObject
     [ObservableProperty] private string newBin = "";
     [ObservableProperty] private string newReorder = "2";
     [ObservableProperty] private string newSupplier = "";
+    [ObservableProperty] private string? newLocationId;
     [ObservableProperty] private string? editingPartId;
+    public ObservableCollection<StorageLocationDto> Locations { get; } = new();
     [ObservableProperty] private string? stocktakeSessionId;
     [ObservableProperty] private string stocktakePartId = "";
     [ObservableProperty] private string stocktakeQty = "0";
@@ -3084,6 +3109,16 @@ public partial class InventoryViewModel : ObservableObject
                 LowOnly);
             Parts.Clear();
             foreach (var p in result.Parts) Parts.Add(p);
+            try
+            {
+                var locs = await _api.GetStorageLocationsAsync();
+                Locations.Clear();
+                foreach (var loc in locs.Locations) Locations.Add(loc);
+            }
+            catch
+            {
+                // Older servers may not expose storage locations yet.
+            }
             var active = await _api.GetActiveStocktakeAsync();
             if (active.Session is not null)
             {
@@ -3114,6 +3149,7 @@ public partial class InventoryViewModel : ObservableObject
         NewBin = part.Bin;
         NewReorder = part.ReorderPoint.ToString();
         NewSupplier = part.Supplier;
+        NewLocationId = part.LocationId;
         Info = $"Editing {part.Name} · {part.MarkupLabel} · {part.SellLabel}";
     }
 
@@ -3121,6 +3157,7 @@ public partial class InventoryViewModel : ObservableObject
     {
         EditingPartId = null;
         NewSku = NewBarcode = NewName = NewModels = NewMarkup = NewSell = NewBin = NewSupplier = "";
+        NewLocationId = null;
         NewCost = "0";
         NewReorder = "2";
         Info = null;
@@ -3162,6 +3199,11 @@ public partial class InventoryViewModel : ObservableObject
                     bin = NewBin.Trim(),
                     reorderPoint = reorder,
                 });
+                if (!string.IsNullOrWhiteSpace(created.Id) && !string.IsNullOrWhiteSpace(NewLocationId))
+                {
+                    try { await _api.AssignPartLocationAsync(created.Id, NewLocationId); }
+                    catch { /* optional on older servers */ }
+                }
                 var sellNote = created.SellCents is null
                     ? ""
                     : $" · sell A${created.SellCents.Value / 100m:0.00}";
@@ -3180,6 +3222,14 @@ public partial class InventoryViewModel : ObservableObject
                     supplier = NewSupplier.Trim(),
                     reorderPoint = reorder,
                 });
+                try
+                {
+                    await _api.AssignPartLocationAsync(EditingPartId, string.IsNullOrWhiteSpace(NewLocationId) ? null : NewLocationId);
+                }
+                catch
+                {
+                    // Location assign is best-effort when the API is available.
+                }
                 Info = "Part updated.";
             }
             ClearForm();
@@ -3471,8 +3521,12 @@ public partial class PersonRow : ObservableObject
     {
         "owner" => "Full access: pricing, people, Square, backups, reports, terms.",
         "admin" => "Run the shop: people, pricing, Square, refunds, labour overrides.",
+        "manager" => "Floor lead: reports, refunds, expenses, tickets, till, stock, quotes.",
         "counter" => "Tickets, quotes, payments, POS, stock, handover.",
         "technician" => "Tickets, quotes, inventory view, bench work.",
+        "inventory" => "Parts and stock: inventory view, stock adjusts, quotes.",
+        "accounts" => "Money desk: reports, expenses, refunds.",
+        "trainee" => "Restricted: tickets, quotes, and inventory view only.",
         _ => "",
     };
 
@@ -3491,6 +3545,10 @@ public partial class PersonRow : ObservableObject
     {
         "technician" => 1,
         "admin" => 2,
+        "manager" => 3,
+        "inventory" => 4,
+        "accounts" => 5,
+        "trainee" => 6,
         _ => 0,
     };
 
@@ -3498,6 +3556,10 @@ public partial class PersonRow : ObservableObject
     {
         1 => "technician",
         2 => "admin",
+        3 => "manager",
+        4 => "inventory",
+        5 => "accounts",
+        6 => "trainee",
         _ => "counter",
     };
 }
@@ -4310,6 +4372,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string refurbOwnerSetupNotes = "OWNER SETUP REQUIRED.";
     [ObservableProperty] private int themeIndex;
     [ObservableProperty] private string accentColorHex = "#C45C26";
+    [ObservableProperty] private int operatingModeIndex = 1;
     [ObservableProperty] private string pinStatus = "Loading PIN status…";
     [ObservableProperty] private string pin = "";
     [ObservableProperty] private string pinConfirm = "";
@@ -4319,7 +4382,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string newPin = "";
     [ObservableProperty] private int newRoleIndex;
     [ObservableProperty] private string rolesHelp =
-        "Owner · full shop. Admin · people, pricing, Square. Counter · till + quotes. Technician · bench + quotes.";
+        "Owner · full shop. Admin · people/pricing/Square. Manager · floor + reports. Counter · till. Technician · bench. Inventory · parts. Accounts · money. Trainee · restricted.";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -4418,14 +4481,57 @@ public partial class SettingsViewModel : ObservableObject
             await LoadNoticeTemplatesAsync();
             await CheckClientUpdateAsync();
             await LoadShopFloorAsync();
+            if (CanManagePeople)
+            {
+                await LoadBusinessModeAsync();
+                await LoadPeopleAsync();
+            }
             if (CanManagePricing)
             {
                 await LoadFaultChipsAsync();
                 await LoadCatalogueAsync();
                 await LoadRefurbRulesAsync();
             }
-            if (CanManagePeople) await LoadPeopleAsync();
             if (CanManageSquare) await LoadSquareAsync();
+            await LoadCashRegisterAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private static int IndexFromOperatingMode(string? mode) => mode switch
+    {
+        "home_workshop" => 0,
+        "retail" => 2,
+        "multi_location" => 3,
+        _ => 1,
+    };
+
+    private static string OperatingModeFromIndex(int index) => index switch
+    {
+        0 => "home_workshop",
+        2 => "retail",
+        3 => "multi_location",
+        _ => "small_shop",
+    };
+
+    private async Task LoadBusinessModeAsync()
+    {
+        try
+        {
+            var mode = await _api.GetBusinessModeAsync();
+            OperatingModeIndex = IndexFromOperatingMode(mode.OperatingMode);
+        }
+        catch { /* optional */ }
+    }
+
+    [RelayCommand]
+    private async Task SaveBusinessModeAsync()
+    {
+        try
+        {
+            var mode = await _api.SaveBusinessModeAsync(OperatingModeFromIndex(OperatingModeIndex));
+            OperatingModeIndex = IndexFromOperatingMode(mode.OperatingMode);
+            Info = $"Operating mode set to {mode.OperatingMode.Replace('_', ' ')}.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -4555,7 +4661,8 @@ public partial class SettingsViewModel : ObservableObject
                 RoleGuide.Clear();
                 foreach (var role in roles.Roles)
                 {
-                    if (role.Role is "admin" or "counter" or "technician" or "owner")
+                    if (role.Role is "admin" or "manager" or "counter" or "technician"
+                        or "inventory" or "accounts" or "trainee" or "owner")
                         RoleGuide.Add(role);
                 }
                 if (RoleGuide.Count > 0)
@@ -4664,12 +4771,7 @@ public partial class SettingsViewModel : ObservableObject
         Info = null; Error = null;
         try
         {
-            var role = NewRoleIndex switch
-            {
-                1 => "technician",
-                2 => "admin",
-                _ => "counter"
-            };
+            var role = PersonRow.RoleForIndex(NewRoleIndex);
             var pin = string.IsNullOrWhiteSpace(NewPin) ? null : new string(NewPin.Where(char.IsDigit).ToArray());
             await _api.CreateUserAsync(NewName.Trim(), NewEmail.Trim(), NewPassword, role, pin);
             NewName = "";

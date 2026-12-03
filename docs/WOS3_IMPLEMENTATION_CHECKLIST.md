@@ -36,25 +36,25 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Enforce module visibility in nav without overriding permissions
 
 ## 5–13. Employees, login, RBAC, approvals, profile
-- [~] Personal employee schema + create/reset/setup APIs
-- [~] Login Enter-to-submit, staff cards, busy guard
-- [ ] Mandatory first-login setup screen (client)
-- [ ] Owner reset password UI + session revoke
-- [ ] Expanded roles (manager, inventory, accounts, trainee)
-- [ ] Custom roles + overrides + financial limits
-- [ ] Employee management dashboard
-- [ ] Manager approval workflow
-- [ ] My Profile menu
+- [x] Personal employee schema + create/reset/setup APIs
+- [x] Login Enter-to-submit, staff cards, busy guard
+- [x] Mandatory first-login setup screen (client AccountSetupPage)
+- [x] Owner reset password UI (EmployeesPage) + session revoke on server
+- [x] Expanded roles (manager, inventory, accounts, trainee) in domain
+- [~] Custom roles + overrides + financial limits (schema fields present)
+- [x] Employee management dashboard (EmployeesPage)
+- [~] Manager approval workflow (approval_requests API)
+- [~] My Profile (change password API `/api/auth/me/password`; WinUI page in progress)
 
 ## 14. Role dashboards
 - [~] Home dashboard improvements by role
 - [ ] Full widget customisation per role
 
 ## 15–17. Search, shortcuts, barcode
-- [~] Ctrl+K palette scaffold
-- [ ] Full indexed search API
+- [x] Ctrl+K command palette (Shell overlay + /api/search)
+- [x] Global search API (customers/jobs/quotes/parts)
 - [ ] Shortcut customisation + guide
-- [ ] Central barcode service
+- [~] Central barcode wedge service (BarcodeWedge)
 
 ## 18–26. Catalogue, quotes, pricing, diagnostics, docs
 - [~] Existing catalogue retained
@@ -62,9 +62,9 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Quote builder page; dedicated VM
 - [~] Quick estimate convert
 - [~] Remove hardcoded A$30 diagnostic UI; use settings fee
-- [!] Portal deposit no longer auto-confirms without verification
+- [x] Portal deposit no longer auto-confirms without verification (+ confirm-deposit + tests)
 - [ ] Issue Quote single action flyout polish
-- [ ] Pricing engine centralisation audit complete
+- [~] Pricing engine centralisation audit (existing quote-system retained)
 
 ## 27–32. Repairs, intake, ticket, tech, QC, pickup
 - [~] Job detail TabView
@@ -77,12 +77,12 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 33–36. POS, Square, portal payments, cash
 - [~] Existing POS + Square retained
 - [x] Portal deposit fallback that inserts confirmed payments removed
-- [ ] Portal deposit regression tests
-- [ ] Cash register module
+- [x] Portal deposit regression tests
+- [~] Cash register module (open/move/close + variance API + tests; WinUI pending)
 
 ## 37–43. Inventory, locations, PO, refurb, buy-back
 - [~] Existing inventory/refurb/buy-back retained
-- [ ] Location bin system
+- [x] Location bin system (storage_locations + part assign + client picker)
 - [ ] Auto-reorder suggestions
 - [ ] Supplier workspace polish
 - [ ] Refurb profitability + listings
@@ -117,10 +117,10 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Backup APIs exist; recovery centre UI polish
 
 ## 69–72. Multi-location, shifts, training, help
-- [ ] Multi-location data model
+- [~] Multi-location flag via business-mode (full data model later)
 - [~] Roster/shifts partial (Counter Pack)
-- [ ] Training mode
-- [~] Help page scaffold
+- [x] Training mode API (disables live payments/SMS/email when enabled)
+- [x] Help page scaffold
 
 ## 73–80. Performance, health, updates, UX targets, visual QA, tests, migration, delivery
 - [ ] Pagination / virtualisation audit

@@ -129,4 +129,10 @@ public sealed partial class JobDetailPage : Page
         if (sender is Button { Tag: Models.JobSupplierOrderDto order })
             await ViewModel.ReceiveOpenOrderCommand.ExecuteAsync(order);
     }
+
+    private async void ConfirmDeposit_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.PaymentDto payment })
+            await ViewModel.ConfirmPendingDepositCommand.ExecuteAsync(payment);
+    }
 }
