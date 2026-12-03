@@ -115,7 +115,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 63–68. Security, privacy, audit, concurrency, offline, backup
 - [~] DPAPI / secure token storage
 - [~] Portal payment security fix
-- [ ] MFA optional
+- [~] MFA optional (TOTP enrol/confirm/disable APIs for owner/admin; login challenge wiring pending)
 - [~] Retention policies API (owner settings; UI pending)
 - [ ] Offline sync hardening
 - [~] Backup APIs exist; recovery centre UI polish (+ docs/BACKUP_RECOVERY.md)

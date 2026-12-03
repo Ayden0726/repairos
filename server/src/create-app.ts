@@ -4105,6 +4105,32 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return web.saveWebsiteIntegration(db, user, body);
   });
 
+  app.get("/api/auth/me/mfa", async (request) => {
+    const user = await actor(request);
+    const mfa = await import("./mfa-optional.js");
+    return mfa.getMfaStatus(db, user);
+  });
+
+  app.post("/api/auth/me/mfa/begin", async (request) => {
+    const user = await actor(request);
+    const mfa = await import("./mfa-optional.js");
+    return mfa.beginMfaEnrol(db, user);
+  });
+
+  app.post("/api/auth/me/mfa/confirm", async (request) => {
+    const user = await actor(request);
+    const mfa = await import("./mfa-optional.js");
+    const body = z.object({ code: z.string().min(6).max(6) }).parse(request.body ?? {});
+    return mfa.confirmMfaEnrol(db, user, body.code);
+  });
+
+  app.post("/api/auth/me/mfa/disable", async (request) => {
+    const user = await actor(request);
+    const mfa = await import("./mfa-optional.js");
+    const body = z.object({ code: z.string().min(6).max(6) }).parse(request.body ?? {});
+    return mfa.disableMfa(db, user, body.code);
+  });
+
   app.get("/api/privacy/retention", async (request) => {
     await actor(request);
     const privacy = await import("./privacy-retention.js");
