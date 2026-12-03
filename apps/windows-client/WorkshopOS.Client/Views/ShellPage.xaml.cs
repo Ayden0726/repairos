@@ -152,10 +152,8 @@ public sealed partial class ShellPage : Page
                 ContentFrame.Navigate(typeof(TechBoardPage));
                 break;
             case "inventory":
-                ContentFrame.Navigate(typeof(InventoryPage));
-                break;
             case "suppliers":
-                ContentFrame.Navigate(typeof(SuppliersPage));
+                ContentFrame.Navigate(typeof(InventoryPage));
                 break;
             case "refurb":
                 ContentFrame.Navigate(typeof(RefurbPage));

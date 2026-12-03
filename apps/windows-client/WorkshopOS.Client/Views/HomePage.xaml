@@ -41,50 +41,10 @@
                   Visibility="{x:Bind ViewModel.RefurbVisibility, Mode=OneWay}" />
           <Button Content="Calendar" Click="Calendar_Click"
                   Visibility="{x:Bind ViewModel.CalendarActionVisibility, Mode=OneWay}" />
-          <Button Content="Customize" Command="{x:Bind ViewModel.OpenCustomizeCommand}" />
           <Button Content="Tour" Command="{x:Bind ViewModel.StartTourCommand}" />
           <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" />
         </StackPanel>
       </Grid>
-
-      <Border Visibility="{x:Bind ViewModel.CustomizePanelVisibility, Mode=OneWay}"
-              Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" CornerRadius="10" Padding="14">
-        <StackPanel Spacing="8">
-          <TextBlock Text="Dashboard widgets" FontWeight="SemiBold" FontSize="16" />
-          <TextBlock Text="{x:Bind ViewModel.CustomizeHint, Mode=OneWay}" FontSize="12"
-                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-          <ListView ItemsSource="{x:Bind ViewModel.WidgetCustomizeRows, Mode=OneWay}" SelectionMode="None" MaxHeight="220">
-            <ListView.ItemTemplate>
-              <DataTemplate x:DataType="models:HomeWidgetPrefRow">
-                <Grid ColumnSpacing="8" Padding="0,4">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <StackPanel>
-                    <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" />
-                    <TextBlock Text="{x:Bind StateLabel}" FontSize="12"
-                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                    <Button Content="↑" Click="WidgetUp_Click" Tag="{x:Bind}" Padding="8,2" />
-                    <Button Content="↓" Click="WidgetDown_Click" Tag="{x:Bind}" Padding="8,2" />
-                    <Button Content="Hide" Click="WidgetHide_Click" Tag="{x:Bind}" Padding="8,2" />
-                    <Button Content="Show" Click="WidgetShow_Click" Tag="{x:Bind}" Padding="8,2" />
-                  </StackPanel>
-                </Grid>
-              </DataTemplate>
-            </ListView.ItemTemplate>
-          </ListView>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="Save &amp; refresh" Command="{x:Bind ViewModel.ApplyDashboardCustomizeCommand}"
-                    Style="{StaticResource AccentButtonStyle}" />
-            <Button Content="Reset layout" Command="{x:Bind ViewModel.ResetDashboardLayoutCommand}" />
-            <Button Content="Close" Command="{x:Bind ViewModel.CloseCustomizeCommand}" />
-          </StackPanel>
-        </StackPanel>
-      </Border>
 
       <Border Visibility="{x:Bind ViewModel.TourPanelVisibility, Mode=OneWay}"
               Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopAccentBrush}"
@@ -103,10 +63,6 @@
 
       <!-- Role attention queues -->
       <Grid ColumnSpacing="12" RowSpacing="12">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="*" />
@@ -116,8 +72,6 @@
 
         <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.ApprovalsCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.ApprovalsCardColumn, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.ApprovalsCardVisibility, Mode=OneWay}">
           <StackPanel Spacing="8">
             <TextBlock Text="Pending approvals" FontWeight="SemiBold" FontSize="16" />
@@ -145,10 +99,8 @@
           </StackPanel>
         </Border>
 
-        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+        <Border Grid.Column="1" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.ProfitCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.ProfitCardColumn, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.ProfitCardVisibility, Mode=OneWay}">
           <StackPanel Spacing="8">
             <TextBlock Text="Profit (7 days)" FontWeight="SemiBold" FontSize="16" />
@@ -166,10 +118,8 @@
           </StackPanel>
         </Border>
 
-        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+        <Border Grid.Column="2" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.LowStockCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.LowStockCardColumn, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.LowStockCardVisibility, Mode=OneWay}">
           <StackPanel Spacing="8">
             <Grid>
@@ -189,50 +139,42 @@
           </StackPanel>
         </Border>
 
-        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.NotificationsCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.NotificationsCardColumn, Mode=OneWay}"
-                Visibility="{x:Bind ViewModel.NotificationsCardVisibility, Mode=OneWay}">
-          <StackPanel Spacing="8">
-            <TextBlock Text="Notifications" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="{x:Bind ViewModel.NotificationsHeader, Mode=OneWay}"
-                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-            <TextBlock Text="{x:Bind ViewModel.CounterHubHeader, Mode=OneWay}"
-                       Foreground="{ThemeResource WorkshopAccentBrush}" FontSize="12" TextWrapping="Wrap"
-                       Visibility="{x:Bind ViewModel.CounterHubCardVisibility, Mode=OneWay}" />
-            <ListView ItemsSource="{x:Bind ViewModel.AttentionNotifications, Mode=OneWay}" MaxHeight="160"
-                      IsItemClickEnabled="True" ItemClick="HomeNotification_Click">
-              <ListView.ItemTemplate>
-                <DataTemplate x:DataType="models:NotificationDto">
-                  <StackPanel Padding="0,4" Spacing="2">
-                    <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{x:Bind Body}" FontSize="12"
-                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </DataTemplate>
-              </ListView.ItemTemplate>
-            </ListView>
-          </StackPanel>
-        </Border>
-
-        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.PartsEtaCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.PartsEtaCardColumn, Mode=OneWay}"
-                Visibility="{x:Bind ViewModel.PartsEtaCardVisibility, Mode=OneWay}">
-          <StackPanel Spacing="8">
-            <TextBlock Text="Parts ETA" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="{x:Bind ViewModel.PartsEtaHeader, Mode=OneWay}" FontSize="12"
-                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-            <ListView ItemsSource="{x:Bind ViewModel.PartsEtaJobs, Mode=OneWay}" MaxHeight="140"
-                      IsItemClickEnabled="True" ItemClick="PartsEtaJob_Click">
-              <ListView.ItemTemplate>
-                <DataTemplate x:DataType="models:PartsEtaJobDto">
-                  <TextBlock Text="{x:Bind DisplayLine}" Padding="0,4" TextWrapping="Wrap" />
-                </DataTemplate>
-              </ListView.ItemTemplate>
-            </ListView>
+        <Border Grid.Column="3" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.NotificationsCardVisibility, Mode=OneWay}">
+              <TextBlock Text="Notifications" FontWeight="SemiBold" FontSize="16" />
+              <TextBlock Text="{x:Bind ViewModel.NotificationsHeader, Mode=OneWay}"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Bind ViewModel.CounterHubHeader, Mode=OneWay}"
+                         Foreground="{ThemeResource WorkshopAccentBrush}" FontSize="12" TextWrapping="Wrap"
+                         Visibility="{x:Bind ViewModel.CounterHubCardVisibility, Mode=OneWay}" />
+              <ListView ItemsSource="{x:Bind ViewModel.AttentionNotifications, Mode=OneWay}" MaxHeight="140"
+                        IsItemClickEnabled="True" ItemClick="HomeNotification_Click">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:NotificationDto">
+                    <StackPanel Padding="0,4" Spacing="2">
+                      <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{x:Bind Body}" FontSize="12"
+                                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.PartsEtaCardVisibility, Mode=OneWay}">
+              <TextBlock Text="Parts ETA" FontWeight="SemiBold" FontSize="16" />
+              <TextBlock Text="{x:Bind ViewModel.PartsEtaHeader, Mode=OneWay}" FontSize="12"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+              <ListView ItemsSource="{x:Bind ViewModel.PartsEtaJobs, Mode=OneWay}" MaxHeight="120"
+                        IsItemClickEnabled="True" ItemClick="PartsEtaJob_Click">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:PartsEtaJobDto">
+                    <TextBlock Text="{x:Bind DisplayLine}" Padding="0,4" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
           </StackPanel>
         </Border>
       </Grid>
@@ -246,8 +188,6 @@
 
         <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.FloorCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.FloorCardColumn, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.FloorCardVisibility, Mode=OneWay}">
           <StackPanel Spacing="10">
             <Grid>
@@ -306,10 +246,8 @@
           </StackPanel>
         </Border>
 
-        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+        <Border Grid.Column="1" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.OpenJobsCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.OpenJobsCardColumn, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.OpenJobsCardVisibility, Mode=OneWay}">
           <StackPanel Spacing="8">
             <TextBlock Text="Open jobs" FontWeight="SemiBold" FontSize="16" />
@@ -330,10 +268,8 @@
           </StackPanel>
         </Border>
 
-        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+        <Border Grid.Column="2" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="14"
-                Grid.Row="{x:Bind ViewModel.RemindersCardRow, Mode=OneWay}"
-                Grid.Column="{x:Bind ViewModel.RemindersCardColumn, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.RemindersCardVisibility, Mode=OneWay}">
           <StackPanel Spacing="8">
             <TextBlock Text="Reminders" FontWeight="SemiBold" FontSize="16" />

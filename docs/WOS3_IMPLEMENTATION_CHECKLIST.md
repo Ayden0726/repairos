@@ -88,8 +88,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Existing inventory/refurb/buy-back retained
 - [x] Location bin system (storage_locations + part assign + client picker)
 - [~] Auto-reorder suggestions API (`/api/inventory/reorder-suggestions`)
-- [ ] Supplier workspace polish
-- [x] Refurb profitability + listings (`refurbDashboard`, marketplace draft, public listings; WinUI refurbished surfaces retained)
+- [x] Supplier workspace polish — **Suppliers** WinUI page (search, directory from `GET /api/suppliers`, open PO summary + receive); Parts ETA search + navigation cross-links
+- [x] Refurb profitability + listings — `GET /api/refurb/dashboard` + ageing on **Refurb** page; marketplace draft + generate listing on unit (no new server work this pass)
 
 ## 44–52. Customers, bookings, warranty, signatures, portal, website, comms, notifications
 - [~] Existing customers/calendar/portal/SMS retained

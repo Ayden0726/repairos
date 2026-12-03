@@ -102,28 +102,4 @@ public sealed partial class HomePage : Page
         if (sender is Button { Tag: string id })
             await ViewModel.DecideApprovalAsync(id, "denied");
     }
-
-    private void WidgetUp_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: HomeWidgetPrefRow row })
-            ViewModel.MoveWidgetUpCommand.Execute(row);
-    }
-
-    private void WidgetDown_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: HomeWidgetPrefRow row })
-            ViewModel.MoveWidgetDownCommand.Execute(row);
-    }
-
-    private void WidgetHide_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: HomeWidgetPrefRow row } && row.Permitted && !row.Hidden)
-            ViewModel.ToggleWidgetHiddenCommand.Execute(row);
-    }
-
-    private void WidgetShow_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: HomeWidgetPrefRow row } && row.Permitted && row.Hidden)
-            ViewModel.ToggleWidgetHiddenCommand.Execute(row);
-    }
 }

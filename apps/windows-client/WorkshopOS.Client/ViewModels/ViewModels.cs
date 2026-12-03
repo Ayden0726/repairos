@@ -3687,18 +3687,6 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
-    public async Task SaveJobSignatureAsync(string document, string imageDataUrl, string signerName)
-    {
-        Error = null;
-        try
-        {
-            await _api.SaveJobSignatureAsync(JobId, document, signerName.Trim(), imageDataUrl);
-            Info = $"{document} signature saved.";
-            await LoadAsync();
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
     [RelayCommand]
     private async Task QuoteApproveLinkAsync()
     {
@@ -4938,9 +4926,6 @@ public partial class PickupViewModel : ObservableObject
     [ObservableProperty] private string warrantyLine = "";
     [ObservableProperty] private string accessoriesLine = "";
     [ObservableProperty] private string signatureLine = "No pickup signature on file yet.";
-    [ObservableProperty] private string signatureSignerName = "";
-    [ObservableProperty] private bool hasPickupSignature;
-    [ObservableProperty] private Visibility signatureCaptureVisibility = Visibility.Collapsed;
     [ObservableProperty] private string collectorName = "";
     [ObservableProperty] private string handoverAccessories = "";
     [ObservableProperty] private string handoverDiscrepancies = "";
@@ -4961,12 +4946,7 @@ public partial class PickupViewModel : ObservableObject
     private string Role => _session.User?.Role ?? "";
 
     partial void OnBalanceAcknowledgedChanged(bool value) => RefreshHandoverGate();
-    partial void OnCollectorNameChanged(string value)
-    {
-        if (SignatureCaptureVisibility == Visibility.Visible)
-            SignatureSignerName = value;
-        RefreshHandoverGate();
-    }
+    partial void OnCollectorNameChanged(string value) => RefreshHandoverGate();
 
     private void ApplyPermissions()
     {
@@ -5082,12 +5062,9 @@ public partial class PickupViewModel : ObservableObject
         foreach (var p in desk.Parts) DeskParts.Add(p);
         DeskBlockers.Clear();
         foreach (var b in desk.Blockers) DeskBlockers.Add(b);
-        HasPickupSignature = desk.PickupSignature is not null;
-        SignatureCaptureVisibility = HasPickupSignature ? Visibility.Collapsed : Visibility.Visible;
         SignatureLine = desk.PickupSignature is null
             ? "No pickup signature on file yet."
             : $"Signed by {desk.PickupSignature.SignerName} · {desk.PickupSignature.SignedAt} ({desk.PickupSignature.Method})";
-        SignatureSignerName = string.IsNullOrWhiteSpace(CollectorName) ? desk.Customer.Name : CollectorName;
         DeskDueCents = desk.Money.DueCents;
         DeskCanHandover = desk.CanHandover;
         DeskPanelVisibility = Visibility.Visible;
@@ -5106,17 +5083,15 @@ public partial class PickupViewModel : ObservableObject
         var unpaidBlocked = DeskDueCents > 0 && !BalanceAcknowledged;
         var idMissing = string.IsNullOrWhiteSpace(ActiveDeskJobId);
         var collectorMissing = string.IsNullOrWhiteSpace(CollectorName);
-        HandoverEnabled = DeskCanHandover && !unpaidBlocked && !idMissing && !collectorMissing && HasPickupSignature;
+        HandoverEnabled = DeskCanHandover && !unpaidBlocked && !idMissing && !collectorMissing;
         if (!DeskCanHandover)
             HandoverGateHint = DeskBlockers.Count > 0 ? string.Join(" ", DeskBlockers) : "Pickup is blocked.";
         else if (unpaidBlocked)
             HandoverGateHint = "Record payment, or tick authorised release with balance owing.";
         else if (collectorMissing)
             HandoverGateHint = "Enter who is collecting the device.";
-        else if (!HasPickupSignature)
-            HandoverGateHint = "Capture pickup signature on the pad or open a signing link.";
         else
-            HandoverGateHint = HandoverEnabled ? "Ready to complete handover." : "";
+            HandoverGateHint = HandoverEnabled ? "Release device after signature." : "";
     }
 
     [RelayCommand]
@@ -5147,19 +5122,6 @@ public partial class PickupViewModel : ObservableObject
         {
             var link = await _api.SigningLinkAsync(ActiveDeskJobId, "pickup");
             Info = link.LocalOnly ? $"Pickup signing link: {link.Url}" : $"Send customer: {link.Url}";
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
-    public async Task SavePickupSignatureAsync(string imageDataUrl, string signerName)
-    {
-        if (string.IsNullOrWhiteSpace(ActiveDeskJobId)) return;
-        Error = null;
-        try
-        {
-            await _api.SaveJobSignatureAsync(ActiveDeskJobId, "pickup", signerName.Trim(), imageDataUrl);
-            Info = "Pickup signature saved.";
-            await LookupDeskAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5249,21 +5211,14 @@ public partial class HomeViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly AuthSession _session;
-    private readonly IAppSettingsStore _settings;
-    private DailyHomeDashboardLayout _layout = new();
-    private readonly Dictionary<string, bool> _widgetPermitted = new(StringComparer.OrdinalIgnoreCase);
 
-    public HomeViewModel(ApiClient api, AuthSession session, IAppSettingsStore settings)
+    public HomeViewModel(ApiClient api, AuthSession session)
     {
         _api = api;
         _session = session;
-        _settings = settings;
         Greeting = BuildGreeting();
-        ReloadLayoutFromSettings();
         ApplyRoleChrome();
     }
-
-    public ObservableCollection<HomeWidgetPrefRow> WidgetCustomizeRows { get; } = new();
 
     public ObservableCollection<HomeAppointmentDto> Appointments { get; } = new();
     public ObservableCollection<HomeJobDto> DueJobs { get; } = new();
@@ -5328,30 +5283,8 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty] private Visibility notificationsCardVisibility = Visibility.Collapsed;
     [ObservableProperty] private Visibility partsEtaCardVisibility = Visibility.Collapsed;
     [ObservableProperty] private Visibility counterHubCardVisibility = Visibility.Collapsed;
-    [ObservableProperty] private Visibility customizePanelVisibility = Visibility.Collapsed;
-    [ObservableProperty] private string customizeHint = "Hide or reorder widgets. Restricted cards stay off the dashboard and never load data.";
-
-    [ObservableProperty] private int approvalsCardRow;
-    [ObservableProperty] private int approvalsCardColumn;
-    [ObservableProperty] private int profitCardRow;
-    [ObservableProperty] private int profitCardColumn;
-    [ObservableProperty] private int lowStockCardRow;
-    [ObservableProperty] private int lowStockCardColumn;
-    [ObservableProperty] private int notificationsCardRow;
-    [ObservableProperty] private int notificationsCardColumn;
-    [ObservableProperty] private int partsEtaCardRow;
-    [ObservableProperty] private int partsEtaCardColumn;
-    [ObservableProperty] private int floorCardRow;
-    [ObservableProperty] private int floorCardColumn;
-    [ObservableProperty] private int openJobsCardRow;
-    [ObservableProperty] private int openJobsCardColumn;
-    [ObservableProperty] private int remindersCardRow;
-    [ObservableProperty] private int remindersCardColumn;
 
     private string Role => _session.User?.Role ?? "";
-
-    private void ReloadLayoutFromSettings() =>
-        _layout = _settings.GetHomeDashboardLayout(_session.User?.Id);
 
     private void ApplyRoleChrome()
     {
@@ -5371,178 +5304,19 @@ public partial class HomeViewModel : ObservableObject
         ReportsActionVisibility = Vis(RoleAccess.Can(role, "reports.view"));
         PosActionVisibility = Vis(RoleAccess.Can(role, "pos.sell"));
 
-        _widgetPermitted[HomeDashboardWidgets.Floor] = r is not "accounts" and not "inventory";
-        _widgetPermitted[HomeDashboardWidgets.OpenJobs] = RoleAccess.Can(role, "jobs.edit") || r is "manager" or "owner" or "admin";
-        _widgetPermitted[HomeDashboardWidgets.Reminders] = true;
-        _widgetPermitted[HomeDashboardWidgets.Approvals] = RoleAccess.CanReviewApprovals(role);
-        _widgetPermitted[HomeDashboardWidgets.Profit] = RoleAccess.Can(role, "reports.view");
-        _widgetPermitted[HomeDashboardWidgets.LowStock] = RoleAccess.Can(role, "inventory.view") && r is not "accounts";
-        _widgetPermitted[HomeDashboardWidgets.Notifications] = true;
-        _widgetPermitted[HomeDashboardWidgets.PartsEta] = r is "technician" or "inventory" or "manager" or "owner" or "admin";
-
+        // Floor / calendar: counter-facing and managers; hide for accounts & pure inventory.
+        FloorCardVisibility = Vis(r is not "accounts" and not "inventory");
+        OpenJobsCardVisibility = Vis(RoleAccess.Can(role, "jobs.edit") || r is "manager" or "owner" or "admin");
+        RemindersCardVisibility = Visibility.Visible;
         PromiseSectionVisibility = Vis(r is "owner" or "admin" or "manager" or "counter");
         DaySheetSectionVisibility = Vis(r is "owner" or "admin" or "manager");
         HandoffSectionVisibility = Vis(r is "technician" or "manager" or "owner" or "admin");
+        ApprovalsCardVisibility = Vis(RoleAccess.CanReviewApprovals(role));
+        ProfitCardVisibility = Vis(RoleAccess.Can(role, "reports.view"));
+        LowStockCardVisibility = Vis(RoleAccess.Can(role, "inventory.view") && r is not "accounts");
+        NotificationsCardVisibility = Visibility.Visible;
+        PartsEtaCardVisibility = Vis(r is "technician" or "inventory" or "manager" or "owner" or "admin");
         CounterHubCardVisibility = Vis(r is "counter" or "manager" or "owner" or "admin");
-
-        ApplyWidgetLayoutAndVisibility();
-        RebuildCustomizeRows();
-    }
-
-    private bool WidgetHidden(string id) =>
-        _layout.Hidden.Any(h => string.Equals(h, id, StringComparison.OrdinalIgnoreCase));
-
-    private bool IsWidgetShown(string id) =>
-        _widgetPermitted.TryGetValue(id, out var ok) && ok && !WidgetHidden(id);
-
-    private void ApplyWidgetLayoutAndVisibility()
-    {
-        ApplyRowSlots(_layout.Row1Order, columnsPerRow: 4, startRow: 0, HomeDashboardWidgets.DefaultRow1);
-        ApplyRowSlots(_layout.Row2Order, columnsPerRow: 3, startRow: 0, HomeDashboardWidgets.DefaultRow2);
-
-        FloorCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.Floor));
-        OpenJobsCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.OpenJobs));
-        RemindersCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.Reminders));
-        ApprovalsCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.Approvals));
-        ProfitCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.Profit));
-        LowStockCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.LowStock));
-        NotificationsCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.Notifications));
-        PartsEtaCardVisibility = Vis(IsWidgetShown(HomeDashboardWidgets.PartsEta));
-    }
-
-    private void ApplyRowSlots(IReadOnlyList<string> order, int columnsPerRow, int startRow, string[] defaults)
-    {
-        var slot = 0;
-        foreach (var id in order)
-        {
-            if (!IsWidgetShown(id)) continue;
-            var col = slot % columnsPerRow;
-            var row = startRow + slot / columnsPerRow;
-            SetWidgetSlot(id, row, col);
-            slot++;
-        }
-        foreach (var id in defaults)
-        {
-            if (IsWidgetShown(id)) continue;
-            SetWidgetSlot(id, 0, 0);
-        }
-    }
-
-    private void SetWidgetSlot(string id, int row, int col)
-    {
-        switch (id)
-        {
-            case HomeDashboardWidgets.Approvals:
-                ApprovalsCardRow = row; ApprovalsCardColumn = col;
-                break;
-            case HomeDashboardWidgets.Profit:
-                ProfitCardRow = row; ProfitCardColumn = col;
-                break;
-            case HomeDashboardWidgets.LowStock:
-                LowStockCardRow = row; LowStockCardColumn = col;
-                break;
-            case HomeDashboardWidgets.Notifications:
-                NotificationsCardRow = row; NotificationsCardColumn = col;
-                break;
-            case HomeDashboardWidgets.PartsEta:
-                PartsEtaCardRow = row; PartsEtaCardColumn = col;
-                break;
-            case HomeDashboardWidgets.Floor:
-                FloorCardRow = row; FloorCardColumn = col;
-                break;
-            case HomeDashboardWidgets.OpenJobs:
-                OpenJobsCardRow = row; OpenJobsCardColumn = col;
-                break;
-            case HomeDashboardWidgets.Reminders:
-                RemindersCardRow = row; RemindersCardColumn = col;
-                break;
-        }
-    }
-
-    private void RebuildCustomizeRows()
-    {
-        WidgetCustomizeRows.Clear();
-        foreach (var id in _layout.Row1Order.Concat(_layout.Row2Order))
-        {
-            if (WidgetCustomizeRows.Any(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase))) continue;
-            _widgetPermitted.TryGetValue(id, out var permitted);
-            WidgetCustomizeRows.Add(new HomeWidgetPrefRow
-            {
-                Id = id,
-                Title = HomeDashboardWidgets.Titles.TryGetValue(id, out var title) ? title : id,
-                Permitted = permitted,
-                Hidden = WidgetHidden(id),
-            });
-        }
-    }
-
-    private void PersistLayout()
-    {
-        _settings.SaveHomeDashboardLayout(_session.User?.Id, _layout);
-        ApplyWidgetLayoutAndVisibility();
-        RebuildCustomizeRows();
-    }
-
-    [RelayCommand]
-    private void OpenCustomize()
-    {
-        ReloadLayoutFromSettings();
-        RebuildCustomizeRows();
-        CustomizePanelVisibility = Visibility.Visible;
-    }
-
-    [RelayCommand]
-    private void CloseCustomize() => CustomizePanelVisibility = Visibility.Collapsed;
-
-    [RelayCommand]
-    private void ResetDashboardLayout()
-    {
-        _settings.ResetHomeDashboardLayout(_session.User?.Id);
-        ReloadLayoutFromSettings();
-        PersistLayout();
-        CustomizeHint = "Dashboard layout reset to defaults.";
-    }
-
-    [RelayCommand]
-    private async Task ApplyDashboardCustomizeAsync()
-    {
-        PersistLayout();
-        CustomizePanelVisibility = Visibility.Collapsed;
-        await LoadAsync();
-    }
-
-    [RelayCommand]
-    private void ToggleWidgetHidden(HomeWidgetPrefRow? row)
-    {
-        if (row is null || !row.Permitted) return;
-        var id = row.Id;
-        var idx = _layout.Hidden.FindIndex(h => string.Equals(h, id, StringComparison.OrdinalIgnoreCase));
-        if (idx >= 0) _layout.Hidden.RemoveAt(idx);
-        else _layout.Hidden.Add(id);
-        PersistLayout();
-        RebuildCustomizeRows();
-    }
-
-    [RelayCommand]
-    private void MoveWidgetUp(HomeWidgetPrefRow? row) => MoveWidget(row, -1);
-
-    [RelayCommand]
-    private void MoveWidgetDown(HomeWidgetPrefRow? row) => MoveWidget(row, 1);
-
-    private void MoveWidget(HomeWidgetPrefRow? row, int delta)
-    {
-        if (row is null) return;
-        var id = row.Id;
-        var inRow1 = _layout.Row1Order.Any(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
-        var list = inRow1 ? _layout.Row1Order : _layout.Row2Order;
-        var idx = list.FindIndex(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
-        if (idx < 0) return;
-        var next = idx + delta;
-        if (next < 0 || next >= list.Count) return;
-        list.RemoveAt(idx);
-        list.Insert(next, id);
-        PersistLayout();
-        RebuildCustomizeRows();
     }
 
     private static Visibility Vis(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
@@ -5574,7 +5348,6 @@ public partial class HomeViewModel : ObservableObject
     {
         Error = null;
         Greeting = BuildGreeting();
-        ReloadLayoutFromSettings();
         ApplyRoleChrome();
         try
         {
@@ -5602,7 +5375,7 @@ public partial class HomeViewModel : ObservableObject
             Reminders.Clear();
             foreach (var row in FilterRemindersForRole(home.Reminders)) Reminders.Add(row);
 
-            if (IsWidgetShown(HomeDashboardWidgets.Floor) && PromiseSectionVisibility == Visibility.Visible)
+            if (PromiseSectionVisibility == Visibility.Visible)
             {
                 try
                 {
@@ -5627,7 +5400,7 @@ public partial class HomeViewModel : ObservableObject
                 catch { PromiseHeader = ""; PromiseSectionVisibility = Visibility.Collapsed; }
             }
 
-            if (IsWidgetShown(HomeDashboardWidgets.Floor) && DaySheetSectionVisibility == Visibility.Visible)
+            if (DaySheetSectionVisibility == Visibility.Visible)
             {
                 try
                 {
@@ -5641,7 +5414,7 @@ public partial class HomeViewModel : ObservableObject
                 catch { DaySheetHeader = ""; DaySheetSectionVisibility = Visibility.Collapsed; }
             }
 
-            if (IsWidgetShown(HomeDashboardWidgets.Reminders) && HandoffSectionVisibility == Visibility.Visible)
+            if (HandoffSectionVisibility == Visibility.Visible)
             {
                 try
                 {
@@ -5709,8 +5482,12 @@ public partial class HomeViewModel : ObservableObject
         PendingApprovals.Clear();
         ApprovalsPermissionMessage = "";
         ApprovalsHeader = "";
-        if (!IsWidgetShown(HomeDashboardWidgets.Approvals))
+        if (!RoleAccess.CanReviewApprovals(Role))
+        {
+            ApprovalsCardVisibility = Visibility.Collapsed;
             return;
+        }
+        ApprovalsCardVisibility = Visibility.Visible;
         try
         {
             var list = await _api.GetApprovalsAsync();
@@ -5727,7 +5504,7 @@ public partial class HomeViewModel : ObservableObject
         }
         catch
         {
-            ApprovalsHeader = "Approvals unavailable.";
+            ApprovalsCardVisibility = Visibility.Collapsed;
         }
     }
 
@@ -5736,8 +5513,12 @@ public partial class HomeViewModel : ObservableObject
         ProfitJobs.Clear();
         ProfitPermissionMessage = "";
         ProfitHeader = "";
-        if (!IsWidgetShown(HomeDashboardWidgets.Profit))
+        if (!RoleAccess.Can(Role, "reports.view"))
+        {
+            ProfitCardVisibility = Visibility.Collapsed;
             return;
+        }
+        ProfitCardVisibility = Visibility.Visible;
         try
         {
             var to = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
@@ -5754,7 +5535,7 @@ public partial class HomeViewModel : ObservableObject
         }
         catch
         {
-            ProfitHeader = "Profit summary unavailable.";
+            ProfitCardVisibility = Visibility.Collapsed;
         }
     }
 
@@ -5762,7 +5543,7 @@ public partial class HomeViewModel : ObservableObject
     {
         LowStockParts.Clear();
         LowStockHeader = "";
-        if (!IsWidgetShown(HomeDashboardWidgets.LowStock)) return;
+        if (LowStockCardVisibility != Visibility.Visible) return;
         try
         {
             var browse = await _api.BrowseInventoryAsync(lowOnly: true);
@@ -5775,11 +5556,12 @@ public partial class HomeViewModel : ObservableObject
         {
             LowStockParts.Clear();
             LowStockHeader = "";
+            LowStockCardVisibility = Visibility.Collapsed;
             _ = ex;
         }
         catch
         {
-            LowStockHeader = "Low stock list unavailable.";
+            LowStockCardVisibility = Visibility.Collapsed;
         }
     }
 
@@ -5787,7 +5569,7 @@ public partial class HomeViewModel : ObservableObject
     {
         AttentionNotifications.Clear();
         NotificationsHeader = "";
-        if (!IsWidgetShown(HomeDashboardWidgets.Notifications)) return;
+        if (NotificationsCardVisibility != Visibility.Visible) return;
         try
         {
             var notes = await _api.GetNotificationsAsync();
@@ -5798,7 +5580,7 @@ public partial class HomeViewModel : ObservableObject
         }
         catch
         {
-            NotificationsHeader = "Notifications unavailable.";
+            NotificationsCardVisibility = Visibility.Collapsed;
         }
     }
 
@@ -5806,7 +5588,7 @@ public partial class HomeViewModel : ObservableObject
     {
         PartsEtaJobs.Clear();
         PartsEtaHeader = "";
-        if (!IsWidgetShown(HomeDashboardWidgets.PartsEta)) return;
+        if (PartsEtaCardVisibility != Visibility.Visible) return;
         try
         {
             var board = await _api.GetPartsEtaBoardAsync();
@@ -5817,14 +5599,14 @@ public partial class HomeViewModel : ObservableObject
         }
         catch
         {
-            PartsEtaHeader = "Parts ETA unavailable.";
+            PartsEtaCardVisibility = Visibility.Collapsed;
         }
     }
 
     private async Task LoadCounterHubAsync()
     {
         CounterHubHeader = "";
-        if (!IsWidgetShown(HomeDashboardWidgets.Notifications) || CounterHubCardVisibility != Visibility.Visible) return;
+        if (CounterHubCardVisibility != Visibility.Visible) return;
         try
         {
             var next = await _api.GetWhosNextAsync();
@@ -5840,7 +5622,7 @@ public partial class HomeViewModel : ObservableObject
         }
         catch
         {
-            CounterHubHeader = "";
+            CounterHubCardVisibility = Visibility.Collapsed;
         }
     }
 
@@ -8616,14 +8398,10 @@ public partial class PartsEtaViewModel : ObservableObject
     public ObservableCollection<PartsEtaJobDto> JobEtas { get; } = new();
     public ObservableCollection<PartsDigestOrderDto> DueToday { get; } = new();
     public ObservableCollection<SupplierBoardOrderDto> PoBoard { get; } = new();
-    private List<PartsEtaOrderDto> _allOrders = new();
-    private List<PartsEtaJobDto> _allJobEtas = new();
-    private List<SupplierBoardOrderDto> _allPoBoard = new();
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private string digestHeader = "";
     [ObservableProperty] private string poHeader = "";
-    [ObservableProperty] private string searchQuery = "";
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -8632,13 +8410,14 @@ public partial class PartsEtaViewModel : ObservableObject
         try
         {
             var board = await _api.GetPartsEtaBoardAsync();
-            _allOrders = board.Orders.ToList();
-            _allJobEtas = board.JobEtas.ToList();
-            ApplySearchFilter();
-            var overdue = _allOrders.Count(o => o.Overdue) + _allJobEtas.Count(j => j.Overdue);
+            Orders.Clear();
+            foreach (var row in board.Orders) Orders.Add(row);
+            JobEtas.Clear();
+            foreach (var row in board.JobEtas) JobEtas.Add(row);
+            var overdue = Orders.Count(o => o.Overdue) + JobEtas.Count(j => j.Overdue);
             Info = overdue > 0
-                ? $"{_allOrders.Count} open order(s) · {_allJobEtas.Count} ticket ETA(s) · {overdue} overdue"
-                : $"{_allOrders.Count} open order(s) · {_allJobEtas.Count} ticket ETA(s)";
+                ? $"{Orders.Count} open order(s) · {JobEtas.Count} ticket ETA(s) · {overdue} overdue"
+                : $"{Orders.Count} open order(s) · {JobEtas.Count} ticket ETA(s)";
             try
             {
                 var digest = await _api.GetPartsDigestAsync();
@@ -8652,43 +8431,15 @@ public partial class PartsEtaViewModel : ObservableObject
             try
             {
                 var pos = await _api.GetSupplierBoardAsync();
-                _allPoBoard = pos.Orders.ToList();
-                ApplySearchFilter();
-                PoHeader = _allPoBoard.Count == 0
+                PoBoard.Clear();
+                foreach (var row in pos.Orders) PoBoard.Add(row);
+                PoHeader = PoBoard.Count == 0
                     ? "No open supplier POs"
-                    : $"{_allPoBoard.Count} open PO(s) — receive remaining qty to put stock away";
+                    : $"{PoBoard.Count} open PO(s) — receive remaining qty to put stock away";
             }
-            catch { PoHeader = ""; _allPoBoard.Clear(); PoBoard.Clear(); }
+            catch { PoHeader = ""; PoBoard.Clear(); }
         }
         catch (Exception ex) { Error = ex.Message; }
-    }
-
-    partial void OnSearchQueryChanged(string value) => ApplySearchFilter();
-
-    private void ApplySearchFilter()
-    {
-        var q = (SearchQuery ?? "").Trim();
-        Orders.Clear();
-        JobEtas.Clear();
-        PoBoard.Clear();
-        foreach (var row in FilterRows(_allOrders, q, o => o.DisplayLine, o => o.Supplier, o => o.PartName, o => o.Sku))
-            Orders.Add(row);
-        foreach (var row in FilterRows(_allJobEtas, q, j => j.DisplayLine, j => j.CustomerName))
-            JobEtas.Add(row);
-        foreach (var row in FilterRows(_allPoBoard, q, p => p.DisplayLine, p => p.Supplier, p => p.PartName, p => p.Sku))
-            PoBoard.Add(row);
-        if (!string.IsNullOrEmpty(q))
-            PoHeader = PoBoard.Count == 0
-                ? $"No POs match “{q}”"
-                : $"{PoBoard.Count} matching open PO(s)";
-    }
-
-    private static IEnumerable<T> FilterRows<T>(IEnumerable<T> rows, string q, params Func<T, string>[] fields)
-    {
-        if (string.IsNullOrWhiteSpace(q)) return rows;
-        var needle = q.ToLowerInvariant();
-        return rows.Where(row =>
-            fields.Any(f => (f(row) ?? "").ToLowerInvariant().Contains(needle, StringComparison.Ordinal)));
     }
 
     [RelayCommand]
@@ -8713,113 +8464,6 @@ public partial class PartsEtaViewModel : ObservableObject
             if (order is null) throw new InvalidOperationException("Pick a PO.");
             await _api.BatchPoLabelsAsync(order.Id);
             Info = $"Part barcode labels queued for {order.PartName} / {order.Sku}.";
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-}
-
-public partial class SuppliersViewModel : ObservableObject
-{
-    private readonly ApiClient _api;
-    private List<SupplierEntryDto> _allSuppliers = new();
-    private List<SupplierBoardOrderDto> _allOpenPos = new();
-
-    public SuppliersViewModel(ApiClient api) => _api = api;
-
-    public ObservableCollection<SupplierEntryDto> Suppliers { get; } = new();
-    public ObservableCollection<SupplierBoardOrderDto> OpenPurchaseOrders { get; } = new();
-
-    [ObservableProperty] private string? info;
-    [ObservableProperty] private string? error;
-    [ObservableProperty] private string searchQuery = "";
-    [ObservableProperty] private string poSummary = "";
-    [ObservableProperty] private string newSupplierName = "";
-    [ObservableProperty] private string newSupplierPhone = "";
-    [ObservableProperty] private string newSupplierEmail = "";
-    [ObservableProperty] private string newSupplierNotes = "";
-
-    [RelayCommand]
-    private async Task LoadAsync()
-    {
-        Error = null;
-        try
-        {
-            var list = await _api.GetSuppliersAsync();
-            _allSuppliers = list.Suppliers.ToList();
-            ApplySupplierFilter();
-            try
-            {
-                var board = await _api.GetSupplierBoardAsync();
-                _allOpenPos = board.Orders.ToList();
-                ApplySupplierFilter();
-                PoSummary = _allOpenPos.Count == 0
-                    ? "No outstanding purchase orders."
-                    : $"{_allOpenPos.Count} open PO(s) awaiting receipt — use Receive below or open Parts ETA for the full board.";
-            }
-            catch
-            {
-                _allOpenPos.Clear();
-                OpenPurchaseOrders.Clear();
-                PoSummary = "Open PO summary unavailable.";
-            }
-            Info = $"{_allSuppliers.Count} supplier(s) on file.";
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
-    partial void OnSearchQueryChanged(string value) => ApplySupplierFilter();
-
-    private void ApplySupplierFilter()
-    {
-        var q = (SearchQuery ?? "").Trim().ToLowerInvariant();
-        Suppliers.Clear();
-        foreach (var row in _allSuppliers.Where(s =>
-                     string.IsNullOrEmpty(q) ||
-                     s.Name.ToLowerInvariant().Contains(q) ||
-                     (s.Phone ?? "").ToLowerInvariant().Contains(q) ||
-                     (s.Email ?? "").ToLowerInvariant().Contains(q)))
-            Suppliers.Add(row);
-
-        OpenPurchaseOrders.Clear();
-        foreach (var po in _allOpenPos.Where(p =>
-                     string.IsNullOrEmpty(q) ||
-                     p.DisplayLine.ToLowerInvariant().Contains(q) ||
-                     p.Supplier.ToLowerInvariant().Contains(q)))
-            OpenPurchaseOrders.Add(po);
-    }
-
-    [RelayCommand]
-    private async Task SaveSupplierAsync()
-    {
-        Error = null;
-        try
-        {
-            if (string.IsNullOrWhiteSpace(NewSupplierName))
-                throw new InvalidOperationException("Enter a supplier name.");
-            await _api.SaveSupplierAsync(new
-            {
-                name = NewSupplierName.Trim(),
-                phone = string.IsNullOrWhiteSpace(NewSupplierPhone) ? null : NewSupplierPhone.Trim(),
-                email = string.IsNullOrWhiteSpace(NewSupplierEmail) ? null : NewSupplierEmail.Trim(),
-                notes = string.IsNullOrWhiteSpace(NewSupplierNotes) ? null : NewSupplierNotes.Trim(),
-            });
-            Info = $"Saved supplier {NewSupplierName.Trim()}.";
-            NewSupplierName = NewSupplierPhone = NewSupplierEmail = NewSupplierNotes = "";
-            await LoadAsync();
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
-    [RelayCommand]
-    private async Task ReceivePoAsync(SupplierBoardOrderDto? order)
-    {
-        try
-        {
-            if (order is null) throw new InvalidOperationException("Pick a PO.");
-            var qty = Math.Max(1, order.Remaining > 0 ? order.Remaining : order.Qty - order.QtyReceived);
-            await _api.ReceiveSupplierOrderAsync(order.Id, qty);
-            Info = $"Received {qty} × {order.PartName}.";
-            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

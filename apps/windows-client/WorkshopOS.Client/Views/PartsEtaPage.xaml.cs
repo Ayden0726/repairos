@@ -39,6 +39,4 @@ public sealed partial class PartsEtaPage : Page
         if (sender is Button { Tag: SupplierBoardOrderDto order })
             await ViewModel.BatchLabelsCommand.ExecuteAsync(order);
     }
-
-    private void OpenSuppliers_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(SuppliersPage));
 }
