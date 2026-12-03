@@ -117,7 +117,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 63–68. Security, privacy, audit, concurrency, offline, backup
 - [~] DPAPI / secure token storage
-- [~] Portal payment security fix
+- [x] Portal payment security fix (no confirmed insert on failed portal deposit; staff confirm + regression tests)
 - [x] MFA optional (TOTP enrol/confirm/disable; password and PIN login issue MFA challenge; `/api/auth/mfa/verify`; WinUI login step)
 - [x] Retention policies API + owner Settings UI (`GET/PUT /api/privacy/retention`; financial/warranty/audit never auto-deleted)
 - [x] Offline sync hardening (employee-scoped queue + cache; denylist for payments/admin; session revalidation before flush; clear on logout/switch)

@@ -25,6 +25,7 @@ Last full server run: **28 files / 75 tests passed** (`npm test` in `server/`).
 | `pickup-desk.test.ts` | pass |
 | `privacy-retention.test.ts` | pass |
 | `job-signature.test.ts` | pass |
+| `custom-roles.test.ts` | pass |
 | `system-health.test.ts` | pass |
 | `quote-system.test.ts` / `quote-complete.test.ts` | pass |
 | `experience.test.ts` / `shop-features.test.ts` / `counter-hub.test.ts` | pass |
