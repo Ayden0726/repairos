@@ -131,6 +131,64 @@
         </StackPanel>
       </Border>
 
+      <Border x:Name="BackupRecoverySection"
+              Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Backups &amp; Recovery" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.BackupScheduleSummary, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <TextBlock TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}">
+            <Run Text="Owner-only. Manual backups and restore tests use " />
+            <Run Text="/api/admin/backup" FontFamily="Consolas" />
+            <Run Text=" and " />
+            <Run Text="/api/admin/restore-test" FontFamily="Consolas" />
+            <Run Text=". Restoration over production requires owner authorisation — see " />
+            <Run Text="docs/BACKUP_RECOVERY.md" FontWeight="SemiBold" />
+            <Run Text="." />
+          </TextBlock>
+          <CheckBox Content="Enable scheduled automatic backups"
+                    IsChecked="{x:Bind ViewModel.BackupScheduleEnabled, Mode=TwoWay}" />
+          <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="140" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Every (hours)" Text="{x:Bind ViewModel.BackupEveryHours, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="USB / folder copy path (optional)"
+                     Text="{x:Bind ViewModel.BackupUsbPath, Mode=TwoWay}"
+                     PlaceholderText="D:\WorkshopBackups" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save schedule" Command="{x:Bind ViewModel.SaveBackupScheduleCommand}" />
+            <Button Content="Backup now" Command="{x:Bind ViewModel.RunBackupNowCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Open recovery guide" Command="{x:Bind ViewModel.OpenBackupRecoveryDocCommand}" />
+          </StackPanel>
+          <Border Background="{ThemeResource WorkshopPageBackgroundBrush}" CornerRadius="8" Padding="10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Restore test (checksum only)" FontWeight="SemiBold" />
+              <TextBlock Text="Verifies the latest backup file matches its SHA-256. Does not replace the live database."
+                         TextWrapping="Wrap" FontSize="12"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Text="Never restore over production without a fresh verified backup and isolated test first."
+                         TextWrapping="Wrap" FontSize="12"
+                         Foreground="{ThemeResource WorkshopDangerBrush}" />
+              <Button Content="Restore-test latest backup" Command="{x:Bind ViewModel.RestoreTestLatestBackupCommand}"
+                      HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+          <TextBlock Text="Recent backups" FontWeight="SemiBold" />
+          <ListView ItemsSource="{x:Bind ViewModel.BackupHistoryLines, Mode=OneWay}"
+                    SelectionMode="None" MaxHeight="200" />
+          <TextBlock Text="Quick owner tasks also appear on Owner hub."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="12"
@@ -262,6 +320,45 @@
           <TextBlock Text="{x:Bind ViewModel.BreakEvenEstimateLabel, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" />
           <Button Content="Save break-even" Command="{x:Bind ViewModel.SaveBreakEvenCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Privacy &amp; retention" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Configure how long optional customer and device data may be kept. These settings do not auto-delete invoices, payments, warranties, or audit history."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.RetentionPolicyNote, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" FontSize="12" />
+          <Grid ColumnSpacing="12" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <NumberBox Header="Inactive customers (years)"
+                       Value="{x:Bind ViewModel.RetentionCustomerInactiveYears, Mode=TwoWay}"
+                       Minimum="1" Maximum="30" SpinButtonPlacementMode="Compact" />
+            <NumberBox Grid.Column="1" Header="Device photos after handover (days)"
+                       Value="{x:Bind ViewModel.RetentionDevicePhotosDays, Mode=TwoWay}"
+                       Minimum="30" Maximum="3650" SpinButtonPlacementMode="Compact" />
+            <NumberBox Grid.Row="1" Header="Remove stored passcodes after handover (days)"
+                       Value="{x:Bind ViewModel.RetentionRemovePasscodesDays, Mode=TwoWay}"
+                       Minimum="1" Maximum="180" SpinButtonPlacementMode="Compact" />
+          </Grid>
+          <CheckBox Content="Soft-delete inactive customers (keep financial &amp; warranty records)"
+                    IsChecked="{x:Bind ViewModel.RetentionSoftDeleteCustomers, Mode=TwoWay}" />
+          <TextBlock Text="Financial, warranty, and audit records are never auto-deleted."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12"
+                     FontWeight="SemiBold" />
+          <Button Content="Save retention policy" Command="{x:Bind ViewModel.SaveRetentionPolicyCommand}"
                   Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>

@@ -67,7 +67,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Quick estimate convert
 - [~] Remove hardcoded A$30 diagnostic UI; use settings fee
 - [x] Portal deposit no longer auto-confirms without verification (+ confirm-deposit + tests)
-- [ ] Issue Quote single action flyout polish
+- [x] Issue Quote single action flyout polish (Quote builder + quote desk flyouts; print/PDF/SMS/email/customer display via existing APIs)
 - [~] Pricing engine centralisation audit (existing quote-system retained)
 
 ## 27–32. Repairs, intake, ticket, tech, QC, pickup
@@ -119,9 +119,9 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] DPAPI / secure token storage
 - [~] Portal payment security fix
 - [x] MFA optional (TOTP enrol/confirm/disable; password and PIN login issue MFA challenge; `/api/auth/mfa/verify`; WinUI login step)
-- [~] Retention policies API (owner settings; UI pending)
+- [x] Retention policies API + owner Settings UI (`GET/PUT /api/privacy/retention`; financial/warranty/audit never auto-deleted)
 - [x] Offline sync hardening (employee-scoped queue + cache; denylist for payments/admin; session revalidation before flush; clear on logout/switch)
-- [~] Backup APIs exist; recovery centre UI polish (+ docs/BACKUP_RECOVERY.md)
+- [x] Backup & recovery centre in Settings (owner: schedule, backup now, history, restore-test warning, docs/BACKUP_RECOVERY.md link); Owner hub unchanged
 
 ## 69–72. Multi-location, shifts, training, help
 - [~] Multi-location flag via business-mode (full data model later)
@@ -130,7 +130,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Help page scaffold
 
 ## 73–80. Performance, health, updates, UX targets, visual QA, tests, migration, delivery
-- [ ] Pagination / virtualisation audit
+- [~] Pagination / virtualisation audit — `limit`+`offset` on `GET /api/jobs`, `/api/customers`, `/api/parts`, `/api/inventory`, `/api/quotes` (WinUI callers pass defaults); quote deck status filter still in-memory on the fetched page; customer job history / audit log lists still unbounded; WinUI virtualisation not audited
 - [x] System health dashboard
 - [~] Update UX (Settings + Help: client/server versions, health + client-update API, release notes path, signing note; auto-update/installer still external)
 - [ ] UX timing validation on Windows

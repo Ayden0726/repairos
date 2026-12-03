@@ -31,11 +31,18 @@ public sealed partial class SettingsPage : Page
 
     private void ScrollToNavSection()
     {
-        if (!string.Equals(_navSection, "people", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(_navSection, "people", StringComparison.OrdinalIgnoreCase))
+        {
+            if (PeopleSection.Visibility == Visibility.Visible)
+                PeopleSection.StartBringIntoView();
             return;
-        if (PeopleSection.Visibility != Visibility.Visible)
-            return;
-        PeopleSection.StartBringIntoView();
+        }
+
+        if (string.Equals(_navSection, "backup", StringComparison.OrdinalIgnoreCase))
+        {
+            if (BackupRecoverySection.Visibility == Visibility.Visible)
+                BackupRecoverySection.StartBringIntoView();
+        }
     }
 
     private void SettingsSearch_TextChanged(object sender, TextChangedEventArgs e)

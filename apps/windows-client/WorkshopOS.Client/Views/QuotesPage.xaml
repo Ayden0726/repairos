@@ -197,24 +197,44 @@
                           Padding="8,4" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <TextBlock Text="{x:Bind StatusBadge}" FontSize="11" FontWeight="SemiBold" />
                   </Border>
-                  <Button Grid.Column="8" Content="⋯" Tag="{x:Bind JobId}" Click="More_Click"
-                          Padding="10,4" MinWidth="36" VerticalAlignment="Center"
-                          ToolTipService.ToolTip="Quote actions">
-                    <Button.Flyout>
-                      <MenuFlyout>
-                        <MenuFlyoutItem Text="Open builder" Tag="{x:Bind JobId}" Click="Open_Click" />
-                        <MenuFlyoutItem Text="Open ticket" Tag="{x:Bind JobId}" Click="OpenTicket_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Issue" Tag="{x:Bind JobId}" Click="Issue_Click" />
-                        <MenuFlyoutItem Text="Print / PDF" Tag="{x:Bind JobId}" Click="Print_Click" />
-                        <MenuFlyoutItem Text="Send SMS" Tag="{x:Bind JobId}" Click="Sms_Click" />
-                        <MenuFlyoutItem Text="Send email" Tag="{x:Bind JobId}" Click="Email_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Duplicate" Tag="{x:Bind JobId}" Click="Duplicate_Click" />
-                        <MenuFlyoutItem Text="Archive" Tag="{x:Bind JobId}" Click="Archive_Click" />
-                      </MenuFlyout>
-                    </Button.Flyout>
-                  </Button>
+                  <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Content="Issue quote" Tag="{x:Bind JobId}" Padding="10,4" MinHeight="32"
+                            Style="{StaticResource AccentButtonStyle}"
+                            ToolTipService.ToolTip="Issue and deliver quote">
+                      <Button.Flyout>
+                        <Flyout Placement="Left">
+                          <StackPanel Spacing="6" MinWidth="240">
+                            <TextBlock Text="Issue quote" FontWeight="SemiBold" />
+                            <Button Content="Issue now" Tag="{x:Bind JobId}" Click="Issue_Click"
+                                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+                            <TextBlock Text="Deliver" FontWeight="SemiBold" Margin="0,6,0,0" />
+                            <Button Content="Print on this PC" Tag="{x:Bind JobId}" Click="DeliverPrint_Click"
+                                    HorizontalAlignment="Stretch" />
+                            <Button Content="Open PDF" Tag="{x:Bind JobId}" Click="DeliverPdf_Click"
+                                    HorizontalAlignment="Stretch" />
+                            <Button Content="Send SMS" Tag="{x:Bind JobId}" Click="DeliverSms_Click"
+                                    HorizontalAlignment="Stretch" />
+                            <Button Content="Send email" Tag="{x:Bind JobId}" Click="DeliverEmail_Click"
+                                    HorizontalAlignment="Stretch" />
+                            <Button Content="Customer display" Tag="{x:Bind JobId}" Click="DeliverDisplay_Click"
+                                    HorizontalAlignment="Stretch" />
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
+                    <Button Content="⋯" Tag="{x:Bind JobId}" Padding="10,4" MinWidth="36"
+                            ToolTipService.ToolTip="Open, duplicate, archive">
+                      <Button.Flyout>
+                        <MenuFlyout>
+                          <MenuFlyoutItem Text="Open builder" Tag="{x:Bind JobId}" Click="Open_Click" />
+                          <MenuFlyoutItem Text="Open ticket" Tag="{x:Bind JobId}" Click="OpenTicket_Click" />
+                          <MenuFlyoutSeparator />
+                          <MenuFlyoutItem Text="Duplicate" Tag="{x:Bind JobId}" Click="Duplicate_Click" />
+                          <MenuFlyoutItem Text="Archive" Tag="{x:Bind JobId}" Click="Archive_Click" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
+                  </StackPanel>
                 </Grid>
               </Border>
             </DataTemplate>

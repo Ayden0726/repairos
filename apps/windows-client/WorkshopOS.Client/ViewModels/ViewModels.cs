@@ -3125,11 +3125,78 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    private async Task EnsureQuoteIssuedForDeliveryAsync()
+    {
+        if (!QuoteIsDraft) return;
+        await _api.IssueQuoteAsync(JobId);
+        await LoadAsync();
+    }
+
     [RelayCommand] private async Task IssueQuoteAsync()
     {
-        try { await _api.IssueQuoteAsync(JobId); Info = "Quote issued — send PDF or SMS to the customer."; await LoadAsync(); }
+        try
+        {
+            await _api.IssueQuoteAsync(JobId);
+            Info = "Quote issued — choose print, PDF, SMS, email, or customer display.";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
     }
+
+    [RelayCommand]
+    private async Task DeliverQuotePrintAsync()
+    {
+        try
+        {
+            await EnsureQuoteIssuedForDeliveryAsync();
+            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(JobId)}/quote.pdf", "Quote PDF", JobId);
+            Info = QuoteIsDraft ? "Quote issued and PDF queued for print." : "Quote PDF queued for print on this workstation.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeliverQuotePdfAsync()
+    {
+        try
+        {
+            await EnsureQuoteIssuedForDeliveryAsync();
+            var bytes = await _api.DownloadBytesAsync($"/api/jobs/{Uri.EscapeDataString(JobId)}/quote.pdf");
+            var path = Path.Combine(Path.GetTempPath(), $"quote-{JobId}.pdf");
+            await File.WriteAllBytesAsync(path, bytes);
+            await Launcher.LaunchUriAsync(new Uri(path));
+            Info = "Quote PDF opened from the server.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeliverQuoteSmsAsync()
+    {
+        try
+        {
+            await EnsureQuoteIssuedForDeliveryAsync();
+            var sms = await _api.SendJobSmsAsync(JobId, "quote");
+            Info = sms.Duplicate ? "Quote SMS already sent." : $"SMS {sms.Status}: {sms.Body}";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeliverQuoteEmailAsync()
+    {
+        try
+        {
+            await EnsureQuoteIssuedForDeliveryAsync();
+            await _api.SendQuoteEmailAsync(JobId, "quote");
+            Info = "Quote email sent via the configured provider (see delivery status in comms log).";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeliverQuoteDisplayAsync() => await CustomerDisplayAsync();
 
     [RelayCommand] private async Task ApproveQuoteAsync()
     {
@@ -4906,6 +4973,78 @@ public partial class QuotesViewModel : ObservableObject
         }
         catch (Exception ex) { Error = ex.Message; }
     }
+
+    private static async Task EnsureQuoteIssuedAsync(ApiClient api, string jobId, string? quoteStatus)
+    {
+        if (string.Equals(quoteStatus, "draft", StringComparison.OrdinalIgnoreCase))
+            await api.IssueQuoteAsync(jobId);
+    }
+
+    public async Task DeliverQuotePrintAsync(string jobId, string? quoteStatus)
+    {
+        try
+        {
+            await EnsureQuoteIssuedAsync(_api, jobId, quoteStatus);
+            await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(jobId)}/quote.pdf", "Quote PDF", jobId);
+            Info = "Quote PDF queued for print.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DeliverQuotePdfAsync(string jobId, string? quoteStatus)
+    {
+        try
+        {
+            await EnsureQuoteIssuedAsync(_api, jobId, quoteStatus);
+            var bytes = await _api.DownloadBytesAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote.pdf");
+            var path = Path.Combine(Path.GetTempPath(), $"quote-{jobId}.pdf");
+            await File.WriteAllBytesAsync(path, bytes);
+            await Launcher.LaunchUriAsync(new Uri(path));
+            Info = "Quote PDF opened.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DeliverQuoteSmsAsync(string jobId, string? quoteStatus)
+    {
+        try
+        {
+            await EnsureQuoteIssuedAsync(_api, jobId, quoteStatus);
+            var sms = await _api.SendJobSmsAsync(jobId, "quote");
+            Info = sms.Duplicate ? "Quote SMS already sent." : $"SMS {sms.Status}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DeliverQuoteEmailAsync(string jobId, string? quoteStatus)
+    {
+        try
+        {
+            await EnsureQuoteIssuedAsync(_api, jobId, quoteStatus);
+            await _api.SendQuoteEmailAsync(jobId);
+            Info = "Quote email queued.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DeliverQuoteDisplayAsync(string jobId, string? quoteStatus)
+    {
+        try
+        {
+            await EnsureQuoteIssuedAsync(_api, jobId, quoteStatus);
+            var display = await _api.CreateCustomerDisplayAsync(jobId);
+            Info = $"Customer display ready · ~{Math.Max(1, display.TtlSeconds / 60)} min.";
+            if (Uri.TryCreate(display.Url, UriKind.Absolute, out var uri))
+            {
+                try { await Launcher.LaunchUriAsync(uri); }
+                catch { /* URL still valid for tablet */ }
+            }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 }
 
 public partial class PickupViewModel : ObservableObject
@@ -5984,6 +6123,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string? error;
     [ObservableProperty] private string systemHealthSummary = "Loading system health…";
     [ObservableProperty] private string systemHealthOverall = "";
+    [ObservableProperty] private string backupScheduleSummary = "";
+    [ObservableProperty] private string backupUsbPath = "";
+    [ObservableProperty] private string backupEveryHours = "24";
+    [ObservableProperty] private bool backupScheduleEnabled = true;
+
+    public ObservableCollection<string> BackupHistoryLines { get; } = new();
 
     public Visibility OwnerVisibility => IsOwner ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PeopleVisibility => CanManagePeople ? Visibility.Visible : Visibility.Collapsed;
@@ -6119,11 +6264,108 @@ public partial class SettingsViewModel : ObservableObject
             {
                 await LoadTrainingModeAsync();
                 await LoadBreakEvenAsync();
+                await LoadRetentionPolicyAsync();
                 await LoadWebsiteIntegrationAsync();
+                await LoadBackupRecoveryAsync();
             }
             await RefreshSystemHealthAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadBackupRecoveryAsync()
+    {
+        try
+        {
+            var schedule = await _api.GetBackupScheduleAsync();
+            BackupUsbPath = schedule.CopyToPath ?? "";
+            BackupEveryHours = schedule.EveryHours.ToString();
+            BackupScheduleEnabled = schedule.Enabled;
+            BackupScheduleSummary = schedule.Enabled
+                ? $"Automatic backup every {schedule.EveryHours}h · last run {schedule.LastRunAt ?? "never"}"
+                : "Scheduled backup is off";
+            var backups = await _api.GetBackupsAsync();
+            BackupHistoryLines.Clear();
+            foreach (var b in backups.Backups.Take(20)) BackupHistoryLines.Add(b.DisplayLine);
+        }
+        catch
+        {
+            BackupScheduleSummary = "Could not load backup status.";
+            BackupHistoryLines.Clear();
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveBackupScheduleAsync()
+    {
+        Error = null;
+        try
+        {
+            if (!int.TryParse(BackupEveryHours, out var hours) || hours < 1) hours = 24;
+            await _api.SaveBackupScheduleAsync(BackupScheduleEnabled, hours, BackupUsbPath.Trim());
+            Info = "Backup schedule saved.";
+            await LoadBackupRecoveryAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RunBackupNowAsync()
+    {
+        Error = null;
+        try
+        {
+            await _api.CreateBackupNowAsync();
+            await _api.RunBackupAsync();
+            Info = "Backup written. If a USB/folder copy path is set, a copy was attempted there.";
+            await LoadBackupRecoveryAsync();
+            await RefreshSystemHealthAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RestoreTestLatestBackupAsync()
+    {
+        Error = null;
+        try
+        {
+            var backups = await _api.GetBackupsAsync();
+            var latest = backups.Backups.FirstOrDefault();
+            if (latest is null || string.IsNullOrWhiteSpace(latest.Id))
+                throw new InvalidOperationException("No backups yet — run Backup now first.");
+            await _api.RestoreTestAsync(latest.Id);
+            Info = $"Restore test OK for {latest.DisplayLine}. This did not change production data.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task OpenBackupRecoveryDocAsync()
+    {
+        Error = null;
+        var relative = "docs/BACKUP_RECOVERY.md";
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, relative),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", relative)),
+        };
+        foreach (var path in candidates)
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                await Windows.System.Launcher.LaunchUriAsync(new Uri(path));
+                Info = "Opened backup & recovery guide.";
+                return;
+            }
+            catch { /* try next */ }
+        }
+
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(relative);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        Info = "Guide path copied (docs/BACKUP_RECOVERY.md).";
     }
 
     [RelayCommand]
@@ -7466,6 +7708,59 @@ public partial class SettingsViewModel : ObservableObject
     {
         ApplyBreakEvenAssumptions(dash.Assumptions);
         ApplyBreakEvenCalculation(dash.Calculation, dash.Live);
+    }
+
+    [ObservableProperty] private int retentionCustomerInactiveYears = 7;
+    [ObservableProperty] private int retentionDevicePhotosDays = 365;
+    [ObservableProperty] private int retentionRemovePasscodesDays = 14;
+    [ObservableProperty] private bool retentionSoftDeleteCustomers = true;
+    [ObservableProperty] private string retentionPolicyNote =
+        "Financial, warranty, and audit records are retained regardless of these timers.";
+
+    private async Task LoadRetentionPolicyAsync()
+    {
+        try
+        {
+            var policy = await _api.GetRetentionPolicyAsync();
+            ApplyRetentionPolicy(policy);
+        }
+        catch { /* optional on older servers */ }
+    }
+
+    private void ApplyRetentionPolicy(RetentionPolicyDto policy)
+    {
+        RetentionCustomerInactiveYears = policy.CustomerInactiveYears;
+        RetentionDevicePhotosDays = policy.DevicePhotosDaysAfterHandover;
+        RetentionRemovePasscodesDays = policy.RemoveDevicePasscodesDaysAfterHandover;
+        RetentionSoftDeleteCustomers = policy.SoftDeleteCustomers;
+        RetentionPolicyNote = string.IsNullOrWhiteSpace(policy.Note)
+            ? "Financial, warranty, and audit records are never auto-deleted. Confirm timers with your accountant."
+            : policy.Note;
+    }
+
+    [RelayCommand]
+    private async Task SaveRetentionPolicyAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (RetentionCustomerInactiveYears < 1 || RetentionCustomerInactiveYears > 30)
+                throw new InvalidOperationException("Inactive customer retention must be between 1 and 30 years.");
+            if (RetentionDevicePhotosDays < 30 || RetentionDevicePhotosDays > 3650)
+                throw new InvalidOperationException("Photo retention must be between 30 and 3650 days.");
+            if (RetentionRemovePasscodesDays < 1 || RetentionRemovePasscodesDays > 180)
+                throw new InvalidOperationException("Passcode removal must be between 1 and 180 days after handover.");
+            var saved = await _api.SaveRetentionPolicyAsync(new
+            {
+                customerInactiveYears = RetentionCustomerInactiveYears,
+                devicePhotosDaysAfterHandover = RetentionDevicePhotosDays,
+                removeDevicePasscodesDaysAfterHandover = RetentionRemovePasscodesDays,
+                softDeleteCustomers = RetentionSoftDeleteCustomers,
+            });
+            ApplyRetentionPolicy(saved);
+            Info = "Retention policy saved. Financial, warranty, and audit records are still kept.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand]

@@ -101,24 +101,52 @@ public sealed partial class QuotesPage : Page
             OpenBuilder(row.JobId);
     }
 
-    private void More_Click(object sender, RoutedEventArgs e) { /* flyout opens from Button.Flyout */ }
+    private QuoteDeckItemDto? FindQuote(string jobId) =>
+        ViewModel.Quotes.FirstOrDefault(q => string.Equals(q.JobId, jobId, StringComparison.Ordinal));
 
-    private async void Print_Click(object sender, RoutedEventArgs e)
+    private async void DeliverPrint_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string jobId })
-            await ViewModel.PrintQuoteAsync(jobId);
+        {
+            var row = FindQuote(jobId);
+            await ViewModel.DeliverQuotePrintAsync(jobId, row?.QuoteStatus);
+        }
     }
 
-    private async void Sms_Click(object sender, RoutedEventArgs e)
+    private async void DeliverPdf_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string jobId })
-            await ViewModel.SendQuoteSmsAsync(jobId);
+        {
+            var row = FindQuote(jobId);
+            await ViewModel.DeliverQuotePdfAsync(jobId, row?.QuoteStatus);
+        }
     }
 
-    private async void Email_Click(object sender, RoutedEventArgs e)
+    private async void DeliverSms_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string jobId })
-            await ViewModel.SendQuoteEmailAsync(jobId);
+        {
+            var row = FindQuote(jobId);
+            await ViewModel.DeliverQuoteSmsAsync(jobId, row?.QuoteStatus);
+        }
+    }
+
+    private async void DeliverEmail_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string jobId })
+        {
+            var row = FindQuote(jobId);
+            await ViewModel.DeliverQuoteEmailAsync(jobId, row?.QuoteStatus);
+        }
+    }
+
+    private async void DeliverDisplay_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string jobId })
+        {
+            var row = FindQuote(jobId);
+            await ViewModel.DeliverQuoteDisplayAsync(jobId, row?.QuoteStatus);
+        }
     }
 
     private async void Duplicate_Click(object sender, RoutedEventArgs e)

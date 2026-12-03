@@ -218,8 +218,37 @@
             <TextBlock Text="{x:Bind ViewModel.MarginText, Mode=OneWay}" TextWrapping="Wrap"
                        Foreground="{ThemeResource WorkshopAccentBrush}" />
 
-            <Button Content="Issue quote" Command="{x:Bind ViewModel.IssueQuoteCommand}"
-                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+            <Button Content="Issue quote" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
+                    ToolTipService.ToolTip="Issue the quote and deliver via print, PDF, SMS, email, or customer display">
+              <Button.Flyout>
+                <Flyout Placement="Bottom">
+                  <StackPanel Spacing="8" MinWidth="280">
+                    <TextBlock Text="Issue" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind ViewModel.QuoteStatusText, Mode=OneWay}" FontSize="12"
+                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                    <Button Content="Issue quote now" Command="{x:Bind ViewModel.IssueQuoteCommand}"
+                            Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+                    <TextBlock Text="Deliver to customer" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    <TextBlock Text="Draft quotes are issued automatically before delivery. Uses print queue, SMS, email, and customer display APIs."
+                               FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                    <Button Content="Print on this PC" Command="{x:Bind ViewModel.DeliverQuotePrintCommand}"
+                            HorizontalAlignment="Stretch" />
+                    <Button Content="Open PDF" Command="{x:Bind ViewModel.DeliverQuotePdfCommand}"
+                            HorizontalAlignment="Stretch" />
+                    <Button Content="Send SMS" Command="{x:Bind ViewModel.DeliverQuoteSmsCommand}"
+                            HorizontalAlignment="Stretch" />
+                    <Button Content="Send email" Command="{x:Bind ViewModel.DeliverQuoteEmailCommand}"
+                            HorizontalAlignment="Stretch" />
+                    <Button Content="Customer display" Command="{x:Bind ViewModel.DeliverQuoteDisplayCommand}"
+                            HorizontalAlignment="Stretch" />
+                    <TextBox IsReadOnly="True" Header="Display URL" Text="{x:Bind ViewModel.CustomerDisplayUrl, Mode=OneWay}"
+                             PlaceholderText="Opens after customer display" TextWrapping="Wrap" />
+                    <Button Content="Clear customer display" Command="{x:Bind ViewModel.ClearCustomerDisplayCommand}"
+                            HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
 
             <StackPanel Spacing="6">
               <Button Content="Approve" Command="{x:Bind ViewModel.ApproveQuoteCommand}" HorizontalAlignment="Stretch" />
@@ -228,25 +257,12 @@
                       HorizontalAlignment="Stretch" />
             </StackPanel>
 
-            <TextBlock Text="Communications" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock Text="More" FontWeight="SemiBold" Margin="0,4,0,0" />
             <StackPanel Spacing="6">
-              <Button Content="Quote PDF" Command="{x:Bind ViewModel.QuotePdfCommand}" HorizontalAlignment="Stretch" />
-              <Button Content="Quote SMS" Command="{x:Bind ViewModel.SmsQuoteCommand}" HorizontalAlignment="Stretch" />
-              <Button Content="Quote email" Command="{x:Bind ViewModel.QuoteEmailCommand}" HorizontalAlignment="Stretch" />
               <Button Content="Customer approve link" Command="{x:Bind ViewModel.QuoteApproveLinkCommand}"
                       HorizontalAlignment="Stretch" />
-              <Button Content="Reissue" Command="{x:Bind ViewModel.ReissueQuoteCommand}" HorizontalAlignment="Stretch" />
-            </StackPanel>
-
-            <TextBlock Text="Customer display" FontWeight="SemiBold" Margin="0,4,0,0" />
-            <StackPanel Spacing="6">
-              <Button Content="Open customer display" Command="{x:Bind ViewModel.CustomerDisplayCommand}"
-                      Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
-                      ToolTipService.ToolTip="Short-lived tablet view: quote, totals, payment status, terms — no staff UI" />
-              <Button Content="Clear customer display" Command="{x:Bind ViewModel.ClearCustomerDisplayCommand}"
+              <Button Content="Reissue with current prices" Command="{x:Bind ViewModel.ReissueQuoteCommand}"
                       HorizontalAlignment="Stretch" />
-              <TextBox IsReadOnly="True" Header="Display URL" Text="{x:Bind ViewModel.CustomerDisplayUrl, Mode=OneWay}"
-                       PlaceholderText="Opens on the customer screen" />
             </StackPanel>
 
             <TextBlock Text="Payments" FontWeight="SemiBold" Margin="0,4,0,0" />
