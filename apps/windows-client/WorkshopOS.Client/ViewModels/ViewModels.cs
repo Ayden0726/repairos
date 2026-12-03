@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -5479,16 +5480,18 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IAppSettingsStore _settings;
     private readonly AuthSession _session;
     private readonly IThemeService _theme;
+    private readonly IUiPreferencesService _ui;
     private string _shopAddress = "";
     private string _shopEmail = "";
     private string _shopAbn = "";
 
-    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session, IThemeService theme)
+    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session, IThemeService theme, IUiPreferencesService ui)
     {
         _api = api;
         _settings = settings;
         _session = session;
         _theme = theme;
+        _ui = ui;
         IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
         CanManagePeople = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         CanManagePricing = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
@@ -5503,6 +5506,12 @@ public partial class SettingsViewModel : ObservableObject
             _ => 0
         };
         AccentColorHex = settings.AccentColor ?? "#C45C26";
+        DensityIndex = UiPreferencesService.ParseDensity(settings.InterfaceDensity) == InterfaceDensity.Compact ? 1 : 0;
+        PreferHighContrast = settings.PreferHighContrast;
+        PreferReducedMotion = settings.PreferReducedMotion;
+        UpdateReleaseNotesPath = ClientBrand.ReleaseNotesRelativePath;
+        UpdateSigningNote =
+            "Installed builds should come from your signed Workshop OS installer or IT channel. Authenticode / SmartScreen verification happens outside this app.";
     }
 
     public ObservableCollection<PersonRow> People { get; } = new();
@@ -5546,7 +5555,14 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string packagingLarge = "9.00";
     [ObservableProperty] private string refurbOwnerSetupNotes = "OWNER SETUP REQUIRED.";
     [ObservableProperty] private int themeIndex;
+    [ObservableProperty] private int densityIndex;
+    [ObservableProperty] private bool preferHighContrast;
+    [ObservableProperty] private bool preferReducedMotion;
     [ObservableProperty] private string accentColorHex = "#C45C26";
+    [ObservableProperty] private string updateServerVersion = "…";
+    [ObservableProperty] private string updateReleaseNotesPath = "";
+    [ObservableProperty] private string updateSigningNote = "";
+    [ObservableProperty] private string updateNotes = "";
     [ObservableProperty] private int operatingModeIndex = 1;
     [ObservableProperty] private string pinStatus = "Loading PIN status…";
     [ObservableProperty] private string pin = "";
@@ -5582,12 +5598,34 @@ public partial class SettingsViewModel : ObservableObject
             _ => AppThemeMode.System
         };
         _theme.Apply(mode);
+        if (PreferHighContrast)
+            _ui.ApplyHighContrast(true);
         Info = mode switch
         {
             AppThemeMode.Light => "Light mode on.",
             AppThemeMode.Dark => "Dark mode on.",
             _ => "Matching Windows theme."
         };
+    }
+
+    partial void OnDensityIndexChanged(int value)
+    {
+        _ui.ApplyDensity(value == 1 ? InterfaceDensity.Compact : InterfaceDensity.Comfortable);
+        Info = value == 1 ? "Compact density on this PC." : "Comfortable density on this PC.";
+    }
+
+    partial void OnPreferHighContrastChanged(bool value)
+    {
+        _ui.ApplyHighContrast(value);
+        if (!value)
+            _theme.ApplyAccent(_settings.AccentColor);
+        Info = value ? "High contrast text and borders on." : "High contrast off.";
+    }
+
+    partial void OnPreferReducedMotionChanged(bool value)
+    {
+        _ui.ApplyReducedMotion(value);
+        Info = value ? "Reduced motion on — shell animations are shortened." : "Animations restored.";
     }
 
     [RelayCommand]
@@ -5753,6 +5791,8 @@ public partial class SettingsViewModel : ObservableObject
         {
             var update = await _api.GetClientUpdateAsync(ClientBrand.Version);
             ClientUpdateUrl = update.DownloadUrl;
+            UpdateServerVersion = update.ServerVersion;
+            UpdateNotes = string.IsNullOrWhiteSpace(update.Notes) ? "No extra release notes from server." : update.Notes;
             if (update.Required)
                 ClientUpdateHint = $"Client update required · server {update.ServerLabel}. Download: {update.DownloadUrl}";
             else if (update.UpdateAvailable)
@@ -5760,11 +5800,69 @@ public partial class SettingsViewModel : ObservableObject
             else
                 ClientUpdateHint = $"Client matches server ({update.ServerLabel}).";
             AppVersionLabel = $"Client {ClientBrand.VersionLabel} · Server {update.ServerVersion}";
+            OnPropertyChanged(nameof(UpdateDownloadVisibility));
         }
         catch
         {
             ClientUpdateHint = "Could not check client updates (older server?).";
+            try
+            {
+                var health = await _api.GetHealthDetailAsync();
+                UpdateServerVersion = health.Version.Version;
+                AppVersionLabel = $"Client {ClientBrand.VersionLabel} · Server {health.Version.Version}";
+            }
+            catch
+            {
+                UpdateServerVersion = "Unavailable";
+            }
         }
+    }
+
+    public Visibility UpdateDownloadVisibility =>
+        string.IsNullOrWhiteSpace(ClientUpdateUrl) ? Visibility.Collapsed : Visibility.Visible;
+
+    partial void OnClientUpdateUrlChanged(string value) => OnPropertyChanged(nameof(UpdateDownloadVisibility));
+
+    [RelayCommand]
+    private async Task RefreshUpdatesAsync() => await CheckClientUpdateAsync();
+
+    [RelayCommand]
+    private async Task OpenUpdateDownloadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ClientUpdateUrl)) return;
+        try
+        {
+            await Windows.System.Launcher.LaunchUriAsync(new Uri(ClientUpdateUrl));
+            Info = "Opening update download…";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task OpenReleaseNotesAsync()
+    {
+        Error = null;
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, ClientBrand.ReleaseNotesRelativePath),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ClientBrand.ReleaseNotesRelativePath)),
+        };
+        foreach (var path in candidates)
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                await Windows.System.Launcher.LaunchUriAsync(new Uri(path));
+                Info = "Opened release notes.";
+                return;
+            }
+            catch { /* try next */ }
+        }
+
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(ClientBrand.ReleaseNotesRelativePath);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        Info = $"Release notes path copied ({ClientBrand.ReleaseNotesRelativePath}).";
     }
 
     private async Task LoadShopFloorAsync()
@@ -8451,10 +8549,18 @@ public partial class HelpViewModel : ObservableObject
         _session = session;
         ClientVersionLabel = ClientBrand.VersionLabel;
         ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
+        ReleaseNotesPath = ClientBrand.ReleaseNotesRelativePath;
+        UpdateSigningNote =
+            "Verified installers and Authenticode checks are handled by Windows and your deployment channel — not inside Workshop OS.";
     }
 
     [ObservableProperty] private string clientVersionLabel = "";
     [ObservableProperty] private string serverUrl = "";
+    [ObservableProperty] private string updateStatusLine = "Check Settings → Application updates or refresh below.";
+    [ObservableProperty] private string serverVersionLine = "";
+    [ObservableProperty] private string releaseNotesPath = "";
+    [ObservableProperty] private string updateSigningNote = "";
+    [ObservableProperty] private string clientUpdateUrl = "";
     [ObservableProperty] private string overallStatus = "…";
     [ObservableProperty] private string databaseStatus = "";
     [ObservableProperty] private string versionLine = "";
@@ -8469,8 +8575,11 @@ public partial class HelpViewModel : ObservableObject
     [ObservableProperty] private bool canExport;
 
     public Visibility ExportVisibility => CanExport ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UpdateDownloadVisibility =>
+        string.IsNullOrWhiteSpace(ClientUpdateUrl) ? Visibility.Collapsed : Visibility.Visible;
 
     partial void OnCanExportChanged(bool value) => OnPropertyChanged(nameof(ExportVisibility));
+    partial void OnClientUpdateUrlChanged(string value) => OnPropertyChanged(nameof(UpdateDownloadVisibility));
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -8485,6 +8594,7 @@ public partial class HelpViewModel : ObservableObject
                 OverallStatus = "Offline";
                 DatabaseStatus = "Cannot reach server";
                 OfflineQueueLine = $"{_api.PendingOffline} change(s) queued on this PC.";
+                ServerVersionLine = "Server unavailable while offline.";
                 return;
             }
             var health = await _api.GetHealthDetailAsync();
@@ -8493,6 +8603,8 @@ public partial class HelpViewModel : ObservableObject
                 ? $"Connected ({health.Database.LatencyMs ?? 0} ms)"
                 : "Database unreachable";
             VersionLine = $"{health.Version.Product} {health.Version.VersionLabel} · server {health.Version.ServerPackage}";
+            ServerVersionLine = $"Health API · v{health.Version.Version} ({health.Version.ServerPackage})";
+            await LoadUpdateStatusAsync();
             BackupLine = health.BackupStale
                 ? "No recent backup — run one from Settings or Owner hub"
                 : $"Last backup {health.LastBackupAgeHours ?? 0}h ago · schedule {(health.BackupScheduleEnabled ? "on" : "off")}";
@@ -8505,6 +8617,63 @@ public partial class HelpViewModel : ObservableObject
                 : health.PendingOfflineNote;
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadUpdateStatusAsync()
+    {
+        try
+        {
+            var update = await _api.GetClientUpdateAsync(ClientBrand.Version);
+            ClientUpdateUrl = update.DownloadUrl;
+            ServerVersionLine = $"Client-update API · server {update.ServerVersion}";
+            UpdateStatusLine = update.Required
+                ? $"Update required — minimum {update.MinClientVersion}. {update.Notes}"
+                : update.UpdateAvailable
+                    ? $"Update available. {update.Notes}"
+                    : $"This client matches server release {update.ServerLabel}.";
+        }
+        catch
+        {
+            UpdateStatusLine = "Client-update API unavailable (older server). See health version above.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenUpdateDownloadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ClientUpdateUrl)) return;
+        try
+        {
+            await Launcher.LaunchUriAsync(new Uri(ClientUpdateUrl));
+            Info = "Opening update download…";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+  private async Task OpenReleaseNotesAsync()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, ClientBrand.ReleaseNotesRelativePath),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ClientBrand.ReleaseNotesRelativePath)),
+        };
+        foreach (var path in candidates)
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                await Launcher.LaunchUriAsync(new Uri(path));
+                Info = "Opened release notes.";
+                return;
+            }
+            catch { /* fall through */ }
+        }
+
+        var package = new DataPackage();
+        package.SetText(ClientBrand.ReleaseNotesRelativePath);
+        Clipboard.SetContent(package);
+        Info = $"Release notes path copied ({ClientBrand.ReleaseNotesRelativePath}).";
     }
 
     [RelayCommand]

@@ -8,6 +8,17 @@
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
         <ResourceDictionary Source="ms-appx:///Themes/WorkshopStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
+      <!-- Comfortable density defaults (overridable at runtime via UiPreferencesService) -->
+      <x:Double x:Key="WorkshopFontPageTitle">26</x:Double>
+      <x:Double x:Key="WorkshopFontSectionTitle">18</x:Double>
+      <x:Double x:Key="WorkshopFontBody">14</x:Double>
+      <x:Double x:Key="WorkshopFontCaption">12</x:Double>
+      <x:Double x:Key="WorkshopControlMinHeight">40</x:Double>
+      <x:Double x:Key="WorkshopCardPaddingH">16</x:Double>
+      <x:Double x:Key="WorkshopCardPaddingV">18</x:Double>
+      <x:Double x:Key="WorkshopPageScrollPadding">24</x:Double>
+      <x:Double x:Key="WorkshopStackSpacing">20</x:Double>
+      <Thickness x:Key="WorkshopCardPaddingThickness">16,18,16,18</Thickness>
       <ResourceDictionary.ThemeDictionaries>
         <!-- Light: readable surfaces, Workshop OS 3.0 accent -->
         <ResourceDictionary x:Key="Light">

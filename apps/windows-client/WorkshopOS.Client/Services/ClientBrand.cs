@@ -12,4 +12,6 @@ public static class ClientBrand
     public const string Version = "3.0.0";
     public const string Codename = "Foundation";
     public static string VersionLabel => $"{Version} - {Codename}";
+    /// <summary>Release notes markdown shipped with the product bundle / repo.</summary>
+    public const string ReleaseNotesRelativePath = "docs/RELEASE_NOTES_3.0.md";
 }

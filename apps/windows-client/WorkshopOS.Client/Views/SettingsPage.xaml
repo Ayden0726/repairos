@@ -23,17 +23,58 @@
         <StackPanel Spacing="10">
           <TextBlock Text="Appearance" FontSize="16" FontWeight="SemiBold" />
           <ComboBox Header="Theme" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}"
-                    HorizontalAlignment="Stretch">
+                    HorizontalAlignment="Stretch" Style="{StaticResource WorkshopComboBox}">
             <ComboBoxItem Content="Match Windows" />
             <ComboBoxItem Content="Light" />
             <ComboBoxItem Content="Dark" />
           </ComboBox>
+          <ComboBox Header="Interface density" SelectedIndex="{x:Bind ViewModel.DensityIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch" Style="{StaticResource WorkshopComboBox}">
+            <ComboBoxItem Content="Comfortable (default)" />
+            <ComboBoxItem Content="Compact" />
+          </ComboBox>
           <TextBox Header="Accent colour (hex)" Text="{x:Bind ViewModel.AccentColorHex, Mode=TwoWay}"
-                   PlaceholderText="#C45C26" Width="160" />
-          <TextBlock Text="Default orange matches TechBench branding. Applies to this PC immediately; save quote document settings to use the same accent on printed quotes."
+                   PlaceholderText="#C45C26" Width="160" Style="{StaticResource WorkshopTextBox}" />
+          <TextBlock Text="Theme, density, and accent use Workshop OS design tokens on this PC. Accent also drives quote PDFs when you save document settings."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
           <Button Content="Apply accent" Command="{x:Bind ViewModel.ApplyAccentCommand}"
-                  HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" />
+                  HorizontalAlignment="Left" Style="{StaticResource WorkshopPrimaryButton}" />
+          <CheckBox Content="High contrast text and borders"
+                    IsChecked="{x:Bind ViewModel.PreferHighContrast, Mode=TwoWay}" />
+          <CheckBox Content="Reduce motion (shell toasts and transitions)"
+                    IsChecked="{x:Bind ViewModel.PreferReducedMotion, Mode=TwoWay}" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Application updates" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.AppVersionLabel, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <TextBlock>
+            <Run Text="Server package " />
+            <Run Text="{x:Bind ViewModel.UpdateServerVersion, Mode=OneWay}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Text="{x:Bind ViewModel.ClientUpdateHint, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.UpdateNotes, Mode=OneWay}" TextWrapping="Wrap"
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <TextBlock TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}">
+            <Run Text="Release notes: " />
+            <Run Text="{x:Bind ViewModel.UpdateReleaseNotesPath, Mode=OneWay}" />
+          </TextBlock>
+          <TextBlock Text="{x:Bind ViewModel.UpdateSigningNote, Mode=OneWay}" TextWrapping="Wrap"
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Check for updates" Command="{x:Bind ViewModel.RefreshUpdatesCommand}"
+                    Style="{StaticResource WorkshopPrimaryButton}" />
+            <Button Content="Open download" Command="{x:Bind ViewModel.OpenUpdateDownloadCommand}"
+                    Visibility="{x:Bind ViewModel.UpdateDownloadVisibility, Mode=OneWay}" />
+            <Button Content="Open release notes" Command="{x:Bind ViewModel.OpenReleaseNotesCommand}" />
+          </StackPanel>
         </StackPanel>
       </Border>
 
@@ -59,10 +100,6 @@
               BorderThickness="1" Padding="16" CornerRadius="12">
         <StackPanel Spacing="10">
           <TextBlock Text="This PC" FontSize="16" FontWeight="SemiBold" />
-          <TextBlock Text="{x:Bind ViewModel.AppVersionLabel, Mode=OneWay}"
-                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-          <TextBlock Text="{x:Bind ViewModel.ClientUpdateHint, Mode=OneWay}" TextWrapping="Wrap"
-                     Foreground="{ThemeResource WorkshopAccentBrush}" />
           <TextBlock Text="{x:Bind ViewModel.ConnectionSummary, Mode=OneWay}" TextWrapping="Wrap" />
           <TextBlock Text="{x:Bind ViewModel.PairingCodeLabel, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />

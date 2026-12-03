@@ -17,6 +17,7 @@ public partial class App : Application
         var sc = new ServiceCollection();
         sc.AddSingleton<IAppSettingsStore, AppSettingsStore>();
         sc.AddSingleton<IThemeService, ThemeService>();
+        sc.AddSingleton<IUiPreferencesService, UiPreferencesService>();
         sc.AddSingleton<OfflineQueueStore>();
         sc.AddSingleton<AuthSession>();
         sc.AddSingleton<NotificationCenter>();

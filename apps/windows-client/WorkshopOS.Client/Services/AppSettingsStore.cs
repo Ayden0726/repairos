@@ -12,6 +12,9 @@ public interface IAppSettingsStore
     string? LastShopName { get; set; }
     string? ThemeMode { get; set; }
     string? AccentColor { get; set; }
+    string? InterfaceDensity { get; set; }
+    bool PreferHighContrast { get; set; }
+    bool PreferReducedMotion { get; set; }
     string? LastPinUserId { get; set; }
     bool PreferPinLogin { get; set; }
     bool FirstRunComplete { get; set; }
@@ -53,6 +56,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public string? LastShopName { get; set; }
         public string? ThemeMode { get; set; } = "System";
         public string? AccentColor { get; set; } = "#F08460";
+        public string? InterfaceDensity { get; set; } = "Comfortable";
+        public bool PreferHighContrast { get; set; }
+        public bool PreferReducedMotion { get; set; }
         public string? LastPinUserId { get; set; }
         public bool PreferPinLogin { get; set; }
         public bool FirstRunComplete { get; set; }
@@ -153,6 +159,24 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         get { lock (Gate) return string.IsNullOrWhiteSpace(_data.AccentColor) ? "#F08460" : _data.AccentColor; }
         set { lock (Gate) { _data.AccentColor = string.IsNullOrWhiteSpace(value) ? "#F08460" : value.Trim(); Save(); } }
+    }
+
+    public string? InterfaceDensity
+    {
+        get { lock (Gate) return string.IsNullOrWhiteSpace(_data.InterfaceDensity) ? "Comfortable" : _data.InterfaceDensity; }
+        set { lock (Gate) { _data.InterfaceDensity = string.IsNullOrWhiteSpace(value) ? "Comfortable" : value.Trim(); Save(); } }
+    }
+
+    public bool PreferHighContrast
+    {
+        get { lock (Gate) return _data.PreferHighContrast; }
+        set { lock (Gate) { _data.PreferHighContrast = value; Save(); } }
+    }
+
+    public bool PreferReducedMotion
+    {
+        get { lock (Gate) return _data.PreferReducedMotion; }
+        set { lock (Gate) { _data.PreferReducedMotion = value; Save(); } }
     }
 
     public string? LastPinUserId
@@ -357,6 +381,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var openRecords = _data.OpenRecords;
             var theme = _data.ThemeMode;
             var accent = _data.AccentColor;
+            var density = _data.InterfaceDensity;
+            var highContrast = _data.PreferHighContrast;
+            var reducedMotion = _data.PreferReducedMotion;
             var preferPin = _data.PreferPinLogin;
             var firstRun = _data.FirstRunComplete;
             var wizardDraft = _data.SetupWizardDraftJson;
@@ -373,6 +400,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 RecentServers = recent,
                 ThemeMode = theme,
                 AccentColor = accent,
+                InterfaceDensity = density,
+                PreferHighContrast = highContrast,
+                PreferReducedMotion = reducedMotion,
                 PreferPinLogin = preferPin,
                 FirstRunComplete = firstRun,
                 SetupWizardDraftJson = wizardDraft,

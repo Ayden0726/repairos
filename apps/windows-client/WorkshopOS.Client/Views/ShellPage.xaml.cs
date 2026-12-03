@@ -653,6 +653,21 @@ public sealed partial class ShellPage : Page
         };
 
         ToastHost.Children.Insert(0, card);
+        var ui = App.Services.GetRequiredService<IUiPreferencesService>();
+        if (!ui.AnimationsEnabled)
+        {
+            card.Opacity = 1;
+            ((TranslateTransform)card.RenderTransform).Y = 0;
+            var instant = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.2) };
+            instant.Tick += (_, _) =>
+            {
+                instant.Stop();
+                ToastHost.Children.Remove(card);
+            };
+            instant.Start();
+            return;
+        }
+
         var fade = new DoubleAnimation { To = 1, Duration = TimeSpan.FromMilliseconds(220), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         var slide = new DoubleAnimation { To = 0, Duration = TimeSpan.FromMilliseconds(260), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         Storyboard.SetTarget(fade, card);

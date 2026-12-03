@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppTitleText.Text = ClientBrand.AppName;
         App.Services.GetRequiredService<IThemeService>().ApplySaved();
+        App.Services.GetRequiredService<IUiPreferencesService>().ApplySaved();
         RootFrame.Navigate(typeof(ServerConnectPage));
     }
 }

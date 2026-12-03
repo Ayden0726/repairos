@@ -21,10 +21,11 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] ApiClient / create-app further modularisation
 
 ## 2. Visual redesign
-- [~] Dark theme tokens (#10151C / #19212B / #F08460 …)
-- [~] Shared styles (page title, cards, 40px controls)
+- [~] Dark theme tokens (#10151C / #19212B / #F08460 …) + Light / System / accent on Settings Appearance
+- [~] Shared styles (page title, cards, density-aware control heights via design tokens)
 - [ ] Full page-by-page layout modernisation vs mockups
-- [ ] Compact/comfortable density, touch, high-contrast, reduced motion
+- [~] Compact/comfortable density, high-contrast, reduced motion (Settings Appearance + `UiPreferencesService`; shell toasts respect reduced motion; not all pages restyled)
+- [ ] Touch target audit
 
 ## 3. Navigation
 - [~] Collapsible sidebar categories
@@ -131,7 +132,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 73–80. Performance, health, updates, UX targets, visual QA, tests, migration, delivery
 - [ ] Pagination / virtualisation audit
 - [x] System health dashboard
-- [ ] Update UX
+- [~] Update UX (Settings + Help: client/server versions, health + client-update API, release notes path, signing note; auto-update/installer still external)
 - [ ] UX timing validation on Windows
 - [ ] Visual QA screenshots
 - [~] Expanded automated tests (employees, portal deposit, QC gate, discount stacking)
