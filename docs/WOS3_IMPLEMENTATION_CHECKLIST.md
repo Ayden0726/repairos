@@ -89,7 +89,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Location bin system (storage_locations + part assign + client picker)
 - [~] Auto-reorder suggestions API (`/api/inventory/reorder-suggestions`)
 - [ ] Supplier workspace polish
-- [ ] Refurb profitability + listings
+- [x] Refurb profitability + listings (`refurbDashboard`, marketplace draft, public listings; WinUI refurbished surfaces retained)
 
 ## 44–52. Customers, bookings, warranty, signatures, portal, website, comms, notifications
 - [~] Existing customers/calendar/portal/SMS retained
