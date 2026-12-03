@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using WorkshopOS.Client.Models;
 
 namespace WorkshopOS.Client.Services;
@@ -59,8 +60,44 @@ public sealed class ApiClient
     public async Task FlushOfflineAsync()
     {
         if (!await PingAsync()) return;
+        if (string.IsNullOrWhiteSpace(_settings.AccessToken) || _session.User is null)
+        {
+            // Never flush under an anonymous or previous-employee context.
+            return;
+        }
+
+        _offline.SetActiveEmployee(_session.User.Id);
+
+        // Revalidate session + permissions before applying queued mutations.
+        try
+        {
+            var me = await GetAsync<MeResponseDto>("/api/auth/me");
+            if (me.User is null || !string.Equals(me.User.Id, _session.User.Id, StringComparison.Ordinal))
+            {
+                LastError = "Session changed — offline queue was not applied. Sign in again.";
+                _offline.ClearForActiveEmployee();
+                ClearReadCache();
+                Changed?.Invoke();
+                return;
+            }
+            _session.SetUser(me.User);
+            _offline.SetActiveEmployee(me.User.Id);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"Could not revalidate session before sync: {ex.Message}";
+            Changed?.Invoke();
+            return;
+        }
+
         foreach (var item in _offline.Peek().ToList())
         {
+            if (!OfflineQueueStore.CanQueue(item.Method, item.Path))
+            {
+                // Drop anything that became unsafe (denylist / legacy queue entries).
+                _offline.Remove(item.ClientMutationId);
+                continue;
+            }
             try
             {
                 using var request = new HttpRequestMessage(new HttpMethod(item.Method), $"{BaseUrl}{item.Path}");
@@ -71,6 +108,19 @@ public sealed class ApiClient
                 using var response = await _http.SendAsync(request);
                 if (!response.IsSuccessStatusCode)
                 {
+                    var status = (int)response.StatusCode;
+                    if (status is 401 or 403)
+                    {
+                        LastError = "Permission changed — remaining offline items need a fresh sign-in.";
+                        break;
+                    }
+                    if (status is 409 or 412)
+                    {
+                        // Record conflict — drop this item so it cannot silently overwrite newer server state.
+                        _offline.Remove(item.ClientMutationId);
+                        LastError = await ReadErrorAsync(response);
+                        continue;
+                    }
                     LastError = await ReadErrorAsync(response);
                     break;
                 }
@@ -84,6 +134,19 @@ public sealed class ApiClient
             }
         }
         Changed?.Invoke();
+    }
+
+    private void BindOfflineEmployee(UserDto? user)
+    {
+        _offline.SetActiveEmployee(user?.Id);
+    }
+
+    private void ClearSessionLocalState(bool clearOfflineQueue)
+    {
+        ClearReadCache();
+        if (clearOfflineQueue)
+            _offline.ClearForActiveEmployee();
+        _offline.SetActiveEmployee(null);
     }
 
     public Task<SetupStatusDto> GetSetupAsync() => GetAsync<SetupStatusDto>("/api/setup");
@@ -129,8 +192,10 @@ public sealed class ApiClient
             // Older servers returned only the user — fall back to an explicit login.
             return await LoginAsync(email, password);
         }
+        ClearReadCache();
         _settings.AccessToken = result.Token;
         _session.SetUser(result.User);
+        BindOfflineEmployee(result.User);
         if (_settings.RememberEmail) _settings.RememberedEmail = email;
         await FlushOfflineAsync();
         return result;
@@ -138,9 +203,12 @@ public sealed class ApiClient
 
     public async Task<LoginResponseDto> LoginAsync(string email, string password)
     {
+        // Drop previous employee's read cache before attaching a new session.
+        ClearSessionLocalState(clearOfflineQueue: false);
         var result = await PostAsync<LoginResponseDto>("/api/auth/login", new { email, password });
         _settings.AccessToken = result.Token;
         _session.SetUser(result.User);
+        BindOfflineEmployee(result.User);
         if (_settings.RememberEmail) _settings.RememberedEmail = email;
         await FlushOfflineAsync();
         return result;
@@ -148,9 +216,11 @@ public sealed class ApiClient
 
     public async Task<LoginResponseDto> PinLoginAsync(string userId, string pin)
     {
+        ClearSessionLocalState(clearOfflineQueue: false);
         var result = await PostAsync<LoginResponseDto>("/api/auth/pin-login", new { userId, pin });
         _settings.AccessToken = result.Token;
         _session.SetUser(result.User);
+        BindOfflineEmployee(result.User);
         _settings.LastPinUserId = userId;
         _settings.PreferPinLogin = true;
         await FlushOfflineAsync();
@@ -242,8 +312,16 @@ public sealed class ApiClient
     public async Task LogoutAsync()
     {
         try { await PostAsync("/api/auth/logout", new { }); } catch { /* local clear still happens */ }
+        // Clear restricted offline drafts + cached GETs so the next employee cannot see prior data.
+        ClearSessionLocalState(clearOfflineQueue: true);
         _settings.ClearTokens();
         _session.Clear();
+    }
+
+    /// <summary>Secure account switch: clear local session data without requiring a full app restart.</summary>
+    public async Task SwitchAccountAsync()
+    {
+        await LogoutAsync();
     }
 
     public async Task<UserDto> MeAsync()
@@ -1129,10 +1207,41 @@ public sealed class ApiClient
         return ex.Message;
     }
 
-    private string CacheDir => Path.Combine(AppSettingsStore.SettingsDirectory, "cache");
+    private string CacheDir
+    {
+        get
+        {
+            var employee = _session.User?.Id ?? "_anon";
+            return Path.Combine(AppSettingsStore.SettingsDirectory, "cache", SanitizeFolder(employee));
+        }
+    }
+
+    private static string SanitizeFolder(string value)
+    {
+        foreach (var c in Path.GetInvalidFileNameChars())
+            value = value.Replace(c, '_');
+        return string.IsNullOrWhiteSpace(value) ? "_anon" : value;
+    }
+
+    /// <summary>Paths that may be served from offline cache (read-only operational lists).</summary>
+    private static bool IsSafeOfflineCachePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        // Never cache auth, payments, financial reports, employee admin, or settings secrets.
+        if (Regex.IsMatch(path, @"auth|payment|refund|pos|square|credit|cash|expense|owner|report|employee|user|role|backup|mfa|password|integration|secret|token", RegexOptions.IgnoreCase))
+            return false;
+        return path.StartsWith("/api/jobs", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/quotes", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/customers", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/inventory", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/parts", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/catalogue", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/catalog", StringComparison.OrdinalIgnoreCase);
+    }
 
     private void CacheWrite(string path, string json)
     {
+        if (_session.User is null || !IsSafeOfflineCachePath(path)) return;
         try
         {
             Directory.CreateDirectory(CacheDir);
@@ -1144,11 +1253,29 @@ public sealed class ApiClient
 
     private string? CacheRead(string path)
     {
+        if (_session.User is null || !IsSafeOfflineCachePath(path)) return null;
         try
         {
             var file = Path.Combine(CacheDir, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(path))) + ".json");
             return File.Exists(file) ? File.ReadAllText(file) : null;
         }
         catch { return null; }
+    }
+
+    private void ClearReadCache()
+    {
+        try
+        {
+            var root = Path.Combine(AppSettingsStore.SettingsDirectory, "cache");
+            if (!Directory.Exists(root)) return;
+            // Clear current employee folder; also wipe legacy flat cache files.
+            if (Directory.Exists(CacheDir))
+                Directory.Delete(CacheDir, recursive: true);
+            foreach (var file in Directory.EnumerateFiles(root, "*.json"))
+            {
+                try { File.Delete(file); } catch { /* best-effort */ }
+            }
+        }
+        catch { /* best-effort */ }
     }
 }

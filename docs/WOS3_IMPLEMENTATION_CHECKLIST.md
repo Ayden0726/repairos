@@ -117,7 +117,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Portal payment security fix
 - [~] MFA optional (TOTP enrol/confirm/disable APIs for owner/admin; login challenge wiring pending)
 - [~] Retention policies API (owner settings; UI pending)
-- [ ] Offline sync hardening
+- [x] Offline sync hardening (employee-scoped queue + cache; denylist for payments/admin; session revalidation before flush; clear on logout/switch)
 - [~] Backup APIs exist; recovery centre UI polish (+ docs/BACKUP_RECOVERY.md)
 
 ## 69–72. Multi-location, shifts, training, help
@@ -133,5 +133,5 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] UX timing validation on Windows
 - [ ] Visual QA screenshots
 - [~] Expanded automated tests (employees, portal deposit)
-- [ ] Migration guide for personal accounts
+- [x] Migration guide for personal accounts (`docs/PERSONAL_ACCOUNT_MIGRATION.md`)
 - [ ] Final delivery package
