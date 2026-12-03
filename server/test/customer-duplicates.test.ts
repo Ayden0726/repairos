@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/create-app.js";
 import { openMemory, type Db } from "../src/db.js";
-import { id, nowIso } from "../src/util.js";
+import { id, nowIso, one } from "../src/util.js";
 
 describe("customer duplicate detection and merge safeguards", () => {
   let db: Db;
@@ -10,25 +10,22 @@ describe("customer duplicate detection and merge safeguards", () => {
 
   beforeAll(async () => {
     db = await openMemory();
-    app = await createApp(db, { dataDir: "/tmp/wos-dup-test" });
+    app = await createApp(db, { dataDir: `/tmp/wos-dup-test-${Date.now()}` });
     await app.ready();
-    await app.inject({
+    const setup = await app.inject({
       method: "POST",
       url: "/api/setup",
       headers: { "content-type": "application/json" },
       payload: JSON.stringify({
         name: "Owner",
         email: "owner@techbench.nq",
-        password: "password1234",
+        password: "BenchSecure!2026",
       }),
     });
-    const login = await app.inject({
-      method: "POST",
-      url: "/api/auth/login",
-      headers: { "content-type": "application/json" },
-      payload: JSON.stringify({ email: "owner@techbench.nq", password: "password1234" }),
-    });
-    token = JSON.parse(login.body).token;
+    if (setup.statusCode !== 200) {
+      throw new Error(`setup failed ${setup.statusCode}: ${setup.body}`);
+    }
+    token = JSON.parse(setup.body).token;
   });
 
   async function api(method: string, url: string, body?: unknown) {
@@ -96,7 +93,7 @@ describe("customer duplicate detection and merge safeguards", () => {
     expect(ok.status).toBe(200);
     expect(ok.json.id).toBe(keep);
 
-    const gone = await db.query(`SELECT id FROM customers WHERE id = $1`, [twin]);
-    expect(gone.rows.length).toBe(0);
+    const gone = await one(db, `SELECT id FROM customers WHERE id = $1`, [twin]);
+    expect(gone).toBeNull();
   });
 });

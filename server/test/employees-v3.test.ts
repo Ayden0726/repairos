@@ -46,7 +46,7 @@ beforeAll(async () => {
   const setup = await api("POST", "/api/setup", null, {
     name: "Alex Owner",
     email: "owner@example.com",
-    password: "password1234",
+    password: "BenchSecure!2026",
   });
   if (setup.status !== 200) {
     throw new Error(`setup failed ${setup.status}: ${JSON.stringify(setup.json)}`);

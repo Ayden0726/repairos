@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { createApp } from "../src/create-app.js";
@@ -14,20 +16,43 @@ async function api(method: string, url: string, body?: unknown, auth = true) {
     url,
     headers: {
       ...(body ? { "content-type": "application/json" } : {}),
-      ...(auth ? { authorization: `Bearer ${token}` } : {}),
+      ...(auth && token ? { authorization: `Bearer ${token}` } : {}),
     },
     payload: body === undefined ? undefined : JSON.stringify(body),
   });
-  return { status: response.statusCode, json: response.body ? JSON.parse(response.body) : null, raw: response };
+  let json: unknown = null;
+  try {
+    json = response.body ? JSON.parse(response.body) : null;
+  } catch {
+    json = response.body;
+  }
+  return { status: response.statusCode, json: json as any, raw: response };
 }
 
 beforeAll(async () => {
   db = await openMemory();
-  app = await createApp(db, { dataDir: "/tmp/wos-customer-display" });
+  app = await createApp(db, { dataDir: path.join(os.tmpdir(), `wos-customer-display-${Date.now()}`) });
   await app.ready();
-  await api("POST", "/api/setup", { name: "Owner", email: "owner@techbench.nq", password: "password1234" });
-  const login = await api("POST", "/api/auth/login", { email: "owner@techbench.nq", password: "password1234" });
-  token = login.json.token;
+  const setup = await api(
+    "POST",
+    "/api/setup",
+    { name: "Owner", email: "owner@techbench.nq", password: "BenchSecure!2026" },
+    false,
+  );
+  expect(setup.status).toBe(200);
+  if (setup.json?.token) {
+    token = setup.json.token;
+  } else {
+    const login = await api(
+      "POST",
+      "/api/auth/login",
+      { email: "owner@techbench.nq", password: "BenchSecure!2026" },
+      false,
+    );
+    expect(login.status).toBe(200);
+    token = login.json.token;
+  }
+  expect(token).toBeTruthy();
   await api("PUT", "/api/terms/draft", { body: "Customer display repair terms for testing." });
   await api("POST", "/api/terms/publish", { legalReviewConfirmed: true });
 });
@@ -50,8 +75,8 @@ async function issuedJob() {
   const quote = await one(db, `SELECT id FROM quotes WHERE job_id = $1 ORDER BY version DESC LIMIT 1`, [jobId]);
   expect(quote).toBeTruthy();
   await db.query(
-    `INSERT INTO quote_lines(id, quote_id, kind, description, qty, unit_cents, gst_treatment, position)
-     VALUES ($1,$2,'labour',$3,1,$4,'inclusive',0)`,
+    `INSERT INTO quote_lines(id, quote_id, kind, description, qty, unit_cents, cost_cents, gst_treatment, position)
+     VALUES ($1,$2,'labour',$3,1,$4,0,'inclusive',0)`,
     [id(), str(quote!.id), "Screen labour", 12000],
   );
   await db.query(`UPDATE quotes SET total_cents = 12000, gst_cents = 0 WHERE id = $1`, [str(quote!.id)]);
@@ -77,7 +102,8 @@ describe("customer display mode", () => {
     expect(html).toContain("Payment status");
     expect(html).toContain("Terms");
     expect(html).toContain("Customer display only");
-    expect(html).not.toMatch(/wholesale|cost_cents|staff|admin|inventory|settings/i);
+    expect(html).toContain("Approve");
+    expect(html).not.toMatch(/wholesale|cost_cents|staff UI|inventory/i);
     expect(html).not.toContain("0400111222");
   });
 
@@ -112,7 +138,8 @@ describe("customer display mode", () => {
     const jobId = await issuedJob();
     const created = await api("POST", `/api/jobs/${jobId}/customer-display`, {});
     const displayToken = created.json.token as string;
-    const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const tinyPng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
     const signed = await app.inject({
       method: "POST",

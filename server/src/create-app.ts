@@ -157,6 +157,7 @@ import {
   experienceBrief,
   getBoardQuietHours,
   getFaultChips,
+  findDuplicateCustomers,
   listAppointments,
   mergeCustomers,
   publicWaitPage,
@@ -3279,6 +3280,12 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ issue: z.string().min(1) }).parse(request.body);
     return reopenWarrantyJob(db, user, params.id, body.issue);
+  });
+
+  app.get("/api/customers/duplicates", async (request) => {
+    const user = await actor(request);
+    const q = z.object({ customerId: z.string().optional() }).parse(request.query ?? {});
+    return findDuplicateCustomers(db, user, q.customerId);
   });
 
   app.post("/api/customers/merge", async (request) => {

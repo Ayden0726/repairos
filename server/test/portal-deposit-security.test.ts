@@ -25,8 +25,8 @@ beforeAll(async () => {
   db = await openMemory();
   app = await createApp(db, { dataDir: "/tmp/wos-portal-deposit" });
   await app.ready();
-  await api("POST", "/api/setup", { name: "Owner", email: "owner@techbench.nq", password: "password1234" });
-  const login = await api("POST", "/api/auth/login", { email: "owner@techbench.nq", password: "password1234" });
+  await api("POST", "/api/setup", { name: "Owner", email: "owner@techbench.nq", password: "BenchSecure!2026" });
+  const login = await api("POST", "/api/auth/login", { email: "owner@techbench.nq", password: "BenchSecure!2026" });
   token = login.json.token;
 });
 

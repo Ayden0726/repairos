@@ -31,7 +31,7 @@ beforeAll(async () => {
   const setup = await api("POST", "/api/setup", null, {
     name: "Pub Owner",
     email: "pub-owner@example.com",
-    password: "password1234",
+    password: "BenchSecure!2026",
   });
   ownerToken = setup.json.token;
   const rotated = await api("PUT", "/api/website-integration", ownerToken, {

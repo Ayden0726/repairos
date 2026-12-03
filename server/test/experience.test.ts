@@ -23,8 +23,8 @@ async function api(method: string, url: string, body?: unknown) {
 beforeAll(async () => {
   app = await createApp(await openMemory(), { dataDir: "/tmp/wos-experience" });
   await app.ready();
-  await api("POST", "/api/setup", { name: "Owner", email: "owner@techbench.nq", password: "password1234" });
-  const login = await api("POST", "/api/auth/login", { email: "owner@techbench.nq", password: "password1234" });
+  await api("POST", "/api/setup", { name: "Owner", email: "owner@techbench.nq", password: "BenchSecure!2026" });
+  const login = await api("POST", "/api/auth/login", { email: "owner@techbench.nq", password: "BenchSecure!2026" });
   token = login.json.token;
 });
 

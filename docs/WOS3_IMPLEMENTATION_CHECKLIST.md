@@ -92,10 +92,10 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 44–52. Customers, bookings, warranty, signatures, portal, website, comms, notifications
 - [~] Existing customers/calendar/portal/SMS retained
-- [ ] Duplicate merge
+- [x] Duplicate merge (`GET /api/customers/duplicates` + safeguarded merge)
 - [ ] Signature capture redesign
 - [x] Customer display mode (`/d/:token` short-lived tablet sessions)
-- [~] Real email provider wiring (SMTP/Resend/Sendgrid settings API; live adapter verification pending)
+- [x] Real email provider wiring (Resend/SendGrid HTTP + optional SMTP/nodemailer; quote email uses delivery status; live provider verification still external)
 - [~] Notification centre read/unread + mark-all API
 - [x] Website integration settings API + public estimate/contact/refurb endpoints + contract doc
 

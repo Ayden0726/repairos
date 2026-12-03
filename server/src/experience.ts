@@ -313,11 +313,30 @@ export async function mergeCustomers(db: Db, actor: Actor, keepId: string, merge
   await db.tx(async (tx) => {
     await tx.query(`UPDATE jobs SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]);
     await tx.query(`UPDATE payments SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]);
-    await tx.query(`UPDATE appointments SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
-    await tx.query(`UPDATE store_credit SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
-    await tx.query(`UPDATE pos_sales SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
-    await tx.query(`UPDATE invoices SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
-    await tx.query(`UPDATE refurbished_devices SET seller_customer_id = $2 WHERE seller_customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
+
+    // Optional related tables — use savepoints so a missing table cannot abort the merge txn.
+    const optional = [
+      `UPDATE appointments SET customer_id = $2 WHERE customer_id = $1`,
+      `UPDATE store_credit SET customer_id = $2 WHERE customer_id = $1`,
+      `UPDATE pos_sales SET customer_id = $2 WHERE customer_id = $1`,
+      `UPDATE invoices SET customer_id = $2 WHERE customer_id = $1`,
+      `UPDATE refurbished_devices SET seller_customer_id = $2 WHERE seller_customer_id = $1`,
+    ];
+    for (const sql of optional) {
+      const sp = `sp_${id().replace(/[^a-zA-Z0-9]/g, "").slice(0, 12)}`;
+      try {
+        await tx.query(`SAVEPOINT ${sp}`);
+        await tx.query(sql, [mergeId, keepId]);
+        await tx.query(`RELEASE SAVEPOINT ${sp}`);
+      } catch {
+        try {
+          await tx.query(`ROLLBACK TO SAVEPOINT ${sp}`);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
     const phone = str(keep.phone) || str(merge.phone);
     const email = str(keep.email) || str(merge.email);
     const notes = [str(keep.notes), str(merge.notes), `Merged from ${str(merge.name)} (${mergeId})`].filter(Boolean).join("\n");

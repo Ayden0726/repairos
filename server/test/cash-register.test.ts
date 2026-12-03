@@ -34,7 +34,7 @@ beforeAll(async () => {
     payload: JSON.stringify({
       name: "Cash Owner",
       email: "cash-owner@example.com",
-      password: "password1234",
+      password: "BenchSecure!2026",
     }),
   });
   token = JSON.parse(setup.body).token;
