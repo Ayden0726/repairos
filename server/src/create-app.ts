@@ -4105,6 +4105,26 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return web.saveWebsiteIntegration(db, user, body);
   });
 
+  app.get("/api/privacy/retention", async (request) => {
+    await actor(request);
+    const privacy = await import("./privacy-retention.js");
+    return privacy.getRetentionPolicy(db);
+  });
+
+  app.put("/api/privacy/retention", async (request) => {
+    const user = await actor(request);
+    const privacy = await import("./privacy-retention.js");
+    const body = z
+      .object({
+        customerInactiveYears: z.number().int().optional(),
+        devicePhotosDaysAfterHandover: z.number().int().optional(),
+        removeDevicePasscodesDaysAfterHandover: z.number().int().optional(),
+        softDeleteCustomers: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return privacy.saveRetentionPolicy(db, user, body);
+  });
+
   app.get("/api/break-even", async (request) => {
     const user = await actor(request);
     const be = await import("./break-even.js");

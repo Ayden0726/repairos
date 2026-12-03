@@ -116,9 +116,9 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] DPAPI / secure token storage
 - [~] Portal payment security fix
 - [ ] MFA optional
-- [ ] Retention policies UI
+- [~] Retention policies API (owner settings; UI pending)
 - [ ] Offline sync hardening
-- [~] Backup APIs exist; recovery centre UI polish
+- [~] Backup APIs exist; recovery centre UI polish (+ docs/BACKUP_RECOVERY.md)
 
 ## 69–72. Multi-location, shifts, training, help
 - [~] Multi-location flag via business-mode (full data model later)
