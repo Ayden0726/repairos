@@ -10,6 +10,7 @@ import {
   allocateReceipt,
   allowedManualStatuses,
   benchSeconds,
+  can,
   disposalAllowed,
   orderQuoteLines,
   quoteTotals,
@@ -2109,6 +2110,9 @@ export async function handover(db: Db, actor: Actor, jobId: string, input: { col
     const due = finance.money.repairDueCents + finance.money.diagnosticDueCents;
     if (due > 0 && input.balanceAcknowledged !== true) {
       throw new HttpError(409, "The balance is still due. Record the payment, or acknowledge the balance, before handover.");
+    }
+    if (due > 0 && input.balanceAcknowledged === true && !can(actor.role, "payments.take")) {
+      throw new HttpError(403, "Releasing with a balance owing needs counter or manager approval.");
     }
     if (!input.collectorName.trim()) throw new HttpError(400, "Enter who collected the device.");
     const at = nowIso();

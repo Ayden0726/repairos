@@ -4899,17 +4899,66 @@ public partial class QuotesViewModel : ObservableObject
 public partial class PickupViewModel : ObservableObject
 {
     private readonly ApiClient _api;
-    public PickupViewModel(ApiClient api) => _api = api;
+    private readonly AuthSession _session;
+
+    public PickupViewModel(ApiClient api, AuthSession session)
+    {
+        _api = api;
+        _session = session;
+        ApplyPermissions();
+    }
+
     public ObservableCollection<PickupJobDto> Jobs { get; } = new();
     public ObservableCollection<UncollectedStepDto> LadderSteps { get; } = new();
+    public ObservableCollection<PickupDeskMatchDto> LookupMatches { get; } = new();
+    public ObservableCollection<PickupDeskPartDto> DeskParts { get; } = new();
+    public ObservableCollection<string> DeskBlockers { get; } = new();
+
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private string ladderHeader = "";
+    [ObservableProperty] private string lookupQuery = "";
+    [ObservableProperty] private string deskTitle = "";
+    [ObservableProperty] private string identityLine = "";
+    [ObservableProperty] private string deviceLine = "";
+    [ObservableProperty] private string qcLine = "";
+    [ObservableProperty] private string moneyLine = "";
+    [ObservableProperty] private string warrantyLine = "";
+    [ObservableProperty] private string accessoriesLine = "";
+    [ObservableProperty] private string signatureLine = "No pickup signature on file yet.";
+    [ObservableProperty] private string collectorName = "";
+    [ObservableProperty] private string handoverAccessories = "";
+    [ObservableProperty] private string handoverDiscrepancies = "";
+    [ObservableProperty] private string depositAmount = "";
+    [ObservableProperty] private string depositMethod = "cash";
+    [ObservableProperty] private bool balanceAcknowledged;
+    [ObservableProperty] private Visibility deskPanelVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility lookupMatchesVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility canRecordHandoverVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility canTakePaymentVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility balanceAcknowledgementVisibility = Visibility.Collapsed;
+    [ObservableProperty] private bool handoverEnabled;
+    [ObservableProperty] private string handoverGateHint = "";
+    [ObservableProperty] private string? activeDeskJobId;
+    [ObservableProperty] private long deskDueCents;
+    [ObservableProperty] private bool deskCanHandover;
+
+    private string Role => _session.User?.Role ?? "";
+
+    partial void OnBalanceAcknowledgedChanged(bool value) => RefreshHandoverGate();
+    partial void OnCollectorNameChanged(string value) => RefreshHandoverGate();
+
+    private void ApplyPermissions()
+    {
+        CanRecordHandoverVisibility = RoleAccess.Can(Role, "handover.record") ? Visibility.Visible : Visibility.Collapsed;
+        CanTakePaymentVisibility = RoleAccess.Can(Role, "payments.take") ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     [RelayCommand]
     private async Task LoadAsync()
     {
         Error = null;
+        ApplyPermissions();
         try
         {
             var queue = await _api.GetPickupQueueAsync();
@@ -4931,6 +4980,185 @@ public partial class PickupViewModel : ObservableObject
         }
         catch (Exception ex) { Error = ex.Message; }
     }
+
+    [RelayCommand]
+    private async Task LookupDeskAsync()
+    {
+        Error = null;
+        LookupMatches.Clear();
+        if (string.IsNullOrWhiteSpace(LookupQuery))
+        {
+            Error = "Scan or enter ticket #, phone, or customer name.";
+            return;
+        }
+        try
+        {
+            var desk = await _api.GetPickupDeskAsync(LookupQuery.Trim());
+            if (desk.Ambiguous && desk.Matches.Count > 0)
+            {
+                foreach (var m in desk.Matches) LookupMatches.Add(m);
+                LookupMatchesVisibility = Visibility.Visible;
+                DeskPanelVisibility = Visibility.Collapsed;
+                Info = $"{desk.Matches.Count} ready pickups match — pick one below.";
+                return;
+            }
+            LookupMatchesVisibility = Visibility.Collapsed;
+            ApplyDesk(desk);
+        }
+        catch (Exception ex) { Error = ex.Message; DeskPanelVisibility = Visibility.Collapsed; }
+    }
+
+    public async Task SelectDeskMatchAsync(string jobId)
+    {
+        if (string.IsNullOrWhiteSpace(jobId)) return;
+        LookupQuery = jobId;
+        await LookupDeskAsync();
+    }
+
+    public async Task OpenDeskForJobAsync(string jobId)
+    {
+        if (string.IsNullOrWhiteSpace(jobId)) return;
+        LookupQuery = jobId;
+        await LookupDeskAsync();
+    }
+
+    private void ApplyDesk(PickupDeskResponseDto desk)
+    {
+        if (desk.Job is null || desk.Customer is null || desk.Money is null)
+        {
+            Error = "Pickup desk response was incomplete.";
+            DeskPanelVisibility = Visibility.Collapsed;
+            return;
+        }
+        ActiveDeskJobId = desk.Job.Id;
+        DeskTitle = $"{desk.Job.Number} · {desk.Customer.Name}";
+        IdentityLine = $"{desk.Customer.Name} · {desk.Customer.Phone}" +
+            (string.IsNullOrWhiteSpace(desk.Customer.Email) ? "" : $" · {desk.Customer.Email}");
+        DeviceLine =
+            $"{desk.Job.Brand} {desk.Job.Model}".Trim()
+            + (string.IsNullOrWhiteSpace(desk.Job.DeviceType) ? "" : $" · {desk.Job.DeviceType}")
+            + (string.IsNullOrWhiteSpace(desk.Job.Imei) ? "" : $" · IMEI {desk.Job.Imei}")
+            + (string.IsNullOrWhiteSpace(desk.Job.Tray) ? "" : $" · tray {desk.Job.Tray}")
+            + (string.IsNullOrWhiteSpace(desk.Job.Fault) ? "" : $"\nFault: {desk.Job.Fault}");
+        QcLine = desk.Qc?.SummaryLine ?? "QC unknown";
+        MoneyLine = desk.Money.DueCents <= 0
+            ? $"Paid in full · total {Money.Aud(desk.Money.TotalCents)}"
+            : $"Balance due {desk.Money.DueLabel} · paid {Money.Aud(desk.Money.PaidCents)} · total {Money.Aud(desk.Money.TotalCents)}";
+        WarrantyLine = desk.Warranty is null
+            ? ""
+            : $"Warranty {desk.Warranty.Summary}"
+            + (desk.Warranty.Fitted.Count > 0 ? " · fitted " + string.Join(", ", desk.Warranty.Fitted.Select(f => f.Name)) : "");
+        AccessoriesLine = string.IsNullOrWhiteSpace(desk.Job.Accessories)
+            ? (string.IsNullOrWhiteSpace(desk.Job.Damage) ? "No accessories / damage notes on intake." : $"Damage noted: {desk.Job.Damage}")
+            : desk.Job.Accessories + (string.IsNullOrWhiteSpace(desk.Job.Damage) ? "" : $" · Damage: {desk.Job.Damage}");
+        HandoverAccessories = desk.Job.Accessories;
+        CollectorName = desk.Customer.Name;
+        DepositAmount = desk.Money.DueCents > 0 ? (desk.Money.DueCents / 100m).ToString("0.00") : "";
+        BalanceAcknowledged = false;
+        BalanceAcknowledgementVisibility = desk.BalanceMustAcknowledge && RoleAccess.Can(Role, "handover.record")
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        DeskParts.Clear();
+        foreach (var p in desk.Parts) DeskParts.Add(p);
+        DeskBlockers.Clear();
+        foreach (var b in desk.Blockers) DeskBlockers.Add(b);
+        SignatureLine = desk.PickupSignature is null
+            ? "No pickup signature on file yet."
+            : $"Signed by {desk.PickupSignature.SignerName} · {desk.PickupSignature.SignedAt} ({desk.PickupSignature.Method})";
+        DeskDueCents = desk.Money.DueCents;
+        DeskCanHandover = desk.CanHandover;
+        DeskPanelVisibility = Visibility.Visible;
+        Info = desk.CanHandover ? "Ready for handover when identity, payment, and signature are complete." : "Resolve blockers before release.";
+        RefreshHandoverGate();
+    }
+
+    private void RefreshHandoverGate()
+    {
+        if (!RoleAccess.Can(Role, "handover.record"))
+        {
+            HandoverEnabled = false;
+            HandoverGateHint = "Handover needs counter, manager, or owner permission.";
+            return;
+        }
+        var unpaidBlocked = DeskDueCents > 0 && !BalanceAcknowledged;
+        var idMissing = string.IsNullOrWhiteSpace(ActiveDeskJobId);
+        var collectorMissing = string.IsNullOrWhiteSpace(CollectorName);
+        HandoverEnabled = DeskCanHandover && !unpaidBlocked && !idMissing && !collectorMissing;
+        if (!DeskCanHandover)
+            HandoverGateHint = DeskBlockers.Count > 0 ? string.Join(" ", DeskBlockers) : "Pickup is blocked.";
+        else if (unpaidBlocked)
+            HandoverGateHint = "Record payment, or tick authorised release with balance owing.";
+        else if (collectorMissing)
+            HandoverGateHint = "Enter who is collecting the device.";
+        else
+            HandoverGateHint = HandoverEnabled ? "Release device after signature." : "";
+    }
+
+    [RelayCommand]
+    private async Task TakeDeskDepositAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ActiveDeskJobId)) return;
+        if (!RoleAccess.Can(Role, "payments.take")) { Error = "You cannot take payments with this login."; return; }
+        if (!decimal.TryParse(DepositAmount, out var dollars) || dollars <= 0)
+        {
+            Error = "Enter a deposit amount.";
+            return;
+        }
+        try
+        {
+            var cents = (long)Math.Round(dollars * 100m);
+            await _api.TakeDepositAsync(ActiveDeskJobId, cents, DepositMethod);
+            Info = "Payment recorded.";
+            await LookupDeskAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task PickupSigningLinkAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ActiveDeskJobId)) return;
+        try
+        {
+            var link = await _api.SigningLinkAsync(ActiveDeskJobId, "pickup");
+            Info = link.LocalOnly ? $"Pickup signing link: {link.Url}" : $"Send customer: {link.Url}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task HandoverDeskAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ActiveDeskJobId)) return;
+        if (!RoleAccess.Can(Role, "handover.record")) { Error = "You cannot record handover with this login."; return; }
+        if (string.IsNullOrWhiteSpace(CollectorName.Trim()))
+        {
+            Error = "Enter who is collecting the device.";
+            return;
+        }
+        RefreshHandoverGate();
+        if (!HandoverEnabled)
+        {
+            Error = HandoverGateHint.Length > 0 ? HandoverGateHint : "Handover is blocked.";
+            return;
+        }
+        try
+        {
+            await _api.HandoverAsync(
+                ActiveDeskJobId,
+                CollectorName.Trim(),
+                HandoverAccessories.Trim(),
+                HandoverDiscrepancies.Trim(),
+                BalanceAcknowledged);
+            Info = "Handed over — device collected.";
+            DeskPanelVisibility = Visibility.Collapsed;
+            ActiveDeskJobId = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public void SetLookupFromScan(string code) => LookupQuery = code;
 
     public async Task ContactAsync(string jobId, string kind)
     {

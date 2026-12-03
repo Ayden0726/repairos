@@ -4,21 +4,118 @@
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <ScrollViewer Padding="16">
-    <StackPanel Spacing="12" MaxWidth="900">
+    <StackPanel Spacing="12" MaxWidth="980">
       <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4">
-          <TextBlock Text="Ready for collection" FontSize="24" FontWeight="SemiBold" />
-          <TextBlock Text="Ready date, contact attempts, and next follow-up (Australia/Brisbane). Flagged after 14 days for owner review — never auto-sold, stripped, or recycled."
+          <TextBlock Text="Device pickup" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Text="Scan or search a ready ticket, verify identity and QC, take payment, capture pickup signature, then hand over."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
-        <Button Grid.Column="1" Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
+        <Button Grid.Column="1" Content="Refresh queue" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
       </Grid>
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopAccentBrush}"
+              BorderThickness="2" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Pickup desk" FontWeight="SemiBold" FontSize="16" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Ticket # · phone · name · scan" Text="{x:Bind ViewModel.LookupQuery, Mode=TwoWay}" Width="360" />
+            <Button Content="Look up" Command="{x:Bind ViewModel.LookupDeskCommand}" VerticalAlignment="Bottom"
+                    Style="{StaticResource AccentButtonStyle}" />
+          </StackPanel>
+          <ListView ItemsSource="{x:Bind ViewModel.LookupMatches, Mode=OneWay}" MaxHeight="120"
+                    IsItemClickEnabled="True" ItemClick="Match_Click" SelectionMode="None"
+                    Visibility="{x:Bind ViewModel.LookupMatchesVisible, Mode=OneWay}">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:PickupDeskMatchDto">
+                <TextBlock Text="{x:Bind DisplayLine}" Padding="0,4" />
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14"
+              Visibility="{x:Bind ViewModel.DeskPanelVisibility, Mode=OneWay}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{x:Bind ViewModel.DeskTitle, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="6">
+              <TextBlock Text="Identity" FontWeight="SemiBold" />
+              <TextBlock Text="{x:Bind ViewModel.IdentityLine, Mode=OneWay}" TextWrapping="Wrap" />
+              <TextBlock Text="Device" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <TextBlock Text="{x:Bind ViewModel.DeviceLine, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" />
+              <TextBlock Text="Accessories / condition" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <TextBlock Text="{x:Bind ViewModel.AccessoriesLine, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" />
+            </StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Text="QC" FontWeight="SemiBold" />
+              <TextBlock Text="{x:Bind ViewModel.QcLine, Mode=OneWay}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{x:Bind ViewModel.DeskBlockers, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" Foreground="{ThemeResource WorkshopDangerBrush}" FontSize="12" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Balance" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <TextBlock Text="{x:Bind ViewModel.MoneyLine, Mode=OneWay}" FontSize="14" />
+              <TextBlock Text="Warranty" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <TextBlock Text="{x:Bind ViewModel.WarrantyLine, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" />
+              <ListView ItemsSource="{x:Bind ViewModel.DeskParts, Mode=OneWay}" MaxHeight="100" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:PickupDeskPartDto">
+                    <TextBlock Text="{x:Bind DisplayLine}" FontSize="12" />
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Grid>
+
+          <TextBlock Text="{x:Bind ViewModel.SignatureLine, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CanTakePaymentVisibility, Mode=OneWay}">
+            <TextBlock Text="Payment" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Header="Amount $" Width="120" Text="{x:Bind ViewModel.DepositAmount, Mode=TwoWay}" />
+              <ComboBox Header="Method" Width="120" SelectedValue="{x:Bind ViewModel.DepositMethod, Mode=TwoWay}" SelectedValuePath="Tag">
+                <ComboBoxItem Content="Cash" Tag="cash" IsSelected="True" />
+                <ComboBoxItem Content="Card" Tag="card" />
+                <ComboBoxItem Content="Transfer" Tag="transfer" />
+              </ComboBox>
+              <Button Content="Record payment" Command="{x:Bind ViewModel.TakeDeskDepositCommand}" VerticalAlignment="Bottom" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CanRecordHandoverVisibility, Mode=OneWay}">
+            <TextBlock Text="Handover" FontWeight="SemiBold" />
+            <Button Content="Pickup signature link" Command="{x:Bind ViewModel.PickupSigningLinkCommand}" HorizontalAlignment="Left" />
+            <TextBox Header="Collected by" Text="{x:Bind ViewModel.CollectorName, Mode=TwoWay}" />
+            <TextBox Header="Accessories returned" Text="{x:Bind ViewModel.HandoverAccessories, Mode=TwoWay}" />
+            <TextBox Header="Discrepancies" Text="{x:Bind ViewModel.HandoverDiscrepancies, Mode=TwoWay}" AcceptsReturn="True" Height="60" />
+            <CheckBox Content="Authorised release with balance owing (manager/counter approval)"
+                      IsChecked="{x:Bind ViewModel.BalanceAcknowledged, Mode=TwoWay}"
+                      Visibility="{x:Bind ViewModel.BalanceAcknowledgementVisible, Mode=OneWay}" />
+            <TextBlock Text="{x:Bind ViewModel.HandoverGateHint, Mode=OneWay}" FontSize="12"
+                       Foreground="{ThemeResource WorkshopWarningBrush}" TextWrapping="Wrap" />
+            <Button Content="Complete handover" Command="{x:Bind ViewModel.HandoverDeskCommand}"
+                    IsEnabled="{x:Bind ViewModel.HandoverEnabled, Mode=OneWay}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="10" Padding="14">
@@ -45,6 +142,7 @@
         </StackPanel>
       </Border>
 
+      <TextBlock Text="Ready queue" FontWeight="SemiBold" FontSize="16" />
       <ListView ItemsSource="{x:Bind ViewModel.Jobs, Mode=OneWay}" SelectionMode="None">
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="models:PickupJobDto">
@@ -61,7 +159,8 @@
                              Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="6">
-                  <Button Content="Open" Tag="{x:Bind Id}" Click="Open_Click" Padding="10,4" Style="{StaticResource AccentButtonStyle}" />
+                  <Button Content="Start pickup" Tag="{x:Bind Id}" Click="StartPickup_Click" Padding="10,4" Style="{StaticResource AccentButtonStyle}" />
+                  <Button Content="Full ticket" Tag="{x:Bind Id}" Click="Open_Click" Padding="10,4" />
                   <Button Content="SMS nudge" Tag="{x:Bind Id}" Click="Sms_Click" Padding="10,4" />
                   <Button Content="Called" Tag="{x:Bind Id}" Click="Call_Click" Padding="10,4" />
                   <Button Content="Voicemail" Tag="{x:Bind Id}" Click="Vm_Click" Padding="10,4" />

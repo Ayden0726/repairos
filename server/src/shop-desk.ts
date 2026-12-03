@@ -226,6 +226,181 @@ export async function pickupQueue(db: Db) {
   };
 }
 
+export async function pickupDeskLookup(db: Db, actor: Actor, query: string) {
+  if (!can(actor.role, "handover.record") && !can(actor.role, "payments.take")) {
+    throw new HttpError(403, "Pickup desk is for counter, manager, and owner roles.");
+  }
+  const q = query.trim();
+  if (!q) throw new HttpError(400, "Enter a ticket number, scan, phone, or customer name.");
+
+  const loadJobRow = async (row: Record<string, unknown>) => {
+    const jobId = str(row.id);
+    const { jobMoney } = await import("./readmodel.js");
+    const finance = await jobMoney(db, row);
+    const due = finance.money.repairDueCents + finance.money.diagnosticDueCents;
+    const paid =
+      finance.money.totalCents - finance.money.repairDueCents - finance.money.diagnosticDueCents;
+    const items = await many(db, `SELECT * FROM checklist_items WHERE job_id = $1 AND phase = 'post'`, [jobId]);
+    const { summarisePostQc } = await import("./qc-gate.js");
+    const qc = summarisePostQc(items);
+    const exception = row.ready_exception ? str(row.ready_exception) : "";
+    const qcClear = Boolean(exception) || (qc.failed === 0 && qc.pending === 0 && qc.total > 0);
+    const blockers: string[] = [];
+    if (str(row.status) !== "ready_for_pickup") {
+      blockers.push(`Status is ${str(row.status)} — only ready_for_pickup can be released.`);
+    }
+    if (qc.failed > 0 && !exception) {
+      blockers.push(`Post-repair checks failed: ${qc.failLabels.join(", ")}.`);
+    }
+    if ((qc.pending > 0 || qc.total === 0) && !exception) {
+      blockers.push("Finish post-repair QC or record an authorised exception.");
+    }
+    const warranty = await warrantyForJob(db, jobId);
+    const pickupSig = await one(
+      db,
+      `SELECT signer_name, signed_at, method FROM signatures WHERE job_id = $1 AND document = 'pickup' ORDER BY signed_at DESC LIMIT 1`,
+      [jobId],
+    );
+    const fitted = await many(
+      db,
+      `SELECT p.name, p.sku, r.qty, r.status FROM reservations r JOIN parts p ON p.id = r.part_id
+       WHERE r.job_id = $1 AND r.status IN ('reserved','fitted','consumed')`,
+      [jobId],
+    );
+    return {
+      job: {
+        id: jobId,
+        number: str(row.number),
+        status: str(row.status),
+        brand: str(row.brand),
+        model: str(row.model),
+        deviceType: row.device_type ? str(row.device_type) : null,
+        imei: row.imei ? str(row.imei) : null,
+        serialNumber: row.serial_number ? str(row.serial_number) : null,
+        tray: row.tray ? str(row.tray) : null,
+        accessories: row.accessories ? str(row.accessories) : "",
+        damage: row.damage ? str(row.damage) : "",
+        fault: row.fault ? str(row.fault) : "",
+        readyException: exception || null,
+      },
+      customer: {
+        id: str(row.customer_id),
+        name: str(row.customer_name),
+        phone: row.customer_phone ? str(row.customer_phone) : "",
+        email: row.customer_email ? str(row.customer_email) : "",
+      },
+      qc: {
+        total: qc.total,
+        pending: qc.pending,
+        failed: qc.failed,
+        satisfied: qc.satisfied,
+        failLabels: qc.failLabels,
+        exception: exception || null,
+        clear: qcClear,
+      },
+      money: {
+        dueCents: due,
+        dueLabel: formatAud(due),
+        totalCents: finance.money.totalCents,
+        paidCents: Math.max(0, paid),
+      },
+      warranty: {
+        days: warranty.warrantyDays,
+        startsOn: warranty.startsOn,
+        endsOn: warranty.endsOn,
+        daysLeft: warranty.daysLeft,
+        active: warranty.active,
+        fitted: warranty.fitted,
+        summary:
+          warranty.startsOn === null
+            ? `${warranty.warrantyDays} days from handover`
+            : warranty.active
+              ? `${warranty.daysLeft} day(s) left`
+              : warranty.endsOn
+                ? `Ended ${warranty.endsOn}`
+                : `${warranty.warrantyDays} days`,
+      },
+      parts: fitted.map((part) => ({
+        name: str(part.name),
+        sku: str(part.sku),
+        qty: num(part.qty),
+        status: str(part.status),
+      })),
+      pickupSignature: pickupSig
+        ? {
+            signerName: str(pickupSig.signer_name),
+            signedAt: str(pickupSig.signed_at),
+            method: str(pickupSig.method),
+          }
+        : null,
+      canHandover: blockers.length === 0,
+      blockers,
+      balanceMustAcknowledge: due > 0,
+    };
+  };
+
+  let job = await one(
+    db,
+    `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email
+     FROM jobs j JOIN customers c ON c.id = j.customer_id
+     WHERE j.id = $1 OR j.number = $1`,
+    [q],
+  );
+
+  if (!job) {
+    const digits = q.replace(/\D/g, "");
+    if (digits.length >= 6) {
+      const phoneRows = await many(
+        db,
+        `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email
+         FROM jobs j JOIN customers c ON c.id = j.customer_id
+         WHERE j.status = 'ready_for_pickup'
+           AND regexp_replace(c.phone, '[^0-9]', '', 'g') LIKE $1
+         ORDER BY j.updated_at DESC LIMIT 8`,
+        [`%${digits.slice(-9)}%`],
+      );
+      if (phoneRows.length === 1) job = phoneRows[0]!;
+      else if (phoneRows.length > 1) {
+        return {
+          ambiguous: true,
+          matches: phoneRows.map((row) => ({
+            id: str(row.id),
+            number: str(row.number),
+            customerName: str(row.customer_name),
+            device: `${str(row.brand)} ${str(row.model)}`.trim(),
+          })),
+        };
+      }
+    }
+  }
+
+  if (!job) {
+    const nameRows = await many(
+      db,
+      `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email
+       FROM jobs j JOIN customers c ON c.id = j.customer_id
+       WHERE j.status = 'ready_for_pickup' AND lower(c.name) LIKE $1
+       ORDER BY j.updated_at DESC LIMIT 8`,
+      [`%${q.toLowerCase()}%`],
+    );
+    if (nameRows.length === 1) job = nameRows[0]!;
+    else if (nameRows.length > 1) {
+      return {
+        ambiguous: true,
+        matches: nameRows.map((row) => ({
+          id: str(row.id),
+          number: str(row.number),
+          customerName: str(row.customer_name),
+          device: `${str(row.brand)} ${str(row.model)}`.trim(),
+        })),
+      };
+    }
+  }
+
+  if (!job) throw new HttpError(404, "No ready pickup found for that scan or search.");
+  return loadJobRow(job);
+}
+
 export async function recordPickupContact(
   db: Db,
   actor: Actor,

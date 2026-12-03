@@ -63,6 +63,7 @@ public static class ShellNavigation
             nameof(NewJobPage) => ("Main workspace", "New ticket"),
             nameof(JobsPage) => ("Main workspace", "Repairs"),
             nameof(JobDetailPage) => ("Main workspace", "Repairs"),
+            nameof(BenchJobSheetPage) => ("Main workspace", "Bench job sheet"),
             nameof(QuotesPage) => ("Main workspace", "Quotes"),
             nameof(QuoteBuilderPage) => ("Main workspace", "Quote builder"),
             nameof(PosPage) => ("Main workspace", "Point of sale"),
@@ -89,6 +90,7 @@ public static class ShellNavigation
         string? detail = pageType switch
         {
             Type t when t == typeof(JobDetailPage) => string.IsNullOrWhiteSpace(param as string) ? "Job" : $"Job {ShortId(param as string)}",
+            Type t when t == typeof(BenchJobSheetPage) => string.IsNullOrWhiteSpace(param as string) ? "Bench" : $"Bench {ShortId(param as string)}",
             Type t when t == typeof(QuoteBuilderPage) => string.IsNullOrWhiteSpace(param as string) ? "Quote" : $"Quote · {ShortId(param as string)}",
             Type t when t == typeof(CustomersPage) && param is string s && !string.IsNullOrWhiteSpace(s) => s.Trim(),
             _ => null,
@@ -96,6 +98,8 @@ public static class ShellNavigation
 
         if (pageType == typeof(JobDetailPage) && !string.IsNullOrWhiteSpace(detail))
             page = "Job detail";
+        if (pageType == typeof(BenchJobSheetPage) && !string.IsNullOrWhiteSpace(detail))
+            page = "Bench job sheet";
 
         return (section, page, detail);
     }

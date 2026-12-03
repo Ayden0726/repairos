@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using WorkshopOS.Client.Models;
+using WorkshopOS.Client.Services;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -10,10 +11,12 @@ namespace WorkshopOS.Client.Views;
 public sealed partial class JobsPage : Page
 {
     public JobsViewModel ViewModel { get; }
+    private readonly AuthSession _session;
 
     public JobsPage()
     {
         ViewModel = App.Services.GetRequiredService<JobsViewModel>();
+        _session = App.Services.GetRequiredService<AuthSession>();
         InitializeComponent();
         Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
     }
@@ -44,13 +47,13 @@ public sealed partial class JobsPage : Page
     private void Jobs_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not JobRowDto job) return;
-        Frame?.Navigate(typeof(JobDetailPage), job.Id);
+        JobNavigation.OpenJob(Frame, _session.User?.Role, job.Id);
     }
 
     private void BoardCard_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not BoardCardDto card || !card.IsJob) return;
-        Frame?.Navigate(typeof(JobDetailPage), card.Id);
+        JobNavigation.OpenJob(Frame, _session.User?.Role, card.Id);
     }
 
     private async void Move_Click(object sender, RoutedEventArgs e)

@@ -224,6 +224,7 @@ import {
   customerHistory,
   listQuoteTemplates,
   lostAndFound,
+  pickupDeskLookup,
   pickupQueue,
   promiseNudges,
   recordPickupContact,
@@ -1847,6 +1848,12 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.get("/api/quote-enquiries", async (request) => {
     const user = await actor(request);
     return listPublicEnquiries(db, user);
+  });
+
+  app.get("/api/pickup-desk", async (request) => {
+    const user = await actor(request);
+    const q = str((request.query as { q?: string }).q);
+    return pickupDeskLookup(db, user, q);
   });
 
   app.get("/api/pickup-queue", async (request) => {

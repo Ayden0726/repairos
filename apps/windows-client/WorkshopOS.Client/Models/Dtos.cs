@@ -1787,6 +1787,117 @@ public sealed class PickupQueueDto
     [JsonPropertyName("timezone")] public string? Timezone { get; set; }
 }
 
+public sealed class PickupDeskMatchDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+
+    public string DisplayLine => $"{Number} · {CustomerName} · {Device}";
+}
+
+public sealed class PickupDeskResponseDto
+{
+    [JsonPropertyName("ambiguous")] public bool Ambiguous { get; set; }
+    [JsonPropertyName("matches")] public List<PickupDeskMatchDto> Matches { get; set; } = new();
+    [JsonPropertyName("job")] public PickupDeskJobDto? Job { get; set; }
+    [JsonPropertyName("customer")] public PickupDeskCustomerDto? Customer { get; set; }
+    [JsonPropertyName("qc")] public PickupDeskQcDto? Qc { get; set; }
+    [JsonPropertyName("money")] public PickupDeskMoneyDto? Money { get; set; }
+    [JsonPropertyName("warranty")] public PickupDeskWarrantyDto? Warranty { get; set; }
+    [JsonPropertyName("parts")] public List<PickupDeskPartDto> Parts { get; set; } = new();
+    [JsonPropertyName("pickupSignature")] public PickupDeskSignatureDto? PickupSignature { get; set; }
+    [JsonPropertyName("canHandover")] public bool CanHandover { get; set; }
+    [JsonPropertyName("blockers")] public List<string> Blockers { get; set; } = new();
+    [JsonPropertyName("balanceMustAcknowledge")] public bool BalanceMustAcknowledge { get; set; }
+}
+
+public sealed class PickupDeskJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("deviceType")] public string? DeviceType { get; set; }
+    [JsonPropertyName("imei")] public string? Imei { get; set; }
+    [JsonPropertyName("serialNumber")] public string? SerialNumber { get; set; }
+    [JsonPropertyName("tray")] public string? Tray { get; set; }
+    [JsonPropertyName("accessories")] public string Accessories { get; set; } = "";
+    [JsonPropertyName("damage")] public string Damage { get; set; } = "";
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
+    [JsonPropertyName("readyException")] public string? ReadyException { get; set; }
+}
+
+public sealed class PickupDeskCustomerDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("phone")] public string Phone { get; set; } = "";
+    [JsonPropertyName("email")] public string Email { get; set; } = "";
+}
+
+public sealed class PickupDeskQcDto
+{
+    [JsonPropertyName("total")] public int Total { get; set; }
+    [JsonPropertyName("pending")] public int Pending { get; set; }
+    [JsonPropertyName("failed")] public int Failed { get; set; }
+    [JsonPropertyName("satisfied")] public int Satisfied { get; set; }
+    [JsonPropertyName("failLabels")] public List<string> FailLabels { get; set; } = new();
+    [JsonPropertyName("exception")] public string? Exception { get; set; }
+    [JsonPropertyName("clear")] public bool Clear { get; set; }
+
+    public string SummaryLine =>
+        Exception is not null ? $"QC excepted: {Exception}"
+        : Clear ? $"{Satisfied}/{Total} post-repair checks passed"
+        : Failed > 0 ? $"{Failed} failed · {Pending} pending"
+        : $"{Pending} post-repair checks still open";
+}
+
+public sealed class PickupDeskMoneyDto
+{
+    [JsonPropertyName("dueCents")] public long DueCents { get; set; }
+    [JsonPropertyName("dueLabel")] public string DueLabel { get; set; } = "";
+    [JsonPropertyName("totalCents")] public long TotalCents { get; set; }
+    [JsonPropertyName("paidCents")] public long PaidCents { get; set; }
+}
+
+public sealed class PickupDeskWarrantyDto
+{
+    [JsonPropertyName("days")] public int Days { get; set; }
+    [JsonPropertyName("startsOn")] public string? StartsOn { get; set; }
+    [JsonPropertyName("endsOn")] public string? EndsOn { get; set; }
+    [JsonPropertyName("daysLeft")] public int? DaysLeft { get; set; }
+    [JsonPropertyName("active")] public bool Active { get; set; }
+    [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+    [JsonPropertyName("fitted")] public List<WarrantyPartDto> Fitted { get; set; } = new();
+}
+
+public sealed class WarrantyPartDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("qty")] public int Qty { get; set; }
+}
+
+public sealed class PickupDeskPartDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("qty")] public int Qty { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+
+    public string DisplayLine => $"{Name} · {Sku} × {Qty} · {Status}";
+}
+
+public sealed class PickupDeskSignatureDto
+{
+    [JsonPropertyName("signerName")] public string SignerName { get; set; } = "";
+    [JsonPropertyName("signedAt")] public string SignedAt { get; set; } = "";
+    [JsonPropertyName("method")] public string Method { get; set; } = "";
+}
+
 public sealed class PickupJobDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";

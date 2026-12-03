@@ -74,9 +74,9 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Job detail TabView
 - [x] Kanban repair board (JobsPage board/table toggle; allowed transitions only)
 - [x] Intake wizard redesign (7-step New Ticket: customer → device → fault → condition → quote/fee → terms → create)
-- [ ] Technician full-screen job sheet
+- [x] Technician full-screen job sheet (`BenchJobSheetPage` reuses `JobDetailViewModel`; tech/trainee routes via `JobNavigation`; manager+ may open; full ticket link)
 - [x] QC gate enforcement polish
-- [ ] Pickup streamlining
+- [x] Pickup streamlining (`GET /api/pickup-desk`, WinUI pickup desk panel on `PickupPage`: lookup/scan, identity/QC/balance/warranty/parts, payment + signature link + gated handover with balance acknowledgement; server blocks unpaid release without `payments.take` approval)
 
 ## 33–36. POS, Square, portal payments, cash
 - [~] Existing POS + Square retained

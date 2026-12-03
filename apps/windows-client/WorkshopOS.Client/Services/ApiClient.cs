@@ -419,8 +419,19 @@ public sealed class ApiClient
 
     public Task MarkReadyAsync(string jobId) => PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/ready", new { });
 
-    public Task HandoverAsync(string jobId, string collectorName, bool balanceAcknowledged = false) =>
-        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/handover", new { collectorName, accessories = "", discrepancies = "", balanceAcknowledged });
+    public Task HandoverAsync(
+        string jobId,
+        string collectorName,
+        string accessories = "",
+        string discrepancies = "",
+        bool balanceAcknowledged = false) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/handover", new
+        {
+            collectorName,
+            accessories,
+            discrepancies,
+            balanceAcknowledged,
+        });
 
     public Task FitPartAsync(string jobId, string partId, int qty = 1) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/fit", new { partId, qty });
@@ -671,6 +682,9 @@ public sealed class ApiClient
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote-template", new { templateId });
 
     public Task<PickupQueueDto> GetPickupQueueAsync() => GetAsync<PickupQueueDto>("/api/pickup-queue");
+
+    public Task<PickupDeskResponseDto> GetPickupDeskAsync(string q) =>
+        GetAsync<PickupDeskResponseDto>($"/api/pickup-desk?q={Uri.EscapeDataString(q)}");
 
     public Task RecordPickupContactAsync(string jobId, string kind, string? note = null) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/pickup-contact", new { kind, note });

@@ -194,7 +194,7 @@ public sealed partial class ShellPage : Page
     private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
     {
         if (e.SourcePageType is null) return;
-        if (e.SourcePageType == typeof(JobDetailPage) || e.SourcePageType == typeof(SettingsPage)) return;
+        if (e.SourcePageType == typeof(JobDetailPage) || e.SourcePageType == typeof(BenchJobSheetPage) || e.SourcePageType == typeof(SettingsPage)) return;
         ViewModel.SetBreadcrumbForPage(e.SourcePageType, e.Parameter);
     }
 

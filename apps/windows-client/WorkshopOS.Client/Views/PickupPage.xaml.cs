@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -19,6 +20,18 @@ public sealed partial class PickupPage : Page
     {
         if (sender is Button { Tag: string id })
             Frame?.Navigate(typeof(JobDetailPage), id);
+    }
+
+    private async void StartPickup_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.OpenDeskForJobAsync(id);
+    }
+
+    private async void Match_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PickupDeskMatchDto match)
+            await ViewModel.SelectDeskMatchAsync(match.Id);
     }
 
     private async void Sms_Click(object sender, RoutedEventArgs e)

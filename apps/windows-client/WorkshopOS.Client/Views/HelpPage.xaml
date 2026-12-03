@@ -83,7 +83,8 @@
           <TextBlock Style="{StaticResource WorkshopBody}" Text="F3 — New repair" />
           <TextBlock Style="{StaticResource WorkshopBody}" Text="F4 — Point of Sale" />
           <TextBlock Style="{StaticResource WorkshopBody}" Text="F6 — Inventory lookup" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F8 — Device pickup" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F8 — Device pickup (desk lookup, payment, signature, handover)" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Technicians — home / tech board open the bench job sheet; use Full ticket for quotes and payments." />
           <TextBlock Style="{StaticResource WorkshopBody}" Text="F9 — Checkout" />
           <TextBlock Style="{StaticResource WorkshopBody}" Text="F12 — Lock workstation" />
           <TextBlock Style="{StaticResource WorkshopCaption}"

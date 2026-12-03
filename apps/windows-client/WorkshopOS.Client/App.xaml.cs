@@ -66,6 +66,7 @@ public partial class App : Application
         sc.AddTransient<QuotesPage>();
         sc.AddTransient<QuoteBuilderPage>();
         sc.AddTransient<JobDetailPage>();
+        sc.AddTransient<BenchJobSheetPage>();
         sc.AddTransient<NewJobPage>();
         sc.AddTransient<CustomersPage>();
         sc.AddTransient<InventoryPage>();
