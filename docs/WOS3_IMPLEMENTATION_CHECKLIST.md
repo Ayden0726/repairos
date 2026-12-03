@@ -105,7 +105,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 58–62. Hardware, workstations, settings, setup wizard, AU config
 - [~] Print centre / printers exist
-- [ ] Workstation profiles
+- [~] Workstation profiles API (owner/front_counter/bench/inventory/kiosk)
 - [ ] Searchable settings categories
 - [ ] First-run wizard refresh
 - [~] AUD / Brisbane / ABN / GST settings exist
