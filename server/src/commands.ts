@@ -401,13 +401,13 @@ export async function createCustomer(db: Db, input: { name: string; phone?: stri
   return customerId;
 }
 
-export async function searchCustomers(db: Db, q: string) {
+export async function searchCustomers(db: Db, q: string, limit = 50, offset = 0) {
   const like = `%${q.trim()}%`;
   return many(
     db,
     `SELECT * FROM customers WHERE name ILIKE $1 OR phone ILIKE $1 OR email ILIKE $1
-     OR id IN (SELECT customer_id FROM jobs WHERE number ILIKE $1) ORDER BY name LIMIT 50`,
-    [like],
+     OR id IN (SELECT customer_id FROM jobs WHERE number ILIKE $1) ORDER BY name LIMIT $2 OFFSET $3`,
+    [like, limit, offset],
   );
 }
 

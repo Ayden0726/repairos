@@ -3009,6 +3009,15 @@ public sealed class BreakEvenSaveResultDto
     [JsonPropertyName("calculation")] public BreakEvenCalculationDto Calculation { get; set; } = new();
 }
 
+public sealed class RetentionPolicyDto
+{
+    [JsonPropertyName("customerInactiveYears")] public int CustomerInactiveYears { get; set; }
+    [JsonPropertyName("devicePhotosDaysAfterHandover")] public int DevicePhotosDaysAfterHandover { get; set; }
+    [JsonPropertyName("removeDevicePasscodesDaysAfterHandover")] public int RemoveDevicePasscodesDaysAfterHandover { get; set; }
+    [JsonPropertyName("softDeleteCustomers")] public bool SoftDeleteCustomers { get; set; }
+    [JsonPropertyName("note")] public string Note { get; set; } = "";
+}
+
 public sealed class WebsiteIntegrationSettingsDto
 {
     [JsonPropertyName("enabled")] public bool Enabled { get; set; }

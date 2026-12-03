@@ -625,8 +625,14 @@ function escapeBoardHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }
 
-export async function listQuotesDeck(db: Db, statusFilter?: string) {
+export async function listQuotesDeck(
+  db: Db,
+  statusFilter?: string,
+  pagination?: { limit: number; offset: number },
+) {
   const today = brisbaneToday();
+  const limit = pagination?.limit ?? 200;
+  const offset = pagination?.offset ?? 0;
   const rows = await many(
     db,
     `SELECT j.id AS job_id, j.number, j.status AS job_status, j.brand, j.model, j.fault, j.promised_on, j.parts_eta, j.next_action, j.created_at AS job_created,
@@ -648,7 +654,8 @@ export async function listQuotesDeck(db: Db, statusFilter?: string) {
          ELSE 3
        END,
        j.updated_at DESC
-     LIMIT 200`,
+     LIMIT $1 OFFSET $2`,
+    [limit, offset],
   );
   const mapped = rows.map((row) => {
     const expiresOn = row.expires_on ? str(row.expires_on) : null;
@@ -692,7 +699,7 @@ export async function listQuotesDeck(db: Db, statusFilter?: string) {
           : filter === "accepted"
             ? mapped.filter((row) => row.quoteStatus === "approved")
             : mapped.filter((row) => row.quoteStatus === filter);
-  return { quotes: filtered };
+  return { quotes: filtered, limit, offset };
 }
 
 /** Duplicate an existing quote into a new draft ticket (customer + device + lines). */

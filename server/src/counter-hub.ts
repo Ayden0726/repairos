@@ -381,7 +381,10 @@ export function photoPrompts() {
   return { prompts: PHOTO_PROMPTS };
 }
 
-export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: string; lowOnly?: boolean }) {
+export async function inventoryBrowse(
+  db: Db,
+  opts?: { q?: string; model?: string; lowOnly?: boolean; limit?: number; offset?: number },
+) {
   const q = (opts?.q ?? "").trim();
   const model = (opts?.model ?? "").trim();
   const params: unknown[] = [];
@@ -395,13 +398,16 @@ export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: strin
     where += ` AND p.models ILIKE $${params.length}`;
   }
   if (opts?.lowOnly) where += ` AND (p.on_hand - p.reserved) <= p.reorder_point`;
+  const limit = opts?.limit ?? 300;
+  const offset = opts?.offset ?? 0;
+  params.push(limit, offset);
   const rows = await many(
     db,
     `SELECT p.*, sl.code AS location_code
      FROM parts p
      LEFT JOIN storage_locations sl ON sl.id = p.location_id
      ${where}
-     ORDER BY p.name LIMIT 300`,
+     ORDER BY p.name LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
   const parts = [];
@@ -430,7 +436,7 @@ export async function inventoryBrowse(db: Db, opts?: { q?: string; model?: strin
       low: num(row.on_hand) - num(row.reserved) <= num(row.reorder_point),
     });
   }
-  return { parts };
+  return { parts, limit, offset };
 }
 
 export async function listSuppliers(db: Db) {

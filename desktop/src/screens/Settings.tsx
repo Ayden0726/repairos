@@ -659,17 +659,6 @@ function Backup() {
     <div className="card max-w-xl grid gap-3">
       <h2 className="font-semibold">Backup</h2>
       <p>This writes a checksummed copy of customers, jobs, quotes, invoices, payments, stock, signatures, and terms. Run a restore test before you rely on it. The test loads the copy into a throwaway database and does not replace the live one. Attachment files stay in the server data folder and are not inside this JSON copy.</p>
-      <form className="grid gap-2" onSubmit={(event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        void api("/api/settings/retention", { method: "PUT", body: JSON.stringify({ photoDays: Number(data.get("photos")), jobDays: Number(data.get("jobs")), financialDays: Number(data.get("financial")) }) }).then(() => setMessage("Retention saved. Records tied to an open dispute are kept."));
-      }}>
-        <h3 className="font-semibold">Retention</h3>
-        <label>Intake photos, days<Input name="photos" type="number" min={1} defaultValue={365} /></label>
-        <label>Job details, days<Input name="jobs" type="number" min={1} defaultValue={2555} /></label>
-        <label>Financial records, days<Input name="financial" type="number" min={1} defaultValue={2555} /></label>
-        <Button type="submit" variant="secondary" disabled={!session.online}>Save retention</Button>
-      </form>
       <Button disabled={!session.online} onClick={() => void api<{ id: string }>("/api/admin/backup", { method: "POST" }).then(async (backup) => { const check = await api<{ ok: boolean; jobs: number }>("/api/admin/restore-test", { method: "POST", body: JSON.stringify({ backupId: backup.id }) }); setMessage(check.ok ? `Backup ${backup.id} restored in a test database with ${check.jobs} jobs.` : "The test restore did not match."); })}>Back up and test the restore</Button>
       {message ? <p>{message}</p> : null}
     </div>

@@ -180,6 +180,22 @@ export function str(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
+export type ListPagination = { limit: number; offset: number };
+
+/** Parse limit/offset query params for list endpoints (defaults when omitted). */
+export function parseListPagination(
+  query: { limit?: string; offset?: string },
+  opts?: { defaultLimit?: number; maxLimit?: number },
+): ListPagination {
+  const defaultLimit = opts?.defaultLimit ?? 100;
+  const maxLimit = opts?.maxLimit ?? 500;
+  const rawLimit = num(query.limit);
+  const rawOffset = num(query.offset);
+  const limit = rawLimit > 0 ? Math.min(Math.floor(rawLimit), maxLimit) : defaultLimit;
+  const offset = rawOffset > 0 ? Math.min(Math.floor(rawOffset), 1_000_000) : 0;
+  return { limit, offset };
+}
+
 export async function setting<T>(db: Db, key: string, fallback: T): Promise<T> {
   const row = await one<{ value: string }>(db, `SELECT value FROM settings WHERE key = $1`, [key]);
   if (!row) return fallback;

@@ -355,6 +355,7 @@ import {
   nowIso,
   num,
   one,
+  parseListPagination,
   putSetting,
   rejectInsecureOwnerPassword,
   setting,
@@ -1280,8 +1281,10 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/quotes", async (request) => {
     await actor(request);
-    const status = str((request.query as { status?: string }).status ?? "active");
-    return listQuotesDeck(db, status);
+    const query = request.query as { status?: string; limit?: string; offset?: string };
+    const status = str(query.status ?? "active");
+    const page = parseListPagination(query, { defaultLimit: 200, maxLimit: 500 });
+    return listQuotesDeck(db, status, page);
   });
 
   app.post("/api/quotes/:id/duplicate", async (request) => {
@@ -1299,8 +1302,13 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/customers", async (request) => {
     await actor(request);
-    const q = str((request.query as { q?: string }).q ?? "");
-    return { customers: q ? await searchCustomers(db, q) : await many(db, `SELECT * FROM customers ORDER BY name LIMIT 100`) };
+    const query = request.query as { q?: string; limit?: string; offset?: string };
+    const q = str(query.q ?? "");
+    const page = parseListPagination(query, { defaultLimit: 100, maxLimit: 500 });
+    const customers = q
+      ? await searchCustomers(db, q, page.limit, page.offset)
+      : await many(db, `SELECT * FROM customers ORDER BY name LIMIT $1 OFFSET $2`, [page.limit, page.offset]);
+    return { customers, limit: page.limit, offset: page.offset };
   });
 
   app.post("/api/customers", async (request) => {
@@ -1324,9 +1332,10 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/jobs", async (request) => {
     await actor(request);
-    const query = request.query as { q?: string; filter?: string };
+    const query = request.query as { q?: string; filter?: string; limit?: string; offset?: string };
     const q = query.q?.trim() ?? "";
     const filter = query.filter ?? "";
+    const page = parseListPagination(query, { defaultLimit: 200, maxLimit: 500 });
     const today = brisbaneToday();
     const params: unknown[] = [];
     let where = "WHERE 1=1";
@@ -1352,10 +1361,11 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (!filter && !q) where += ` AND j.status NOT IN ('collected','cancelled')`;
     if (filter !== "quotes") where += ` AND COALESCE(j.quote_only, 0) = 0`;
     else where += ` AND COALESCE(j.quote_only, 0) = 1`;
+    params.push(page.limit, page.offset);
     const rows = await many(
       db,
       `SELECT j.*, c.name AS customer_name, c.phone AS customer_phone FROM jobs j JOIN customers c ON c.id = j.customer_id ${where}
-       ORDER BY CASE j.priority WHEN 'same_day' THEN 0 WHEN 'urgent' THEN 1 ELSE 2 END, j.updated_at DESC LIMIT 200`,
+       ORDER BY CASE j.priority WHEN 'same_day' THEN 0 WHEN 'urgent' THEN 1 ELSE 2 END, j.updated_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );
     const jobs = [];
@@ -1379,7 +1389,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         overdue,
       });
     }
-    return { jobs };
+    return { jobs, limit: page.limit, offset: page.offset };
   });
 
   app.post("/api/jobs", async (request) => {
@@ -2489,7 +2499,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/parts", async (request) => {
     await actor(request);
-    const q = str((request.query as { q?: string }).q ?? "");
+    const query = request.query as { q?: string; limit?: string; offset?: string };
+    const q = str(query.q ?? "");
+    const page = parseListPagination(query, { defaultLimit: 200, maxLimit: 500 });
     const rows = q
       ? await many(
           db,
@@ -2499,15 +2511,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
            WHERE p.active = 1 AND (
              p.sku ILIKE $1 OR p.name ILIKE $1 OR p.barcode ILIKE $1 OR p.models ILIKE $1
              OR p.supplier ILIKE $1 OR p.bin ILIKE $1 OR sl.code ILIKE $1
-           ) ORDER BY p.name`,
-          [`%${q}%`],
+           ) ORDER BY p.name LIMIT $2 OFFSET $3`,
+          [`%${q}%`, page.limit, page.offset],
         )
       : await many(
           db,
           `SELECT p.*, sl.code AS location_code
            FROM parts p
            LEFT JOIN storage_locations sl ON sl.id = p.location_id
-           WHERE p.active = 1 ORDER BY p.name`,
+           WHERE p.active = 1 ORDER BY p.name LIMIT $1 OFFSET $2`,
+          [page.limit, page.offset],
         );
     const parts = [];
     for (const row of rows) {
@@ -2541,7 +2554,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         reorder_point: reorder,
       });
     }
-    return { parts };
+    return { parts, limit: page.limit, offset: page.offset };
   });
 
   app.post("/api/parts/preview", async (request) => {
@@ -3441,11 +3454,14 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.get("/api/inventory", async (request) => {
     await actor(request);
-    const q = request.query as { q?: string; model?: string; lowOnly?: string };
+    const q = request.query as { q?: string; model?: string; lowOnly?: string; limit?: string; offset?: string };
+    const page = parseListPagination(q, { defaultLimit: 300, maxLimit: 500 });
     return inventoryBrowse(db, {
       q: q.q,
       model: q.model,
       lowOnly: q.lowOnly === "1" || q.lowOnly === "true",
+      limit: page.limit,
+      offset: page.offset,
     });
   });
 

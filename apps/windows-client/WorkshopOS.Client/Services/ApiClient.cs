@@ -320,8 +320,9 @@ public sealed class ApiClient
 
     public Task<RolesCatalogueDto> GetRolesAsync() => GetAsync<RolesCatalogueDto>("/api/roles");
 
-    public Task<QuotesDeckDto> GetQuotesDeckAsync(string status = "active") =>
-        GetAsync<QuotesDeckDto>($"/api/quotes?status={Uri.EscapeDataString(status)}");
+    public Task<QuotesDeckDto> GetQuotesDeckAsync(string status = "active", int limit = 200, int offset = 0) =>
+        GetAsync<QuotesDeckDto>(
+            $"/api/quotes?status={Uri.EscapeDataString(status)}&limit={limit}&offset={offset}");
 
     public async Task LogoutAsync()
     {
@@ -345,11 +346,13 @@ public sealed class ApiClient
         return me.User;
     }
 
-    public Task<JobsResponseDto> GetJobsAsync(string? q = null, string? filter = null)
+    public Task<JobsResponseDto> GetJobsAsync(string? q = null, string? filter = null, int limit = 200, int offset = 0)
     {
         var qs = new List<string>();
         if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
         if (!string.IsNullOrWhiteSpace(filter)) qs.Add($"filter={Uri.EscapeDataString(filter)}");
+        qs.Add($"limit={limit}");
+        qs.Add($"offset={offset}");
         var path = "/api/jobs" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
         return GetAsync<JobsResponseDto>(path);
     }
@@ -444,18 +447,26 @@ public sealed class ApiClient
             $"/api/jobs/{Uri.EscapeDataString(jobId)}/signatures",
             new { document, signerName, imageBase64 });
 
-    public Task<CustomersResponseDto> GetCustomersAsync(string? q = null)
+    public Task<CustomersResponseDto> GetCustomersAsync(string? q = null, int limit = 100, int offset = 0)
     {
-        var path = string.IsNullOrWhiteSpace(q) ? "/api/customers" : $"/api/customers?q={Uri.EscapeDataString(q)}";
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        qs.Add($"limit={limit}");
+        qs.Add($"offset={offset}");
+        var path = "/api/customers?" + string.Join('&', qs);
         return GetAsync<CustomersResponseDto>(path);
     }
 
     public Task<CustomerDto> CreateCustomerAsync(string name, string phone, string? email = null) =>
         PostAsync<CustomerDto>("/api/customers", new { name, phone, email = email ?? "" });
 
-    public Task<PartsResponseDto> GetPartsAsync(string? q = null)
+    public Task<PartsResponseDto> GetPartsAsync(string? q = null, int limit = 200, int offset = 0)
     {
-        var path = string.IsNullOrWhiteSpace(q) ? "/api/parts" : $"/api/parts?q={Uri.EscapeDataString(q)}";
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        qs.Add($"limit={limit}");
+        qs.Add($"offset={offset}");
+        var path = "/api/parts?" + string.Join('&', qs);
         return GetAsync<PartsResponseDto>(path);
     }
 
@@ -846,12 +857,19 @@ public sealed class ApiClient
 
     public Task<ChecklistTemplatesDto> GetChecklistTemplatesAsync() => GetAsync<ChecklistTemplatesDto>("/api/checklist-templates");
 
-    public Task<InventoryBrowseDto> BrowseInventoryAsync(string? q = null, string? model = null, bool lowOnly = false)
+    public Task<InventoryBrowseDto> BrowseInventoryAsync(
+        string? q = null,
+        string? model = null,
+        bool lowOnly = false,
+        int limit = 300,
+        int offset = 0)
     {
         var qs = new List<string>();
         if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
         if (!string.IsNullOrWhiteSpace(model)) qs.Add($"model={Uri.EscapeDataString(model)}");
         if (lowOnly) qs.Add("lowOnly=1");
+        qs.Add($"limit={limit}");
+        qs.Add($"offset={offset}");
         var path = "/api/inventory" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
         return GetAsync<InventoryBrowseDto>(path);
     }
@@ -1067,6 +1085,12 @@ public sealed class ApiClient
 
     public Task<BreakEvenSaveResultDto> SaveBreakEvenAsync(object body) =>
         PutAsync<BreakEvenSaveResultDto>("/api/break-even", body);
+
+    public Task<RetentionPolicyDto> GetRetentionPolicyAsync() =>
+        GetAsync<RetentionPolicyDto>("/api/privacy/retention");
+
+    public Task<RetentionPolicyDto> SaveRetentionPolicyAsync(object body) =>
+        PutAsync<RetentionPolicyDto>("/api/privacy/retention", body);
 
     public Task<WebsiteIntegrationSettingsDto> GetWebsiteIntegrationAsync() =>
         GetAsync<WebsiteIntegrationSettingsDto>("/api/website-integration");
