@@ -54,7 +54,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 15–17. Search, shortcuts, barcode
 - [x] Ctrl+K command palette (Shell overlay + /api/search)
 - [x] Global search API (customers/jobs/quotes/parts)
-- [~] Shortcut guide in Help (customisation still open)
+- [x] Shortcut guide in Help + shell F1–F4/F6/F8/F9/F12 handlers (customisation still open)
 - [~] Central barcode wedge service (BarcodeWedge)
 
 ## 18–26. Catalogue, quotes, pricing, diagnostics, docs

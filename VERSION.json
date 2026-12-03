@@ -4,5 +4,5 @@
   "version": "3.0.0",
   "codename": "Foundation",
   "released": "2026-12-04",
-  "notes": "Workshop OS 3.0 integrated overhaul: design system, personal employees, portal payment security, quote builder VM, login Enter-to-submit, DPAPI tokens, operating modes, expanded navigation."
+  "notes": "Workshop OS 3.0 Foundation: design system, personal employees/RBAC, portal payment security, Ctrl+K search, storage locations, approvals, cash register, training mode, role home, My Profile, kanban repairs, 7-step intake, break-even, public website APIs, docs and tests."
 }

@@ -189,6 +189,43 @@ public sealed partial class ShellPage : Page
         {
             CloseCommandPalette();
             e.Handled = true;
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case VirtualKey.F1:
+                NavigateTag("help");
+                e.Handled = true;
+                break;
+            case VirtualKey.F2:
+                ContentFrame.Navigate(typeof(QuotesPage), "quick");
+                e.Handled = true;
+                break;
+            case VirtualKey.F3:
+                NavigateTag("new");
+                e.Handled = true;
+                break;
+            case VirtualKey.F4:
+                NavigateTag("pos");
+                e.Handled = true;
+                break;
+            case VirtualKey.F6:
+                NavigateTag("inventory");
+                e.Handled = true;
+                break;
+            case VirtualKey.F8:
+                NavigateTag("pickup");
+                e.Handled = true;
+                break;
+            case VirtualKey.F9:
+                NavigateTag("pos");
+                e.Handled = true;
+                break;
+            case VirtualKey.F12:
+                ShowLockOverlay();
+                e.Handled = true;
+                break;
         }
     }
 
