@@ -2,37 +2,50 @@
 
 Environment: Linux cloud agent (PGlite in-memory). Windows client compile not available here.
 
-## Passing suites (latest run)
+Last full server run: **24 files / 69 tests passed** (`npm test` in `server/`).
+
+## Passing suites
 
 | Suite | Result |
 | --- | --- |
-| `portal-deposit-security.test.ts` | pass |
+| `acceptance.test.ts` | pass |
 | `employees-v3.test.ts` | pass |
+| `mfa-login.test.ts` | pass |
+| `mfa-optional.test.ts` | pass |
+| `portal-deposit-security.test.ts` | pass |
 | `approvals-training.test.ts` | pass |
 | `cash-register.test.ts` | pass |
 | `inventory-locations.test.ts` | pass |
 | `break-even.test.ts` | pass |
 | `public-api.test.ts` | pass |
 | `qc-gate-discounts.test.ts` | pass |
-| `acceptance.test.ts` (ready QC status) | pass |
+| `customer-display.test.ts` | pass |
+| `customer-duplicates.test.ts` | pass |
+| `system-health.test.ts` | pass |
+| `quote-system.test.ts` / `quote-complete.test.ts` | pass |
+| `experience.test.ts` / `shop-features.test.ts` / `counter-hub.test.ts` | pass |
+| `techbench-nq.test.ts` / other unit suites | pass |
 
 ## Coverage highlights
 
 - Portal deposits stay `pending` until staff confirmation; card path rejected
-- Employee temp password, setup, reset, session revoke
-- Approvals create/list/decide; no silent replay
+- Employee temp password, setup, reset, session revoke; MFA login challenge
+- Approvals create/list/decide; training mode blocks live channels
 - Cash open/move/close variance
 - Storage location seed + assign
 - Public website estimate/contact with integration token
-- Break-even math unit test
+- Break-even math; system health detail + weak owner password guard
 - QC gate: post checks, testing status, authorised exception, handover guard
-- Discount stacking settings + employee financial limits; store credit audit + non-negative redeem
+- Discount stacking settings + employee financial limits; store credit audit
+- Customer display approve/sign with idempotent quote approval
+- Customer duplicate detection + safeguarded merge
+- Customer display / offline / personal-account migration docs present
 
 ## Not verified here
 
 - WinUI rendering / DPI / mockup screenshots (requires Windows)
-- Live Square Terminal, printers, SMS/email providers
-- Filebin tip-bundle publish (Filebin returned 507 Insufficient Storage at time of write)
-- Full `npm test` of every legacy suite in one shot after every commit (targeted WOS3 suites green)
+- Live Square Terminal, printers, SMS/email providers (adapters implemented; live send needs credentials + egress)
+- Filebin tip-bundle publish (Filebin returned 507 Insufficient Storage previously)
+- Windows client MSBuild / packaging on this Linux host
 
-Artifact copies on the agent: `wos-3.0.0.bundle`, `workshop-os-3.0.0-source.zip` under `/opt/cursor/artifacts/`.
+Artifact copies on the agent: refresh under `/opt/cursor/artifacts/` after packaging steps.
