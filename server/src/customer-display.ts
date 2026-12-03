@@ -337,7 +337,7 @@ ${snap.terms ? `<div class="terms">${esc(snap.terms)}</div>` : `<p class="muted"
 
 ${signBlock}
 
-<p class="foot">Customer display only · this session expires soon · updates every 45 seconds · no staff tools on this screen</p>
+<p class="foot">Customer display only · this session expires soon · updates every 45 seconds · counter controls stay on the workshop PC</p>
 </main></body></html>`;
 }
 
@@ -417,7 +417,7 @@ export async function consumeCustomerDisplay(
     /* optional ledger */
   }
 
-  await approveQuote(db, actor, str(row.job_id));
+  await approveQuote(db, actor, str(row.job_id), `display-${str(row.id)}`);
   await db.query(`UPDATE customer_displays SET signed_at = $2, cleared_at = $2 WHERE id = $1`, [str(row.id), at]);
   await audit(db, actor.id, "customer_display.approve", "job", str(row.job_id), { token: str(row.id) });
   return { done: "approved" as const };

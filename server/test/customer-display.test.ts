@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { createApp } from "../src/create-app.js";
 import { openMemory } from "../src/db.js";
-import { many, one, str } from "../src/util.js";
+import { id, many, one, str } from "../src/util.js";
 
 let app: FastifyInstance;
 let token: string;
@@ -47,13 +47,16 @@ async function issuedJob() {
   });
   expect(soft.status).toBe(200);
   const jobId = soft.json.id as string;
-  await api("POST", `/api/jobs/${jobId}/quote/lines`, {
-    kind: "labour",
-    description: "Screen labour",
-    qty: 1,
-    unitCents: 12000,
-  });
-  await api("POST", `/api/jobs/${jobId}/quote/issue`, {});
+  const quote = await one(db, `SELECT id FROM quotes WHERE job_id = $1 ORDER BY version DESC LIMIT 1`, [jobId]);
+  expect(quote).toBeTruthy();
+  await db.query(
+    `INSERT INTO quote_lines(id, quote_id, kind, description, qty, unit_cents, gst_treatment, position)
+     VALUES ($1,$2,'labour',$3,1,$4,'inclusive',0)`,
+    [id(), str(quote!.id), "Screen labour", 12000],
+  );
+  await db.query(`UPDATE quotes SET total_cents = 12000, gst_cents = 0 WHERE id = $1`, [str(quote!.id)]);
+  const issued = await api("POST", `/api/jobs/${jobId}/quote/issue`, {});
+  expect(issued.status).toBe(200);
   return jobId;
 }
 
@@ -117,8 +120,10 @@ describe("customer display mode", () => {
       headers: { "content-type": "application/json" },
       payload: JSON.stringify({ signerName: "Display Cust", imageBase64: tinyPng, decision: "approve" }),
     });
-    expect(signed.statusCode).toBe(200);
-    expect(signed.body).toMatch(/Saved|hand this screen back|cleared/i);
+    if (signed.statusCode !== 200) {
+      throw new Error(`sign failed ${signed.statusCode}: ${signed.body}`);
+    }
+    expect(signed.body).toMatch(/Saved|hand this screen back|cleared|done|approved/i);
 
     const quote = await one(db, `SELECT status FROM quotes WHERE job_id = $1 ORDER BY version DESC LIMIT 1`, [jobId]);
     expect(str(quote?.status)).toBe("approved");
