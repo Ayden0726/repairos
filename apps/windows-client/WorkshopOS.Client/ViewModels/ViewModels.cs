@@ -676,20 +676,24 @@ public partial class LoginViewModel : ObservableObject
         Error = null;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanAuthenticate))]
     private async Task LoginAsync()
     {
+        if (Busy) return;
         Busy = true; Error = null;
+        LoginCommand.NotifyCanExecuteChanged();
+        PinLoginCommand.NotifyCanExecuteChanged();
         try
         {
             _settings.RememberEmail = RememberEmail;
             _settings.PreferPinLogin = false;
-            await _api.LoginAsync(Email.Trim(), Password);
-            if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ShellPage));
+            var session = await _api.LoginAsync(Email.Trim(), Password);
+            NavigateAfterLogin(session);
         }
         catch (Exception ex)
         {
             Error = ex.Message;
+            Password = "";
             try
             {
                 var setup = await _api.GetSetupAsync();
@@ -704,22 +708,50 @@ public partial class LoginViewModel : ObservableObject
             }
             catch { /* keep prior help */ }
         }
-        finally { Busy = false; }
+        finally
+        {
+            Busy = false;
+            LoginCommand.NotifyCanExecuteChanged();
+            PinLoginCommand.NotifyCanExecuteChanged();
+        }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanAuthenticate))]
     private async Task PinLoginAsync()
     {
+        if (Busy) return;
         Busy = true; Error = null;
+        LoginCommand.NotifyCanExecuteChanged();
+        PinLoginCommand.NotifyCanExecuteChanged();
         try
         {
             if (string.IsNullOrWhiteSpace(SelectedUserId))
                 throw new InvalidOperationException("Tap your name first.");
-            await _api.PinLoginAsync(SelectedUserId, Pin);
-            if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ShellPage));
+            var session = await _api.PinLoginAsync(SelectedUserId, Pin);
+            _settings.LastPinUserId = SelectedUserId;
+            _settings.PreferPinLogin = true;
+            NavigateAfterLogin(session);
         }
-        catch (Exception ex) { Error = ex.Message; }
-        finally { Busy = false; }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            Pin = "";
+        }
+        finally
+        {
+            Busy = false;
+            LoginCommand.NotifyCanExecuteChanged();
+            PinLoginCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private bool CanAuthenticate() => !Busy;
+
+    private static void NavigateAfterLogin(LoginResponseDto session)
+    {
+        if (App.MainWindowInstance is not MainWindow w) return;
+        var needsSetup = session.RequiresSetup || session.User.MustChangePassword;
+        w.AppRootFrame.Navigate(needsSetup ? typeof(AccountSetupPage) : typeof(ShellPage));
     }
 
     [RelayCommand]
@@ -727,6 +759,264 @@ public partial class LoginViewModel : ObservableObject
     {
         _settings.ClearConnection();
         if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ServerConnectPage));
+    }
+}
+
+public partial class AccountSetupViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    private readonly AuthSession _session;
+
+    public AccountSetupViewModel(ApiClient api, AuthSession session)
+    {
+        _api = api;
+        _session = session;
+        Greeting = string.IsNullOrWhiteSpace(session.User?.Name)
+            ? "Choose a new password before you continue."
+            : $"Welcome, {session.User!.Name}. Choose a new password before you continue.";
+    }
+
+    [ObservableProperty] private string greeting = "";
+    [ObservableProperty] private string newPassword = "";
+    [ObservableProperty] private string confirmPassword = "";
+    [ObservableProperty] private string newPin = "";
+    [ObservableProperty] private string confirmPin = "";
+    [ObservableProperty] private string? error;
+    [ObservableProperty] private bool busy;
+
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
+    private async Task CompleteAsync()
+    {
+        if (Busy) return;
+        Busy = true;
+        Error = null;
+        CompleteCommand.NotifyCanExecuteChanged();
+        try
+        {
+            if (NewPassword.Length < 10)
+                throw new InvalidOperationException("Use at least 10 characters for the new password.");
+            if (NewPassword != ConfirmPassword)
+                throw new InvalidOperationException("New password and confirmation do not match.");
+
+            string? pin = null;
+            if (!string.IsNullOrWhiteSpace(NewPin) || !string.IsNullOrWhiteSpace(ConfirmPin))
+            {
+                var digits = new string(NewPin.Where(char.IsDigit).ToArray());
+                if (digits.Length is < 4 or > 6)
+                    throw new InvalidOperationException("PIN must be 4–6 digits, or leave both PIN fields blank.");
+                if (NewPin != ConfirmPin)
+                    throw new InvalidOperationException("PIN and confirmation do not match.");
+                pin = digits;
+            }
+
+            await _api.CompleteSetupAsync(NewPassword, ConfirmPassword, pin);
+            if (_session.User is not null)
+                _session.User.MustChangePassword = false;
+            if (App.MainWindowInstance is MainWindow w)
+                w.AppRootFrame.Navigate(typeof(ShellPage));
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+            CompleteCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private bool CanSubmit() => !Busy;
+}
+
+public partial class EmployeeRow : ObservableObject
+{
+    public string Id { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string? Username { get; set; }
+    public string Role { get; set; } = "";
+    public string AccountStatus { get; set; } = "active";
+    public bool Active { get; set; }
+    public bool MustChangePassword { get; set; }
+    public bool HasPin { get; set; }
+    public string? EmployeeNumber { get; set; }
+
+    public string MetaLine
+    {
+        get
+        {
+            var user = string.IsNullOrWhiteSpace(Username) ? "no username" : Username!;
+            var pin = HasPin ? "PIN on" : "no PIN";
+            var setup = MustChangePassword ? " · needs setup" : "";
+            var number = string.IsNullOrWhiteSpace(EmployeeNumber) ? "" : $" · {EmployeeNumber}";
+            return $"{Email} · {user} · {Role} · {StatusLabel} · {pin}{setup}{number}";
+        }
+    }
+
+    public string StatusLabel => Active && AccountStatus == "active" ? "active" : AccountStatus;
+    public Visibility DeactivateVisibility => Active ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ReactivateVisibility => Active ? Visibility.Collapsed : Visibility.Visible;
+}
+
+public partial class EmployeesViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+
+    public EmployeesViewModel(ApiClient api) => _api = api;
+
+    public ObservableCollection<EmployeeRow> Employees { get; } = new();
+
+    [ObservableProperty] private string firstName = "";
+    [ObservableProperty] private string lastName = "";
+    [ObservableProperty] private string email = "";
+    [ObservableProperty] private string username = "";
+    [ObservableProperty] private int roleIndex;
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+    [ObservableProperty] private bool busy;
+
+    public string RoleForIndex(int index) => index switch
+    {
+        1 => "technician",
+        2 => "admin",
+        _ => "counter",
+    };
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var list = await _api.GetEmployeesV3Async();
+            Employees.Clear();
+            foreach (var row in list.Employees)
+            {
+                Employees.Add(new EmployeeRow
+                {
+                    Id = row.Id,
+                    DisplayName = string.IsNullOrWhiteSpace(row.DisplayName) ? row.Name : row.DisplayName,
+                    Email = row.Email,
+                    Username = row.Username,
+                    Role = row.Role,
+                    AccountStatus = row.AccountStatus,
+                    Active = row.Active,
+                    MustChangePassword = row.MustChangePassword,
+                    HasPin = row.HasPin,
+                    EmployeeNumber = row.EmployeeNumber,
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+    }
+
+    public async Task<string?> CreateEmployeeAsync()
+    {
+        if (Busy) return null;
+        Busy = true;
+        Info = null;
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(FirstName) || string.IsNullOrWhiteSpace(LastName))
+                throw new InvalidOperationException("Enter first and last name.");
+            if (string.IsNullOrWhiteSpace(Email) || !Email.Contains('@'))
+                throw new InvalidOperationException("Enter a valid email.");
+
+            var created = await _api.CreateEmployeeV3Async(
+                FirstName.Trim(),
+                LastName.Trim(),
+                Email.Trim(),
+                RoleForIndex(RoleIndex),
+                string.IsNullOrWhiteSpace(Username) ? null : Username.Trim());
+
+            FirstName = LastName = Email = Username = "";
+            RoleIndex = 0;
+            Info = "Employee created. Share the temporary password once — it will not be shown again.";
+            await LoadAsync();
+            return created.TemporaryPassword;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            return null;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public async Task<string?> ResetPasswordAsync(EmployeeRow? employee)
+    {
+        if (employee is null || Busy) return null;
+        Busy = true;
+        Info = null;
+        Error = null;
+        try
+        {
+            var reset = await _api.ResetEmployeePasswordV3Async(employee.Id);
+            Info = $"Temporary password issued for {employee.DisplayName}. Share it once.";
+            await LoadAsync();
+            return reset.TemporaryPassword;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            return null;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public async Task DeactivateAsync(EmployeeRow? employee)
+    {
+        if (employee is null || Busy) return;
+        Busy = true;
+        Info = null;
+        Error = null;
+        try
+        {
+            await _api.DeactivateEmployeeV3Async(employee.Id);
+            Info = $"{employee.DisplayName} deactivated.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public async Task ReactivateAsync(EmployeeRow? employee)
+    {
+        if (employee is null || Busy) return;
+        Busy = true;
+        Info = null;
+        Error = null;
+        try
+        {
+            await _api.ReactivateEmployeeV3Async(employee.Id);
+            Info = $"{employee.DisplayName} reactivated.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
     }
 }
 
@@ -2168,8 +2458,25 @@ public partial class JobDetailViewModel : ObservableObject
 
     [RelayCommand] private async Task DiagnosticPayAsync()
     {
-        try { await _api.DiagnosticPayAsync(JobId, 3000); Info = "Diagnostic payment saved."; await LoadAsync(); }
+        try
+        {
+            long feeCents = await ResolveDiagnosticFeeCentsAsync();
+            await _api.DiagnosticPayAsync(JobId, feeCents);
+            Info = $"Diagnostic payment saved ({Money.Aud(feeCents)}).";
+            await LoadAsync();
+        }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task<long> ResolveDiagnosticFeeCentsAsync()
+    {
+        try
+        {
+            var settings = await _api.GetSettingsAsync();
+            if (settings.Diagnostic?.FeeCents > 0) return settings.Diagnostic.FeeCents;
+        }
+        catch { /* fall through */ }
+        return 3000;
     }
 
     [RelayCommand] private async Task SquarePayAsync()

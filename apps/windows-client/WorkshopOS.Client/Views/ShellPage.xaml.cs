@@ -51,24 +51,70 @@ public sealed partial class ShellPage : Page
     {
         switch (tag)
         {
-            case "home": ContentFrame.Navigate(typeof(HomePage)); break;
-            case "new": ContentFrame.Navigate(typeof(NewJobPage)); break;
-            case "jobs": ContentFrame.Navigate(typeof(JobsPage)); break;
-            case "quotes": ContentFrame.Navigate(typeof(QuotesPage)); break;
-            case "queue": ContentFrame.Navigate(typeof(QueuePage)); break;
-            case "pickup": ContentFrame.Navigate(typeof(PickupPage)); break;
-            case "parts": ContentFrame.Navigate(typeof(PartsEtaPage)); break;
-            case "calendar": ContentFrame.Navigate(typeof(CalendarPage)); break;
-            case "customers": ContentFrame.Navigate(typeof(CustomersPage)); break;
-            case "bays": ContentFrame.Navigate(typeof(BayMapPage)); break;
-            case "tech": ContentFrame.Navigate(typeof(TechBoardPage)); break;
-            case "inventory": ContentFrame.Navigate(typeof(InventoryPage)); break;
-            case "refurb": ContentFrame.Navigate(typeof(RefurbPage)); break;
-            case "pos": ContentFrame.Navigate(typeof(PosPage)); break;
-            case "board": ContentFrame.Navigate(typeof(BoardPage)); break;
-            case "print": ContentFrame.Navigate(typeof(PrintPage)); break;
-            case "owner": ContentFrame.Navigate(typeof(OwnerHubPage)); break;
-            case "shift": ContentFrame.Navigate(typeof(ShiftPage)); break;
+            case "home":
+            case "dashboard":
+                ContentFrame.Navigate(typeof(HomePage));
+                break;
+            case "new":
+                ContentFrame.Navigate(typeof(NewJobPage));
+                break;
+            case "jobs":
+            case "repairs":
+                ContentFrame.Navigate(typeof(JobsPage));
+                break;
+            case "quotes":
+                ContentFrame.Navigate(typeof(QuotesPage));
+                break;
+            case "queue":
+                ContentFrame.Navigate(typeof(QueuePage));
+                break;
+            case "pickup":
+                ContentFrame.Navigate(typeof(PickupPage));
+                break;
+            case "parts":
+                ContentFrame.Navigate(typeof(PartsEtaPage));
+                break;
+            case "calendar":
+            case "bookings":
+                ContentFrame.Navigate(typeof(CalendarPage));
+                break;
+            case "customers":
+                ContentFrame.Navigate(typeof(CustomersPage));
+                break;
+            case "bays":
+                ContentFrame.Navigate(typeof(BayMapPage));
+                break;
+            case "tech":
+                ContentFrame.Navigate(typeof(TechBoardPage));
+                break;
+            case "inventory":
+            case "suppliers":
+                ContentFrame.Navigate(typeof(InventoryPage));
+                break;
+            case "refurb":
+                ContentFrame.Navigate(typeof(RefurbPage));
+                break;
+            case "pos":
+                ContentFrame.Navigate(typeof(PosPage));
+                break;
+            case "board":
+                ContentFrame.Navigate(typeof(BoardPage));
+                break;
+            case "print":
+                ContentFrame.Navigate(typeof(PrintPage));
+                break;
+            case "owner":
+                ContentFrame.Navigate(typeof(OwnerHubPage));
+                break;
+            case "shift":
+                ContentFrame.Navigate(typeof(ShiftPage));
+                break;
+            case "employees":
+                ContentFrame.Navigate(typeof(EmployeesPage));
+                break;
+            case "help":
+                ContentFrame.Navigate(typeof(HelpPage));
+                break;
         }
     }
 

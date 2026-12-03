@@ -53,10 +53,11 @@
 
             <TextBlock Text="{x:Bind ViewModel.SelectedStaffLabel, Mode=OneWay}" FontWeight="SemiBold" />
             <PasswordBox x:Name="PinBox" Header="PIN" PasswordChanged="Pin_PasswordChanged"
+                         KeyDown="Credential_KeyDown"
                          PlaceholderText="4–6 digits"
                          Visibility="{x:Bind ViewModel.PinEntryVisibility, Mode=OneWay}" />
             <Button Content="Sign in with PIN" Command="{x:Bind ViewModel.PinLoginCommand}"
-                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" MinHeight="40"
                     Visibility="{x:Bind ViewModel.PinEntryVisibility, Mode=OneWay}" />
             <TextBlock Text="{x:Bind ViewModel.StaffHint, Mode=OneWay}"
                        Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
@@ -64,11 +65,13 @@
 
           <!-- Email mode -->
           <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.EmailModeVisibility, Mode=OneWay}">
-            <TextBox Header="Email" Text="{x:Bind ViewModel.Email, Mode=TwoWay}" />
-            <PasswordBox x:Name="PasswordBox" Header="Password" PasswordChanged="Password_PasswordChanged" />
+            <TextBox Header="Email or username" Text="{x:Bind ViewModel.Email, Mode=TwoWay}"
+                     KeyDown="Credential_KeyDown" MinHeight="40" />
+            <PasswordBox x:Name="PasswordBox" Header="Password" PasswordChanged="Password_PasswordChanged"
+                         KeyDown="Credential_KeyDown" />
             <CheckBox Content="Remember email on this PC" IsChecked="{x:Bind ViewModel.RememberEmail, Mode=TwoWay}" />
             <Button Content="Sign in" Command="{x:Bind ViewModel.LoginCommand}"
-                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" MinHeight="40" />
           </StackPanel>
 
           <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}"

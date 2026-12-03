@@ -7,11 +7,11 @@ namespace WorkshopOS.Client.Views;
 
 public sealed partial class QuoteBuilderPage : Page
 {
-    public JobDetailViewModel ViewModel { get; }
+    public QuoteBuilderViewModel ViewModel { get; }
 
     public QuoteBuilderPage()
     {
-        ViewModel = App.Services.GetRequiredService<JobDetailViewModel>();
+        ViewModel = App.Services.GetRequiredService<QuoteBuilderViewModel>();
         InitializeComponent();
     }
 

@@ -1,0 +1,84 @@
+<Page x:Class="WorkshopOS.Client.Views.EmployeesPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:vm="using:WorkshopOS.Client.ViewModels"
+      Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <Grid Padding="24" RowSpacing="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Employees" FontSize="26" FontWeight="SemiBold" />
+      <TextBlock Text="Create personal accounts, reset temporary passwords, and deactivate people."
+                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Grid.Row="1"
+            Background="{ThemeResource WorkshopSurfaceBrush}"
+            BorderBrush="{ThemeResource WorkshopBorderBrush}"
+            BorderThickness="1" Padding="16" CornerRadius="12">
+      <StackPanel Spacing="10">
+        <TextBlock Text="Add employee" FontSize="16" FontWeight="SemiBold" />
+        <Grid ColumnSpacing="10" RowSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBox Grid.Row="0" Grid.Column="0" Header="First name"
+                   Text="{x:Bind ViewModel.FirstName, Mode=TwoWay}" />
+          <TextBox Grid.Row="0" Grid.Column="1" Header="Last name"
+                   Text="{x:Bind ViewModel.LastName, Mode=TwoWay}" />
+          <TextBox Grid.Row="1" Grid.Column="0" Header="Email"
+                   Text="{x:Bind ViewModel.Email, Mode=TwoWay}" />
+          <TextBox Grid.Row="1" Grid.Column="1" Header="Username (optional)"
+                   Text="{x:Bind ViewModel.Username, Mode=TwoWay}"
+                   PlaceholderText="jane.counter" />
+          <ComboBox Grid.Row="2" Grid.Column="0" Header="Role"
+                    SelectedIndex="{x:Bind ViewModel.RoleIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Counter" />
+            <ComboBoxItem Content="Technician" />
+            <ComboBoxItem Content="Admin" />
+          </ComboBox>
+          <Button Grid.Row="2" Grid.Column="1" Content="Create employee"
+                  Click="Create_Click" VerticalAlignment="Bottom"
+                  Style="{StaticResource AccentButtonStyle}"
+                  HorizontalAlignment="Stretch" />
+        </Grid>
+        <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}"
+                   Foreground="{ThemeResource WorkshopSuccessBrush}" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                   Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <ListView Grid.Row="2"
+              ItemsSource="{x:Bind ViewModel.Employees, Mode=OneWay}"
+              SelectionMode="None">
+      <ListView.ItemTemplate>
+        <DataTemplate x:DataType="vm:EmployeeRow">
+          <StackPanel Spacing="8" Padding="0,10">
+            <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="{x:Bind MetaLine}" TextWrapping="Wrap"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Reset password" Tag="{x:Bind}" Click="ResetPassword_Click" Padding="10,4" />
+              <Button Content="Deactivate" Tag="{x:Bind}" Click="Deactivate_Click" Padding="10,4"
+                      Visibility="{x:Bind DeactivateVisibility}" />
+              <Button Content="Reactivate" Tag="{x:Bind}" Click="Reactivate_Click" Padding="10,4"
+                      Visibility="{x:Bind ReactivateVisibility}" />
+            </StackPanel>
+          </StackPanel>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+  </Grid>
+</Page>

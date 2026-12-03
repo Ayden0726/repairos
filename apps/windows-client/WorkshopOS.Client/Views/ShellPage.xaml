@@ -8,7 +8,9 @@
                     PaneDisplayMode="Left"
                     IsSettingsVisible="True"
                     IsBackButtonVisible="Collapsed"
-                    OpenPaneLength="208"
+                    IsPaneToggleButtonVisible="True"
+                    OpenPaneLength="220"
+                    CompactPaneLength="64"
                     Background="{ThemeResource WorkshopPageBackgroundBrush}"
                     SelectionChanged="NavView_SelectionChanged">
       <NavigationView.PaneHeader>
@@ -18,24 +20,35 @@
         </StackPanel>
       </NavigationView.PaneHeader>
       <NavigationView.MenuItems>
-        <NavigationViewItem Content="Home" Tag="home" Icon="Home" IsSelected="True" />
-        <NavigationViewItem Content="New Ticket" Tag="new" Icon="Add" />
-        <NavigationViewItem Content="Tickets" Tag="jobs" Icon="AllApps" />
+        <NavigationViewItemHeader Content="Main workspace" />
+        <NavigationViewItem Content="Dashboard" Tag="dashboard" Icon="Home" IsSelected="True" />
+        <NavigationViewItem Content="Repairs" Tag="repairs" Icon="AllApps">
+          <NavigationViewItem.MenuItems>
+            <NavigationViewItem Content="New Ticket" Tag="new" Icon="Add" />
+            <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
+            <NavigationViewItem Content="Pickup" Tag="pickup" Icon="Shop" />
+            <NavigationViewItem Content="Parts ETA" Tag="parts" Icon="Clock" />
+            <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />
+            <NavigationViewItem Content="Tech board" Tag="tech" Icon="Contact" />
+            <NavigationViewItem Content="Waiting board" Tag="board" Icon="View" />
+            <NavigationViewItem Content="Print" Tag="print" Icon="Print" />
+            <NavigationViewItem Content="Shift" Tag="shift" Icon="Clock" />
+          </NavigationViewItem.MenuItems>
+        </NavigationViewItem>
         <NavigationViewItem Content="Quotes" Tag="quotes" Icon="Document" />
-        <NavigationViewItem Content="Walk-ins" Tag="queue" Icon="Clock" />
-        <NavigationViewItem Content="Pickup" Tag="pickup" Icon="Shop" />
-        <NavigationViewItem Content="Parts ETA" Tag="parts" Icon="Clock" />
-        <NavigationViewItem Content="Calendar" Tag="calendar" Icon="Calendar" />
+        <NavigationViewItem Content="Point of Sale" Tag="pos" Icon="Shop" />
         <NavigationViewItem Content="Customers" Tag="customers" Icon="People" />
-        <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />
-        <NavigationViewItem Content="Tech board" Tag="tech" Icon="Contact" />
+        <NavigationViewItem Content="Bookings" Tag="bookings" Icon="Calendar" />
+
+        <NavigationViewItemHeader Content="Business" />
         <NavigationViewItem Content="Inventory" Tag="inventory" Icon="Shop" />
-        <NavigationViewItem Content="Refurb stock" Tag="refurb" Icon="CellPhone" />
-        <NavigationViewItem Content="POS" Tag="pos" Icon="Shop" />
-        <NavigationViewItem Content="Waiting board" Tag="board" Icon="View" />
-        <NavigationViewItem Content="Print" Tag="print" Icon="Print" />
-        <NavigationViewItem Content="Owner hub" Tag="owner" Icon="Admin" />
-        <NavigationViewItem Content="Shift" Tag="shift" Icon="Clock" />
+        <NavigationViewItem Content="Refurbished" Tag="refurb" Icon="CellPhone" />
+        <NavigationViewItem Content="Suppliers" Tag="suppliers" Icon="Shop" />
+        <NavigationViewItem Content="Reports" Tag="owner" Icon="Admin" />
+        <NavigationViewItem Content="Employees" Tag="employees" Icon="Contact" />
+
+        <NavigationViewItemHeader Content="System" />
+        <NavigationViewItem Content="Help" Tag="help" Icon="Help" />
       </NavigationView.MenuItems>
       <NavigationView.PaneFooter>
         <StackPanel Padding="12,8" Spacing="6">

@@ -415,7 +415,8 @@
                     BorderThickness="1" CornerRadius="10" Padding="12">
               <StackPanel Spacing="8">
                 <TextBlock Text="Payments / handover" FontWeight="SemiBold" />
-                <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}" />
+                <Button Content="Take diagnostic fee" Command="{x:Bind ViewModel.DiagnosticPayCommand}"
+                        ToolTipService.ToolTip="Uses the diagnostic fee configured in Settings → Pricing" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBox Header="Deposit $" Width="120" Text="{x:Bind ViewModel.DepositAmount, Mode=TwoWay}" />
                   <ComboBox Header="Method" Width="120" SelectedValue="{x:Bind ViewModel.DepositMethod, Mode=TwoWay}" SelectedValuePath="Tag">

@@ -8,7 +8,6 @@ import { copyFile, mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Db } from "./db.js";
 import { createBackup, approveQuote, declineQuote } from "./commands.js";
-import { takeDeposit } from "./experience.js";
 import { documentPdf } from "./pdf.js";
 import { getSmsIntegration } from "./integrations.js";
 import { runUncollectedStep, uncollectedLadder } from "./bench-pack.js";
@@ -545,6 +544,35 @@ export async function portalDecline(db: Db, token: string) {
   return { ok: true };
 }
 
+/** Staff confirms a pending portal deposit after verifying funds (cash/transfer). */
+export async function confirmPendingDeposit(db: Db, actor: Actor, paymentId: string) {
+  if (!can(actor.role, "payments.take")) throw new HttpError(403, "You do not have permission to confirm payments.");
+  const row = await one(db, `SELECT * FROM payments WHERE id = $1`, [paymentId]);
+  if (!row) throw new HttpError(404, "Payment not found.");
+  if (str(row.status) === "confirmed") return { ok: true, paymentId, status: "confirmed", already: true };
+  if (str(row.status) !== "pending") throw new HttpError(409, `Cannot confirm a payment in status ${str(row.status)}.`);
+  if (str(row.method) === "card") {
+    throw new HttpError(409, "Card payments must be confirmed by the payment provider, not manually.");
+  }
+  const at = nowIso();
+  await db.query(`UPDATE payments SET status = 'confirmed', confirmed_at = $2 WHERE id = $1 AND status = 'pending'`, [
+    paymentId,
+    at,
+  ]);
+  await audit(db, actor.id, "payment.deposit_confirm", "payment", paymentId, {
+    jobId: str(row.job_id),
+    amountCents: num(row.amount_cents),
+    method: str(row.method),
+  });
+  return { ok: true, paymentId, status: "confirmed", already: false };
+}
+
+/**
+ * Customer portal deposit request.
+ * Never inserts a confirmed payment from an unverified customer POST.
+ * Cash / transfer: create a pending request for staff confirmation.
+ * Card: must go through Square (or other verified provider) — not this form.
+ */
 export async function portalDeposit(
   db: Db,
   token: string,
@@ -554,27 +582,48 @@ export async function portalDeposit(
   if (snap.state !== "open") throw new HttpError(409, "Link is not valid.");
   const cents = Math.round(Number(input.amountDollars) * 100);
   if (!Number.isFinite(cents) || cents < 100) throw new HttpError(400, "Enter a deposit of at least $1.");
+  if (!input.payerName?.trim()) throw new HttpError(400, "Enter the payer name.");
   const actor = await portalStaffActor(db);
   const method = ["cash", "card", "transfer"].includes(input.method) ? input.method : "transfer";
-  try {
-    await takeDeposit(db, actor, snap.jobId, cents, method, `portal-dep:${token}:${cents}:${nowIso().slice(0, 13)}`);
-  } catch {
-    const payId = id();
-    await db.query(
-      `INSERT INTO payments(id, job_id, kind, amount_cents, method, status, idempotency_key, created_at, confirmed_at)
-       VALUES ($1,$2,'deposit',$3,$4,'confirmed',$5,$6,$6)`,
-      [payId, snap.jobId, cents, method, `portal-dep:${snap.jobId}:${payId}`, nowIso()],
+  if (method === "card") {
+    throw new HttpError(
+      400,
+      "Card deposits must be taken on the Square Terminal or a verified online payment link — not confirmed from this form.",
     );
   }
+  const idem = `portal-dep-req:${token}:${cents}:${method}:${input.payerName.trim().toLowerCase()}`;
+  const existing = await one(db, `SELECT id, status FROM payments WHERE idempotency_key = $1`, [idem]);
+  if (existing) {
+    return {
+      ok: true,
+      amountCents: cents,
+      status: str(existing.status),
+      paymentId: str(existing.id),
+      message: "Deposit request already recorded — waiting for staff confirmation.",
+    };
+  }
+  const payId = id();
+  const at = nowIso();
+  await db.query(
+    `INSERT INTO payments(id, job_id, kind, amount_cents, method, status, idempotency_key, created_at)
+     VALUES ($1,$2,'deposit',$3,$4,'pending',$5,$6)`,
+    [payId, snap.jobId, cents, method, idem, at],
+  );
   await db.query(`INSERT INTO job_notes(id, job_id, at, actor_id, body) VALUES ($1,$2,$3,$4,$5)`, [
     id(),
     snap.jobId,
-    nowIso(),
+    at,
     actor.id,
-    `Customer portal deposit ${formatAud(cents)} via ${method} · ${input.payerName.trim()}`,
+    `Portal deposit REQUEST ${formatAud(cents)} via ${method} · ${input.payerName.trim()} — awaiting staff confirmation (not paid yet).`,
   ]);
-  await audit(db, actor.id, "portal.deposit", "job", snap.jobId, { cents, method });
-  return { ok: true, amountCents: cents };
+  await audit(db, actor.id, "portal.deposit_request", "job", snap.jobId, { cents, method, paymentId: payId });
+  return {
+    ok: true,
+    amountCents: cents,
+    status: "pending",
+    paymentId: payId,
+    message: "Deposit request submitted. Staff must confirm payment in Workshop OS before the balance updates.",
+  };
 }
 
 /* ─── Scheduled backup ───────────────────────────────────────────────── */

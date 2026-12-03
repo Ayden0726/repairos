@@ -30,8 +30,10 @@ public sealed class UserDto
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("email")] public string Email { get; set; } = "";
     [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("username")] public string? Username { get; set; }
     [JsonPropertyName("hasPin")] public bool HasPin { get; set; }
     [JsonPropertyName("has_pin")] public bool HasPinSnake { set => HasPin = value || HasPin; }
+    [JsonPropertyName("mustChangePassword")] public bool MustChangePassword { get; set; }
     [JsonPropertyName("active")] public int? Active { get; set; }
 }
 
@@ -54,11 +56,52 @@ public sealed class LoginResponseDto
 {
     [JsonPropertyName("token")] public string Token { get; set; } = "";
     [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+    [JsonPropertyName("requiresSetup")] public bool RequiresSetup { get; set; }
 }
 
 public sealed class MeResponseDto
 {
     [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+}
+
+public sealed class CompleteSetupResponseDto
+{
+    [JsonPropertyName("ok")] public bool Ok { get; set; }
+    [JsonPropertyName("mustChangePassword")] public bool MustChangePassword { get; set; }
+    [JsonPropertyName("hasPin")] public bool HasPin { get; set; }
+}
+
+public sealed class EmployeesV3ListDto
+{
+    [JsonPropertyName("employees")] public List<EmployeeV3Dto> Employees { get; set; } = new();
+}
+
+public sealed class EmployeeV3Dto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("firstName")] public string FirstName { get; set; } = "";
+    [JsonPropertyName("lastName")] public string LastName { get; set; } = "";
+    [JsonPropertyName("displayName")] public string DisplayName { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("username")] public string? Username { get; set; }
+    [JsonPropertyName("email")] public string Email { get; set; } = "";
+    [JsonPropertyName("phone")] public string Phone { get; set; } = "";
+    [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("active")] public bool Active { get; set; }
+    [JsonPropertyName("accountStatus")] public string AccountStatus { get; set; } = "active";
+    [JsonPropertyName("mustChangePassword")] public bool MustChangePassword { get; set; }
+    [JsonPropertyName("pinEnabled")] public bool PinEnabled { get; set; }
+    [JsonPropertyName("hasPin")] public bool HasPin { get; set; }
+    [JsonPropertyName("employeeNumber")] public string? EmployeeNumber { get; set; }
+    [JsonPropertyName("lastLoginAt")] public string? LastLoginAt { get; set; }
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+}
+
+public sealed class EmployeeCredentialDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("username")] public string? Username { get; set; }
+    [JsonPropertyName("temporaryPassword")] public string TemporaryPassword { get; set; } = "";
 }
 
 public sealed class JobsResponseDto

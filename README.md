@@ -1,11 +1,12 @@
-# Workshop OS v2 — Quote Desk (`2.4.0`)
+# Workshop OS v3 — Foundation (`3.0.0`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for TechBench NQ (Townsville) and other repair workshops. Money and dates use **AUD** and **Australia/Brisbane**.
 
 | | |
 | --- | --- |
-| Current | **2.4.0 — Quote Desk** |
-| Client | `WorkshopOS-Setup-2.4.0.exe` (or client zip) |
+| Current | **3.0.0 — Foundation** (3.0 overhaul in progress) |
+| Checklist | [WOS3_IMPLEMENTATION_CHECKLIST.md](docs/WOS3_IMPLEMENTATION_CHECKLIST.md) |
+| Client | `WorkshopOS-Setup-3.0.0.exe` (or client zip) |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Quote system](docs/QUOTE_SYSTEM.md) · [Changelog](CHANGELOG.md) |
 

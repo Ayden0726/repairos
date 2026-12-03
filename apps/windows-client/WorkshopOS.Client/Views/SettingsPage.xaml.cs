@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
@@ -8,12 +9,33 @@ namespace WorkshopOS.Client.Views;
 public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; }
+    private string? _navSection;
 
     public SettingsPage()
     {
         ViewModel = App.Services.GetRequiredService<SettingsViewModel>();
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
+        Loaded += async (_, _) =>
+        {
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+            ScrollToNavSection();
+        };
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _navSection = e.Parameter as string;
+        ScrollToNavSection();
+    }
+
+    private void ScrollToNavSection()
+    {
+        if (!string.Equals(_navSection, "people", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (PeopleSection.Visibility != Visibility.Visible)
+            return;
+        PeopleSection.StartBringIntoView();
     }
 
     private void Pin_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.Pin = PinBox.Password;

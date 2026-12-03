@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0 — Foundation (2026-12-04)
+
+- **Workshop OS 3.0** integrated overhaul (in progress — see `docs/WOS3_IMPLEMENTATION_CHECKLIST.md`).
+- **Design system:** charcoal dark theme (#10151C / #19212B) with accent #F08460; shared WorkshopStyles.
+- **Navigation:** categorised collapsible sidebar (Main / Business / System).
+- **Employees v3:** personal accounts, temporary passwords, forced setup, reset password/PIN APIs + tests.
+- **Security:** portal deposits no longer auto-confirm; pending staff confirmation; DPAPI-protected access tokens; login Enter-to-submit + busy guard.
+- **Quotes:** dedicated `QuoteBuilderViewModel`; diagnostic fee from settings (not hardcoded A$30).
+- **Operating modes:** `/api/business-mode` for home / small / retail / multi-location module toggles.
+
 ## 2.4.0 — Quote Desk (2026-12-03)
 
 - **Quote desk:** dashboard-first Quotes page with KPI filters, search, and per-quote actions (open builder, issue, print, SMS, email, duplicate, archive).

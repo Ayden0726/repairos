@@ -267,6 +267,7 @@ import {
   portalApprove,
   portalDecline,
   portalDeposit,
+  confirmPendingDeposit,
   portalPageHtml,
   portalSnapshot,
   recentJobSms,
@@ -742,8 +743,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   });
 
   app.post("/api/auth/login", async (request) => {
-    const body = z.object({ email: z.string(), password: z.string() }).parse(request.body);
-    return login(db, body.email, body.password);
+    const body = z
+      .object({
+        email: z.string().optional(),
+        username: z.string().optional(),
+        password: z.string(),
+      })
+      .parse(request.body);
+    const identifier = (body.email ?? body.username ?? "").trim();
+    if (!identifier) throw new HttpError(400, "Enter email or username.");
+    return login(db, identifier, body.password);
   });
 
   app.get("/api/auth/staff", async () => ({ staff: await listStaffForLogin(db) }));
@@ -751,6 +760,25 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/auth/pin-login", async (request) => {
     const body = z.object({ userId: z.string().min(1), pin: z.string().min(4).max(6) }).parse(request.body);
     return loginWithPin(db, body.userId, body.pin);
+  });
+
+  app.post("/api/auth/complete-setup", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const body = z
+      .object({
+        currentPassword: z.string().optional(),
+        temporaryPassword: z.string().optional(),
+        newPassword: z.string().min(10),
+        confirmPassword: z.string().min(10),
+        newPin: z.string().nullish(),
+      })
+      .parse(request.body);
+    if (body.newPassword !== body.confirmPassword) {
+      throw new HttpError(400, "New password and confirmation do not match.");
+    }
+    const current = body.currentPassword ?? body.temporaryPassword ?? "";
+    return emp.completePasswordSetup(db, user.id, current, body.newPassword, body.newPin ?? undefined);
   });
 
   app.post("/api/auth/me/pin", async (request) => {
@@ -773,8 +801,122 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/auth/me", async (request) => {
     const user = await actor(request);
-    const row = await one<{ pin_hash: string | null }>(db, `SELECT pin_hash FROM users WHERE id = $1`, [user.id]);
-    return { user: { ...user, hasPin: Boolean(row?.pin_hash) } };
+    const row = await one<{ pin_hash: string | null; must_change_password?: number; username?: string | null }>(
+      db,
+      `SELECT pin_hash, must_change_password, username FROM users WHERE id = $1`,
+      [user.id],
+    );
+    return {
+      user: {
+        ...user,
+        hasPin: Boolean(row?.pin_hash),
+        mustChangePassword: num(row?.must_change_password) === 1,
+        username: row?.username == null ? null : str(row.username),
+      },
+    };
+  });
+
+  app.get("/api/employees/v3", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    return emp.listEmployeesV3(db, user);
+  });
+
+  app.post("/api/employees/v3", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const body = z
+      .object({
+        firstName: z.string().min(1),
+        lastName: z.string().min(1),
+        displayName: z.string().nullish(),
+        username: z.string().nullish(),
+        email: z.string().email(),
+        phone: z.string().nullish(),
+        role: z.enum(["admin", "manager", "counter", "technician", "inventory", "accounts", "trainee"]),
+        employeeNumber: z.string().nullish(),
+        locationIds: z.array(z.string()).nullish(),
+        permissionOverrides: z.record(z.unknown()).nullish(),
+        financialLimits: z.record(z.unknown()).nullish(),
+        pinEnabled: z.boolean().nullish(),
+        photoPath: z.string().nullish(),
+      })
+      .parse(request.body);
+    return emp.createEmployee(db, user, {
+      firstName: body.firstName,
+      lastName: body.lastName,
+      displayName: body.displayName ?? undefined,
+      username: body.username ?? undefined,
+      email: body.email,
+      phone: body.phone ?? undefined,
+      role: body.role,
+      employeeNumber: body.employeeNumber ?? undefined,
+      locationIds: body.locationIds ?? undefined,
+      permissionOverrides: body.permissionOverrides ?? undefined,
+      financialLimits: body.financialLimits ?? undefined,
+      pinEnabled: body.pinEnabled ?? undefined,
+      photoPath: body.photoPath ?? undefined,
+    });
+  });
+
+  app.patch("/api/employees/v3/:id", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        firstName: z.string().min(1).optional(),
+        lastName: z.string().min(1).optional(),
+        displayName: z.string().nullish(),
+        username: z.string().nullish(),
+        email: z.string().email().optional(),
+        phone: z.string().nullish(),
+        role: z.enum(["admin", "manager", "counter", "technician", "inventory", "accounts", "trainee"]).optional(),
+        employeeNumber: z.string().nullish(),
+        locationIds: z.array(z.string()).optional(),
+        permissionOverrides: z.record(z.unknown()).optional(),
+        financialLimits: z.record(z.unknown()).optional(),
+        pinEnabled: z.boolean().optional(),
+        photoPath: z.string().nullish(),
+        accountStatus: z.enum(["active", "disabled", "locked"]).optional(),
+      })
+      .parse(request.body ?? {});
+    return emp.updateEmployeeV3(db, user, params.id, {
+      ...body,
+      displayName: body.displayName === undefined ? undefined : body.displayName,
+      username: body.username === undefined ? undefined : body.username,
+      phone: body.phone === undefined ? undefined : body.phone,
+      employeeNumber: body.employeeNumber === undefined ? undefined : body.employeeNumber,
+      photoPath: body.photoPath === undefined ? undefined : body.photoPath,
+    });
+  });
+
+  app.post("/api/employees/v3/:id/reset-password", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return emp.resetEmployeePassword(db, user, params.id);
+  });
+
+  app.post("/api/employees/v3/:id/reset-pin", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return emp.resetEmployeePin(db, user, params.id);
+  });
+
+  app.post("/api/employees/v3/:id/deactivate", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return emp.deactivateEmployee(db, user, params.id);
+  });
+
+  app.post("/api/employees/v3/:id/reactivate", async (request) => {
+    const user = await actor(request);
+    const emp = await import("./employees-v3.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return emp.reactivateEmployee(db, user, params.id);
   });
 
   app.get("/api/settings", async (request) => {
@@ -1033,7 +1175,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         name: z.string().min(1),
         email: z.string().email(),
         password: z.string().min(10),
-        role: z.enum(["admin", "counter", "technician"]),
+        role: z.enum(["admin", "manager", "counter", "technician", "inventory", "accounts", "trainee"]),
         pin: z.string().nullish(),
       })
       .parse(request.body);
@@ -1057,7 +1199,9 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.put("/api/users/:id/role", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ role: z.enum(["admin", "counter", "technician"]) }).parse(request.body);
+    const body = z
+      .object({ role: z.enum(["admin", "manager", "counter", "technician", "inventory", "accounts", "trainee"]) })
+      .parse(request.body);
     return setUserRole(db, user, params.id, body.role);
   });
 
@@ -1079,6 +1223,13 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     return duplicateQuote(db, user, params.id);
+  });
+
+  app.get("/api/search", async (request) => {
+    const user = await actor(request);
+    const q = str((request.query as { q?: string }).q ?? "");
+    const { globalSearch } = await import("./global-search.js");
+    return globalSearch(db, user, q);
   });
 
   app.get("/api/customers", async (request) => {
@@ -3011,6 +3162,12 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return techWorkload(db);
   });
 
+  app.post("/api/payments/:id/confirm-deposit", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return confirmPendingDeposit(db, user, params.id);
+  });
+
   app.post("/api/jobs/:id/deposit", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
@@ -3628,6 +3785,24 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
       payerName: str(body.payerName ?? "Customer"),
     });
     return reply.type("text/html").send(portalPageHtml(await portalSnapshot(db, params.token)));
+  });
+
+  app.get("/api/business-mode", async (request) => {
+    await actor(request);
+    const { getBusinessMode } = await import("./business-modes.js");
+    return getBusinessMode(db);
+  });
+
+  app.put("/api/business-mode", async (request) => {
+    const user = await actor(request);
+    const { saveBusinessMode } = await import("./business-modes.js");
+    const body = z
+      .object({
+        operatingMode: z.enum(["home_workshop", "small_shop", "retail", "multi_location"]).optional(),
+        modules: z.record(z.boolean()).optional(),
+      })
+      .parse(request.body ?? {});
+    return saveBusinessMode(db, user, body as any);
   });
 
   app.get("/api/backup/schedule", async (request) => {

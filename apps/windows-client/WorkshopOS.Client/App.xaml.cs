@@ -26,6 +26,8 @@ public partial class App : Application
         sc.AddTransient<ServerConnectViewModel>();
         sc.AddTransient<SetupViewModel>();
         sc.AddTransient<LoginViewModel>();
+        sc.AddTransient<AccountSetupViewModel>();
+        sc.AddTransient<EmployeesViewModel>();
         sc.AddTransient<ShellViewModel>();
         sc.AddTransient<HomeViewModel>();
         sc.AddTransient<PickupViewModel>();
@@ -33,6 +35,7 @@ public partial class App : Application
         sc.AddTransient<JobsViewModel>();
         sc.AddTransient<QuotesViewModel>();
         sc.AddTransient<JobDetailViewModel>();
+        sc.AddTransient<QuoteBuilderViewModel>();
         sc.AddTransient<NewJobViewModel>();
         sc.AddTransient<CustomersViewModel>();
         sc.AddTransient<InventoryViewModel>();
@@ -50,6 +53,8 @@ public partial class App : Application
         sc.AddTransient<ServerConnectPage>();
         sc.AddTransient<SetupPage>();
         sc.AddTransient<LoginPage>();
+        sc.AddTransient<AccountSetupPage>();
+        sc.AddTransient<EmployeesPage>();
         sc.AddTransient<ShellPage>();
         sc.AddTransient<HomePage>();
         sc.AddTransient<PickupPage>();
@@ -64,6 +69,7 @@ public partial class App : Application
         sc.AddTransient<RefurbPage>();
         sc.AddTransient<PosPage>();
         sc.AddTransient<SettingsPage>();
+        sc.AddTransient<HelpPage>();
         sc.AddTransient<QueuePage>();
         sc.AddTransient<BoardPage>();
         sc.AddTransient<BayMapPage>();

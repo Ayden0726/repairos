@@ -1,6 +1,6 @@
 ; Workshop OS native WinUI installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "2.4.0"
+  #define MyAppVersion "3.0.0"
 #endif
 #ifndef PublishDir
   #define PublishDir "out\client"

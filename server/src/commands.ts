@@ -217,19 +217,40 @@ async function issueSession(db: Db, user: Row) {
     created,
     new Date(Date.now() + 1000 * 60 * 60 * 14).toISOString(),
   ]);
-  return {
+  const mustChangePassword = num(user.must_change_password) === 1;
+  const payload = {
     token,
-    user: { id: str(user.id), name: str(user.name), email: str(user.email), role: str(user.role), hasPin: Boolean(user.pin_hash) },
+    user: {
+      id: str(user.id),
+      name: str(user.name),
+      email: str(user.email),
+      role: str(user.role),
+      hasPin: Boolean(user.pin_hash),
+      mustChangePassword,
+      username: user.username == null ? null : str(user.username),
+    },
+    ...(mustChangePassword ? { requiresSetup: true as const } : {}),
   };
+  return payload;
 }
 
-export async function login(db: Db, email: string, password: string) {
-  const user = await one(db, `SELECT * FROM users WHERE email = $1`, [email.trim().toLowerCase()]);
+/** Password login — accepts email or username. Alias: loginWithPassword. */
+export async function login(db: Db, emailOrUsername: string, password: string) {
+  const { findUserByLogin, touchLastLogin } = await import("./employees-v3.js");
+  const user = await findUserByLogin(db, emailOrUsername);
   if (!user || num(user.active) !== 1) throw new HttpError(401, "Those details do not match an active account.");
+  const status = str(user.account_status || "active");
+  if (status === "disabled" || status === "locked") {
+    throw new HttpError(401, "Those details do not match an active account.");
+  }
+  // must_change_password accounts store the temp hash as password_hash — verify that, then force setup.
   const ok = await verifyPassword(password, str(user.password_hash));
   if (!ok) throw new HttpError(401, "Those details do not match an active account.");
+  await touchLastLogin(db, str(user.id));
   return issueSession(db, user);
 }
+
+export const loginWithPassword = login;
 
 export async function listStaffForLogin(db: Db) {
   const rows = await many(
@@ -246,11 +267,16 @@ export async function listStaffForLogin(db: Db) {
 }
 
 export async function loginWithPin(db: Db, userId: string, pin: string) {
+  const { assertNotMustChangePassword, touchLastLogin } = await import("./employees-v3.js");
   const user = await one(db, `SELECT * FROM users WHERE id = $1`, [userId]);
   if (!user || num(user.active) !== 1) throw new HttpError(401, "That PIN does not match.");
+  const status = str(user.account_status || "active");
+  if (status === "disabled" || status === "locked") throw new HttpError(401, "That PIN does not match.");
+  assertNotMustChangePassword(user);
   if (!user.pin_hash) throw new HttpError(400, "That person has not set a PIN yet. Sign in with email instead.");
   const ok = await verifyPin(pin, str(user.pin_hash));
   if (!ok) throw new HttpError(401, "That PIN does not match.");
+  await touchLastLogin(db, str(user.id));
   return issueSession(db, user);
 }
 

@@ -239,13 +239,34 @@ describe("bench timer, access, barcodes, notices", () => {
     expect(benchSeconds(paused, "job", "2026-03-01T01:00:00.000Z")).toBe(600);
   });
 
-  it("keeps reports on the owner and pricing with owner/admin", () => {
+  it("keeps reports on owner/manager/accounts and pricing with owner/admin", () => {
     expect(can("owner", "reports.view")).toBe(true);
+    expect(can("manager", "reports.view")).toBe(true);
+    expect(can("accounts", "reports.view")).toBe(true);
     expect(can("admin", "reports.view")).toBe(false);
     expect(can("admin", "pricing.manage")).toBe(true);
+    expect(can("manager", "pricing.manage")).toBe(false);
+    expect(can("manager", "users.manage")).toBe(false);
+    expect(can("manager", "square.manage")).toBe(false);
+    expect(can("manager", "backup.manage")).toBe(false);
+    expect(can("manager", "notices.manage")).toBe(false);
+    expect(can("manager", "refunds.manage")).toBe(true);
     expect(can("technician", "pricing.manage")).toBe(false);
     expect(can("counter", "payments.take")).toBe(true);
     expect(can("technician", "payments.take")).toBe(false);
+    expect(can("inventory", "inventory.view")).toBe(true);
+    expect(can("inventory", "stock.adjust")).toBe(true);
+    expect(can("inventory", "quotes.edit")).toBe(true);
+    expect(can("inventory", "payments.take")).toBe(false);
+    expect(can("inventory", "jobs.edit")).toBe(false);
+    expect(can("accounts", "expenses.manage")).toBe(true);
+    expect(can("accounts", "refunds.manage")).toBe(true);
+    expect(can("accounts", "jobs.edit")).toBe(false);
+    expect(can("trainee", "jobs.edit")).toBe(true);
+    expect(can("trainee", "quotes.edit")).toBe(true);
+    expect(can("trainee", "inventory.view")).toBe(true);
+    expect(can("trainee", "payments.take")).toBe(false);
+    expect(can("trainee", "stock.adjust")).toBe(false);
   });
 
   it("puts only the job number in the barcode", () => {
@@ -280,15 +301,22 @@ describe("roles and permissions", () => {
   it("exposes a summary for every role and counter can quote but not manage users", () => {
     expect(ROLE_SUMMARY.owner).toContain("Full access");
     expect(ROLE_SUMMARY.technician).toContain("bench");
+    expect(ROLE_SUMMARY.manager).toContain("Floor lead");
+    expect(ROLE_SUMMARY.inventory).toContain("Parts");
+    expect(ROLE_SUMMARY.accounts).toContain("Money");
+    expect(ROLE_SUMMARY.trainee).toContain("Restricted");
     expect(can("counter", "quotes.edit")).toBe(true);
     expect(can("counter", "users.manage")).toBe(false);
     expect(permissionsForRole("technician")).toContain("quotes.edit");
     expect(permissionsForRole("technician")).not.toContain("payments.take");
+    expect(permissionsForRole("trainee")).toEqual(["jobs.edit", "inventory.view", "quotes.edit"]);
     expect(can("owner", "refurb.seller.view")).toBe(true);
     expect(can("admin", "refurb.seller.view")).toBe(true);
+    expect(can("manager", "refurb.seller.view")).toBe(false);
     expect(can("counter", "refurb.seller.view")).toBe(false);
     expect(can("technician", "refurb.seller.view")).toBe(false);
     expect(can("owner", "notices.manage")).toBe(true);
     expect(can("admin", "notices.manage")).toBe(false);
+    expect(can("manager", "notices.manage")).toBe(false);
   });
 });

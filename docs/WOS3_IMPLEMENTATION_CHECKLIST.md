@@ -1,0 +1,133 @@
+# Workshop OS 3.0 — Implementation Checklist
+
+Track every master-prompt requirement. Mark **done** only when implemented (not planned).
+
+Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardware/external
+
+## Meta / delivery
+- [x] Master checklist created in repo
+- [~] Version line 3.0.0 / codename
+- [ ] Full Windows client build verified on Windows
+- [ ] Release package + Filebin bundle
+- [ ] Updated README / install / hardware / backup docs
+- [ ] Test results summary
+
+## 1. Architecture
+- [~] Retain WinUI + Fastify + Postgres + Square + domain
+- [x] Electron (`desktop/`) inspected — legacy counter UI; WinUI is primary; do not dual-maintain business logic
+- [~] Split large ViewModels / create QuoteBuilderViewModel
+- [~] Feature API modules (employees-v3, …)
+- [ ] ApiClient / create-app further modularisation
+
+## 2. Visual redesign
+- [~] Dark theme tokens (#10151C / #19212B / #F08460 …)
+- [~] Shared styles (page title, cards, 40px controls)
+- [ ] Full page-by-page layout modernisation vs mockups
+- [ ] Compact/comfortable density, touch, high-contrast, reduced motion
+
+## 3. Navigation
+- [~] Collapsible sidebar categories
+- [~] Header: search, notifications, lock
+- [ ] Quick-create menu, open-record tabs, pin favourites
+- [ ] Breadcrumbs
+
+## 4. Operating modes
+- [~] Settings: home / small / retail / multi-location + module toggles
+- [ ] Enforce module visibility in nav without overriding permissions
+
+## 5–13. Employees, login, RBAC, approvals, profile
+- [~] Personal employee schema + create/reset/setup APIs
+- [~] Login Enter-to-submit, staff cards, busy guard
+- [ ] Mandatory first-login setup screen (client)
+- [ ] Owner reset password UI + session revoke
+- [ ] Expanded roles (manager, inventory, accounts, trainee)
+- [ ] Custom roles + overrides + financial limits
+- [ ] Employee management dashboard
+- [ ] Manager approval workflow
+- [ ] My Profile menu
+
+## 14. Role dashboards
+- [~] Home dashboard improvements by role
+- [ ] Full widget customisation per role
+
+## 15–17. Search, shortcuts, barcode
+- [~] Ctrl+K palette scaffold
+- [ ] Full indexed search API
+- [ ] Shortcut customisation + guide
+- [ ] Central barcode service
+
+## 18–26. Catalogue, quotes, pricing, diagnostics, docs
+- [~] Existing catalogue retained
+- [~] Quotes dashboard (2.4 desk) retained/improved
+- [~] Quote builder page; dedicated VM
+- [~] Quick estimate convert
+- [~] Remove hardcoded A$30 diagnostic UI; use settings fee
+- [!] Portal deposit no longer auto-confirms without verification
+- [ ] Issue Quote single action flyout polish
+- [ ] Pricing engine centralisation audit complete
+
+## 27–32. Repairs, intake, ticket, tech, QC, pickup
+- [~] Job detail TabView
+- [ ] Kanban / calendar repair board
+- [ ] Intake wizard redesign
+- [ ] Technician full-screen job sheet
+- [ ] QC gate enforcement polish
+- [ ] Pickup streamlining
+
+## 33–36. POS, Square, portal payments, cash
+- [~] Existing POS + Square retained
+- [x] Portal deposit fallback that inserts confirmed payments removed
+- [ ] Portal deposit regression tests
+- [ ] Cash register module
+
+## 37–43. Inventory, locations, PO, refurb, buy-back
+- [~] Existing inventory/refurb/buy-back retained
+- [ ] Location bin system
+- [ ] Auto-reorder suggestions
+- [ ] Supplier workspace polish
+- [ ] Refurb profitability + listings
+
+## 44–52. Customers, bookings, warranty, signatures, portal, website, comms, notifications
+- [~] Existing customers/calendar/portal/SMS retained
+- [ ] Duplicate merge
+- [ ] Signature capture redesign
+- [ ] Customer display mode
+- [ ] Real email provider wiring
+- [ ] Notification centre filters
+
+## 53–57. Expenses, finance, goals, ops reports, credit/promos
+- [~] Owner hub / expenses exist
+- [ ] Break-even calculator
+- [ ] Store credit audit polish
+- [ ] Discount stacking rules
+
+## 58–62. Hardware, workstations, settings, setup wizard, AU config
+- [~] Print centre / printers exist
+- [ ] Workstation profiles
+- [ ] Searchable settings categories
+- [ ] First-run wizard refresh
+- [~] AUD / Brisbane / ABN / GST settings exist
+
+## 63–68. Security, privacy, audit, concurrency, offline, backup
+- [~] DPAPI / secure token storage
+- [~] Portal payment security fix
+- [ ] MFA optional
+- [ ] Retention policies UI
+- [ ] Offline sync hardening
+- [~] Backup APIs exist; recovery centre UI polish
+
+## 69–72. Multi-location, shifts, training, help
+- [ ] Multi-location data model
+- [~] Roster/shifts partial (Counter Pack)
+- [ ] Training mode
+- [~] Help page scaffold
+
+## 73–80. Performance, health, updates, UX targets, visual QA, tests, migration, delivery
+- [ ] Pagination / virtualisation audit
+- [ ] System health dashboard
+- [ ] Update UX
+- [ ] UX timing validation on Windows
+- [ ] Visual QA screenshots
+- [~] Expanded automated tests (employees, portal deposit)
+- [ ] Migration guide for personal accounts
+- [ ] Final delivery package

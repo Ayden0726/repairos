@@ -46,7 +46,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public bool RememberEmail { get; set; } = true;
         public string? LastShopName { get; set; }
         public string? ThemeMode { get; set; } = "System";
-        public string? AccentColor { get; set; } = "#C45C26";
+        public string? AccentColor { get; set; } = "#F08460";
         public string? LastPinUserId { get; set; }
         public bool PreferPinLogin { get; set; }
         public bool FirstRunComplete { get; set; }
@@ -76,8 +76,31 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     public string? AccessToken
     {
-        get { lock (Gate) return _data.AccessToken; }
-        set { lock (Gate) { _data.AccessToken = value; Save(); } }
+        get
+        {
+            lock (Gate)
+            {
+                var raw = _data.AccessToken;
+                var plain = SecureTokenStore.Unprotect(raw);
+                // Migrate legacy plaintext tokens into DPAPI on first read
+                if (!string.IsNullOrEmpty(plain) && raw is not null
+                    && !raw.StartsWith("dpapi:", StringComparison.Ordinal)
+                    && !raw.StartsWith("plain:", StringComparison.Ordinal))
+                {
+                    _data.AccessToken = SecureTokenStore.Protect(plain);
+                    Save();
+                }
+                return plain;
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                _data.AccessToken = SecureTokenStore.Protect(value);
+                Save();
+            }
+        }
     }
 
     public string? RememberedEmail
@@ -106,8 +129,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     public string? AccentColor
     {
-        get { lock (Gate) return string.IsNullOrWhiteSpace(_data.AccentColor) ? "#C45C26" : _data.AccentColor; }
-        set { lock (Gate) { _data.AccentColor = string.IsNullOrWhiteSpace(value) ? "#C45C26" : value.Trim(); Save(); } }
+        get { lock (Gate) return string.IsNullOrWhiteSpace(_data.AccentColor) ? "#F08460" : _data.AccentColor; }
+        set { lock (Gate) { _data.AccentColor = string.IsNullOrWhiteSpace(value) ? "#F08460" : value.Trim(); Save(); } }
     }
 
     public string? LastPinUserId

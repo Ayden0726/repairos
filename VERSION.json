@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
-  "majorLine": "v2",
-  "version": "2.4.0",
-  "codename": "Quote Desk",
-  "released": "2026-12-03",
-  "notes": "Quote system redesign: dashboard filters/stats, dedicated two-column quote builder, quick estimate convert, duplicate quotes, configurable accent, ticket quote builder entry."
+  "majorLine": "v3",
+  "version": "3.0.0",
+  "codename": "Foundation",
+  "released": "2026-12-04",
+  "notes": "Workshop OS 3.0 integrated overhaul: design system, personal employees, portal payment security, quote builder VM, login Enter-to-submit, DPAPI tokens, operating modes, expanded navigation."
 }

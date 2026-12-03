@@ -251,8 +251,9 @@
                       Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
               <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}"
                       Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
-              <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}"
-                      HorizontalAlignment="Stretch" />
+              <Button Content="Take diagnostic fee" Command="{x:Bind ViewModel.DiagnosticPayCommand}"
+                      HorizontalAlignment="Stretch"
+                      ToolTipService.ToolTip="Uses the diagnostic fee configured in Settings → Pricing" />
             </StackPanel>
 
             <Button Content="Open full ticket" Click="OpenFullTicket_Click" Margin="0,8,0,0"

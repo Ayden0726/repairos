@@ -163,6 +163,56 @@ public sealed class ApiClient
 
     public Task SetMyPinAsync(string? pin) => PostAsync("/api/auth/me/pin", new { pin });
 
+    public async Task<CompleteSetupResponseDto> CompleteSetupAsync(
+        string newPassword,
+        string confirmPassword,
+        string? newPin = null,
+        string? currentPassword = null)
+    {
+        var result = await PostAsync<CompleteSetupResponseDto>("/api/auth/complete-setup", new
+        {
+            newPassword,
+            confirmPassword,
+            newPin,
+            currentPassword,
+        });
+        if (_session.User is not null)
+        {
+            _session.User.MustChangePassword = result.MustChangePassword;
+            _session.User.HasPin = result.HasPin || _session.User.HasPin;
+        }
+        return result;
+    }
+
+    public Task<EmployeesV3ListDto> GetEmployeesV3Async() =>
+        GetAsync<EmployeesV3ListDto>("/api/employees/v3");
+
+    public Task<EmployeeCredentialDto> CreateEmployeeV3Async(
+        string firstName,
+        string lastName,
+        string email,
+        string role,
+        string? username = null) =>
+        PostAsync<EmployeeCredentialDto>("/api/employees/v3", new
+        {
+            firstName,
+            lastName,
+            email,
+            role,
+            username,
+        });
+
+    public Task<EmployeeCredentialDto> ResetEmployeePasswordV3Async(string employeeId) =>
+        PostAsync<EmployeeCredentialDto>(
+            $"/api/employees/v3/{Uri.EscapeDataString(employeeId)}/reset-password",
+            new { });
+
+    public Task DeactivateEmployeeV3Async(string employeeId) =>
+        PostAsync($"/api/employees/v3/{Uri.EscapeDataString(employeeId)}/deactivate", new { });
+
+    public Task ReactivateEmployeeV3Async(string employeeId) =>
+        PostAsync($"/api/employees/v3/{Uri.EscapeDataString(employeeId)}/reactivate", new { });
+
     public Task<UsersListDto> GetUsersAsync() => GetAsync<UsersListDto>("/api/users");
 
     public Task CreateUserAsync(string name, string email, string password, string role, string? pin = null) =>
