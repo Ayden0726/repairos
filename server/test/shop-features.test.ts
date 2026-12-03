@@ -76,6 +76,14 @@ describe("shop features", () => {
 
     const notes = await api("GET", "/api/notifications");
     expect(notes.json.notifications.length).toBeGreaterThanOrEqual(1);
+    expect(notes.json.notifications[0].read).toBe(false);
+
+    const marked = await api("POST", "/api/notifications/read-all", {});
+    expect(marked.status).toBe(200);
+    expect(marked.json.ok).toBe(true);
+
+    const notesAfter = await api("GET", "/api/notifications");
+    expect(notesAfter.json.notifications.every((n: { read: boolean }) => n.read === true)).toBe(true);
 
     const trade = await api("POST", "/api/trade-ins", {
       customerName: "Alex",

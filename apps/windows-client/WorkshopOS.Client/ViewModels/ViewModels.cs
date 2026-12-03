@@ -1338,13 +1338,13 @@ public partial class ShellViewModel : ObservableObject
         _api.Changed += RefreshBanner;
         _notifications.Changed += RefreshUnread;
         _notifications.Raised += item => LiveToast?.Invoke(item);
+        _notifications.SetViewerRole(session.User?.Role);
         RefreshBanner();
         RefreshUnread();
     }
 
     public ObservableCollection<AppNotificationItem> Notifications => _notifications.Items;
     public event Action<AppNotificationItem>? LiveToast;
-    public event Action<string?>? OpenHref;
 
     [ObservableProperty] private string brandTitle = "";
     [ObservableProperty] private string businessName = "";
@@ -1586,17 +1586,34 @@ public partial class ShellViewModel : ObservableObject
         BadgeVisibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public void MarkAllRead()
+    public async Task MarkAllReadAsync()
     {
         _notifications.MarkAllRead();
         RefreshUnread();
+        if (!_api.IsOnline) return;
+        try
+        {
+            await _api.MarkAllNotificationsReadAsync();
+        }
+        catch
+        {
+            /* local read state already updated */
+        }
     }
 
-    public void MarkRead(AppNotificationItem item)
+    public async Task MarkReadAsync(AppNotificationItem item)
     {
         _notifications.MarkRead(item);
         RefreshUnread();
-        OpenHref?.Invoke(item.Href);
+        if (string.IsNullOrWhiteSpace(item.ServerId) || !_api.IsOnline) return;
+        try
+        {
+            await _api.MarkNotificationReadAsync(item.ServerId);
+        }
+        catch
+        {
+            /* keep local read */
+        }
     }
 
     private void RefreshBanner()
@@ -5521,6 +5538,7 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty] private int remindersCardColumn;
 
     private string Role => _session.User?.Role ?? "";
+    public string UserRole => Role;
 
     private void ReloadLayoutFromSettings() =>
         _layout = _settings.GetHomeDashboardLayout(_session.User?.Id);
@@ -5924,7 +5942,10 @@ public partial class HomeViewModel : ObservableObject
         try
         {
             var notes = await _api.GetNotificationsAsync();
-            foreach (var note in notes.Notifications.Take(10)) AttentionNotifications.Add(note);
+            foreach (var note in notes.Notifications
+                         .Where(n => NotificationAccess.CanShowKind(Role, n.Kind) && !_settings.IsNotificationKindMuted(n.Kind))
+                         .Take(10))
+                AttentionNotifications.Add(note);
             NotificationsHeader = AttentionNotifications.Count == 0
                 ? "No recent notifications"
                 : $"{AttentionNotifications.Count} recent notification(s)";
@@ -6091,6 +6112,10 @@ public partial class SettingsViewModel : ObservableObject
         DensityIndex = UiPreferencesService.ParseDensity(settings.InterfaceDensity) == InterfaceDensity.Compact ? 1 : 0;
         PreferHighContrast = settings.PreferHighContrast;
         PreferReducedMotion = settings.PreferReducedMotion;
+        MutePrintNotifications = settings.IsNotificationKindMuted("print");
+        MuteStockNotifications = settings.IsNotificationKindMuted("stock");
+        MuteWalkInNotifications = settings.IsNotificationKindMuted("walk_in");
+        MuteHealthNotifications = settings.IsNotificationKindMuted("health") || settings.IsNotificationKindMuted("money");
         UpdateReleaseNotesPath = ClientBrand.ReleaseNotesRelativePath;
         UpdateSigningNote =
             "Installed builds should come from your signed Workshop OS installer or IT channel. Authenticode / SmartScreen verification happens outside this app.";
@@ -6143,6 +6168,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int densityIndex;
     [ObservableProperty] private bool preferHighContrast;
     [ObservableProperty] private bool preferReducedMotion;
+    [ObservableProperty] private bool mutePrintNotifications;
+    [ObservableProperty] private bool muteStockNotifications;
+    [ObservableProperty] private bool muteWalkInNotifications;
+    [ObservableProperty] private bool muteHealthNotifications;
     [ObservableProperty] private string accentColorHex = "#C45C26";
     [ObservableProperty] private string updateServerVersion = "…";
     [ObservableProperty] private string updateReleaseNotesPath = "";
@@ -6221,6 +6250,31 @@ public partial class SettingsViewModel : ObservableObject
     {
         _ui.ApplyReducedMotion(value);
         Info = value ? "Reduced motion on — shell animations are shortened." : "Animations restored.";
+    }
+
+    partial void OnMutePrintNotificationsChanged(bool value)
+    {
+        _settings.SetNotificationKindMuted("print", value);
+        Info = value ? "Print notifications muted on this PC." : "Print notifications enabled.";
+    }
+
+    partial void OnMuteStockNotificationsChanged(bool value)
+    {
+        _settings.SetNotificationKindMuted("stock", value);
+        Info = value ? "Stock notifications muted on this PC." : "Stock notifications enabled.";
+    }
+
+    partial void OnMuteWalkInNotificationsChanged(bool value)
+    {
+        _settings.SetNotificationKindMuted("walk_in", value);
+        Info = value ? "Walk-in notifications muted on this PC." : "Walk-in notifications enabled.";
+    }
+
+    partial void OnMuteHealthNotificationsChanged(bool value)
+    {
+        _settings.SetNotificationKindMuted("health", value);
+        _settings.SetNotificationKindMuted("money", value);
+        Info = value ? "Health and cash drift alerts muted on this PC." : "Owner health alerts enabled.";
     }
 
     [RelayCommand]

@@ -42,6 +42,8 @@ public interface IAppSettingsStore
     string? GetShortcutOverride(string actionId);
     void SetShortcutOverride(string actionId, string? binding);
     void ResetShortcutOverrides();
+    bool IsNotificationKindMuted(string kind);
+    void SetNotificationKindMuted(string kind, bool muted);
 }
 
 public sealed class DailyHomeDashboardLayout
@@ -87,6 +89,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public List<OpenRecordDto> OpenRecords { get; set; } = new();
         public Dictionary<string, HomeDashboardLayoutDto> HomeDashboardByEmployee { get; set; } = new();
         public Dictionary<string, string> ShortcutOverrides { get; set; } = new();
+        public List<string> MutedNotificationKinds { get; set; } = new();
     }
 
     private sealed class HomeDashboardLayoutDto
@@ -453,6 +456,31 @@ public sealed class AppSettingsStore : IAppSettingsStore
         }
     }
 
+    public bool IsNotificationKindMuted(string kind)
+    {
+        kind = (kind ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(kind)) return false;
+        lock (Gate)
+            return _data.MutedNotificationKinds.Any(k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public void SetNotificationKindMuted(string kind, bool muted)
+    {
+        kind = (kind ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(kind)) return;
+        lock (Gate)
+        {
+            var idx = _data.MutedNotificationKinds.FindIndex(k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase));
+            if (muted)
+            {
+                if (idx < 0) _data.MutedNotificationKinds.Add(kind);
+            }
+            else if (idx >= 0)
+                _data.MutedNotificationKinds.RemoveAt(idx);
+            Save();
+        }
+    }
+
     private static string NormalizeEmployeeKey(string? employeeId) =>
         string.IsNullOrWhiteSpace(employeeId) ? "_default" : employeeId.Trim();
 
@@ -523,6 +551,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var openRecords = _data.OpenRecords;
             var homeDashboard = _data.HomeDashboardByEmployee;
             var shortcutOverrides = _data.ShortcutOverrides;
+            var mutedNotifications = _data.MutedNotificationKinds;
             var theme = _data.ThemeMode;
             var accent = _data.AccentColor;
             var density = _data.InterfaceDensity;
@@ -560,6 +589,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 OpenRecords = openRecords,
                 HomeDashboardByEmployee = homeDashboard,
                 ShortcutOverrides = shortcutOverrides,
+                MutedNotificationKinds = mutedNotifications,
             };
             Save();
         }

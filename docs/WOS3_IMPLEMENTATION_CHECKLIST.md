@@ -29,7 +29,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 3. Navigation
 - [~] Collapsible sidebar categories
-- [~] Header: search, notifications, lock
+- [x] Header: search, notifications, lock (bell unread badge, mark-all + per-user read sync, role-filtered deep links; search/lock unchanged)
 - [x] Quick-create menu (header **Create** flyout; RoleAccess + module-aware sidebar)
 - [x] Open-record tabs (recent jobs/customers in header strip; persisted in local settings)
 - [x] Pin favourites (nav page pins in pane footer; local `client-settings.json`)
@@ -97,7 +97,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Signature capture redesign (WinUI InkCanvas pad on pickup desk + job ticket dialog; `POST /api/jobs/:id/signatures` → existing `saveSignature` / `terms_version_id`; signing links + customer display unchanged; intake wizard step 6 still link-only; not exercised on physical Windows/touch hardware)
 - [x] Customer display mode (`/d/:token` short-lived tablet sessions)
 - [x] Real email provider wiring (Resend/SendGrid HTTP + optional SMTP/nodemailer; quote email uses delivery status; live provider verification still external)
-- [~] Notification centre read/unread + mark-all API
+- [x] Notification centre read/unread + mark-all API (WinUI bell wired to `GET/POST /api/notifications*`; server dedupe on `dedupe_key`; local category mute in Settings)
 - [x] Website integration settings API + public estimate/contact/refurb endpoints + contract doc
 
 ## 53–57. Expenses, finance, goals, ops reports, credit/promos

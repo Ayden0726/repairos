@@ -69,10 +69,13 @@ public sealed partial class HomePage : Page
     private void HomeNotification_Click(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not NotificationDto note || string.IsNullOrWhiteSpace(note.Href)) return;
+        if (!NotificationAccess.CanOpenHref(ViewModel.UserRole, note.Href)) return;
         if (note.Href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
             Frame?.Navigate(typeof(JobDetailPage), note.Href[4..]);
         else if (note.Href.StartsWith("part:", StringComparison.OrdinalIgnoreCase))
-            Frame?.Navigate(typeof(InventoryPage));
+            Frame?.Navigate(typeof(InventoryPage), note.Href[5..]);
+        else if (note.Href.StartsWith("walkin:", StringComparison.OrdinalIgnoreCase))
+            Frame?.Navigate(typeof(QueuePage));
     }
 
     private async void CheckIn_Click(object sender, RoutedEventArgs e)

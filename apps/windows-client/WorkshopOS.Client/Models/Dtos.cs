@@ -799,11 +799,21 @@ public sealed class NotificationDto
     [JsonPropertyName("body")] public string Body { get; set; } = "";
     [JsonPropertyName("href")] public string? Href { get; set; }
     [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+    [JsonPropertyName("read")] public bool Read { get; set; }
 }
 
 public sealed class NotificationsResponseDto
 {
     [JsonPropertyName("notifications")] public List<NotificationDto> Notifications { get; set; } = new();
+    [JsonPropertyName("unreadCount")] public int UnreadCount { get; set; }
+}
+
+public sealed class NotificationReadResponseDto
+{
+    [JsonPropertyName("ok")] public bool Ok { get; set; }
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("read")] public bool Read { get; set; }
+    [JsonPropertyName("marked")] public int Marked { get; set; }
 }
 
 public sealed class InboxSnapshotDto

@@ -50,6 +50,24 @@
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="12">
         <StackPanel Spacing="10">
+          <TextBlock Text="Notification alerts" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Mute categories on this PC (header bell and OS toasts). Read state still syncs with the server when you open the list."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <CheckBox Content="Mute print queue toasts"
+                    IsChecked="{x:Bind ViewModel.MutePrintNotifications, Mode=TwoWay}" />
+          <CheckBox Content="Mute low-stock and parts alerts"
+                    IsChecked="{x:Bind ViewModel.MuteStockNotifications, Mode=TwoWay}" />
+          <CheckBox Content="Mute walk-in waiting alerts"
+                    IsChecked="{x:Bind ViewModel.MuteWalkInNotifications, Mode=TwoWay}" />
+          <CheckBox Content="Mute owner health / cash drift alerts"
+                    IsChecked="{x:Bind ViewModel.MuteHealthNotifications, Mode=TwoWay}" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
           <TextBlock Text="Application updates" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="{x:Bind ViewModel.AppVersionLabel, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />

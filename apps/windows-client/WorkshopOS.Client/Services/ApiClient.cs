@@ -541,6 +541,12 @@ public sealed class ApiClient
         return GetAsync<NotificationsResponseDto>(path);
     }
 
+    public Task<NotificationReadResponseDto> MarkNotificationReadAsync(string id) =>
+        PostAsync<NotificationReadResponseDto>($"/api/notifications/{Uri.EscapeDataString(id)}/read", new { });
+
+    public Task<NotificationReadResponseDto> MarkAllNotificationsReadAsync() =>
+        PostAsync<NotificationReadResponseDto>("/api/notifications/read-all", new { });
+
     public Task<WalkInsResponseDto> GetWalkInsAsync() => GetAsync<WalkInsResponseDto>("/api/walk-ins");
 
     public Task CreateWalkInAsync(string name, string? phone, string? device, string? note) =>

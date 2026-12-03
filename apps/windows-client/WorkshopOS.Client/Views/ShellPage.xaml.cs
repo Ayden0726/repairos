@@ -35,7 +35,6 @@ public sealed partial class ShellPage : Page
         };
         _wedge.Attach(this);
         ViewModel.LiveToast += ShowLiveToast;
-        ViewModel.OpenHref += HandleHref;
         ViewModel.NavigationModulesChanged += ApplyModuleNavVisibility;
     }
 
@@ -603,21 +602,21 @@ public sealed partial class ShellPage : Page
 
     private void Bell_Click(object sender, RoutedEventArgs e) => ViewModel.RefreshUnread();
 
-    private void MarkAllRead_Click(object sender, RoutedEventArgs e) => ViewModel.MarkAllRead();
+    private async void MarkAllRead_Click(object sender, RoutedEventArgs e) => await ViewModel.MarkAllReadAsync();
 
-    private void Notification_Click(object sender, ItemClickEventArgs e)
+    private async void Notification_Click(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is AppNotificationItem item)
-        {
-            ViewModel.MarkRead(item);
+        if (e.ClickedItem is not AppNotificationItem item) return;
+        await ViewModel.MarkReadAsync(item);
+        if (NotificationAccess.CanOpenHref(ViewModel.UserRole, item.Href))
             HandleHref(item.Href);
-            BellFlyout.Hide();
-        }
+        BellFlyout.Hide();
     }
 
     private void HandleHref(string? href)
     {
         if (string.IsNullOrWhiteSpace(href)) return;
+        if (!NotificationAccess.CanOpenHref(ViewModel.UserRole, href)) return;
         if (href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
             OpenJob(href[4..]);
         else if (href.StartsWith("customer:", StringComparison.OrdinalIgnoreCase))
