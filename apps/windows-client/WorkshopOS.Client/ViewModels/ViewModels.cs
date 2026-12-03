@@ -8651,7 +8651,7 @@ public partial class HelpViewModel : ObservableObject
     }
 
     [RelayCommand]
-  private async Task OpenReleaseNotesAsync()
+    private async Task OpenReleaseNotesAsync()
     {
         var candidates = new[]
         {
