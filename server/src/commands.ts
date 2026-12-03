@@ -1785,6 +1785,31 @@ export async function completeSandboxSignature(db: Db, actor: Actor, actionId: s
   });
 }
 
+export async function captureJobSignature(
+  db: Db,
+  actor: Actor,
+  jobId: string,
+  document: DocKind,
+  signerName: string,
+  imageBase64: string,
+) {
+  if (document === "pickup") assertCan(actor, "handover.record");
+  const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [jobId]);
+  if (!job) throw new HttpError(404, "Job not found.");
+  await assertDocumentReady(db, job, document);
+  const signatureId = await saveSignature(db, {
+    jobId: str(job.id),
+    document,
+    signerName,
+    method: "browser",
+    staffUserId: actor.id,
+    squareActionId: null,
+    sandbox: false,
+    imageBase64,
+  });
+  return { signatureId };
+}
+
 export async function saveSignature(
   db: Db,
   input: {

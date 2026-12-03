@@ -36,6 +36,16 @@ public interface IAppSettingsStore
     void TogglePinnedNav(string tag, string label);
     IReadOnlyList<ShellOpenRecordItem> PersistedOpenRecords { get; }
     void SaveOpenRecords(IEnumerable<ShellOpenRecordItem> tabs);
+    DailyHomeDashboardLayout GetHomeDashboardLayout(string? employeeId);
+    void SaveHomeDashboardLayout(string? employeeId, DailyHomeDashboardLayout layout);
+    void ResetHomeDashboardLayout(string? employeeId);
+}
+
+public sealed class DailyHomeDashboardLayout
+{
+    public List<string> Row1Order { get; set; } = HomeDashboardWidgets.DefaultRow1.ToList();
+    public List<string> Row2Order { get; set; } = HomeDashboardWidgets.DefaultRow2.ToList();
+    public List<string> Hidden { get; set; } = new();
 }
 
 public sealed class AppSettingsStore : IAppSettingsStore
@@ -72,6 +82,14 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public bool PreferPrintDialog { get; set; }
         public List<PinnedNavDto> PinnedNav { get; set; } = new();
         public List<OpenRecordDto> OpenRecords { get; set; } = new();
+        public Dictionary<string, HomeDashboardLayoutDto> HomeDashboardByEmployee { get; set; } = new();
+    }
+
+    private sealed class HomeDashboardLayoutDto
+    {
+        public List<string>? Row1Order { get; set; }
+        public List<string>? Row2Order { get; set; }
+        public List<string>? Hidden { get; set; }
     }
 
     private sealed class PinnedNavDto
@@ -358,6 +376,90 @@ public sealed class AppSettingsStore : IAppSettingsStore
         }
     }
 
+    public DailyHomeDashboardLayout GetHomeDashboardLayout(string? employeeId)
+    {
+        var key = NormalizeEmployeeKey(employeeId);
+        lock (Gate)
+        {
+            if (!_data.HomeDashboardByEmployee.TryGetValue(key, out var raw) || raw is null)
+                return DefaultHomeDashboardLayout();
+            return SanitizeLayout(raw);
+        }
+    }
+
+    public void SaveHomeDashboardLayout(string? employeeId, DailyHomeDashboardLayout layout)
+    {
+        var key = NormalizeEmployeeKey(employeeId);
+        lock (Gate)
+        {
+            _data.HomeDashboardByEmployee[key] = new HomeDashboardLayoutDto
+            {
+                Row1Order = layout.Row1Order.ToList(),
+                Row2Order = layout.Row2Order.ToList(),
+                Hidden = layout.Hidden
+                    .Where(h => !string.IsNullOrWhiteSpace(h))
+                    .Select(h => h.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+            };
+            Save();
+        }
+    }
+
+    public void ResetHomeDashboardLayout(string? employeeId)
+    {
+        var key = NormalizeEmployeeKey(employeeId);
+        lock (Gate)
+        {
+            _data.HomeDashboardByEmployee.Remove(key);
+            Save();
+        }
+    }
+
+    private static string NormalizeEmployeeKey(string? employeeId) =>
+        string.IsNullOrWhiteSpace(employeeId) ? "_default" : employeeId.Trim();
+
+    private static DailyHomeDashboardLayout DefaultHomeDashboardLayout() => new()
+    {
+        Row1Order = HomeDashboardWidgets.DefaultRow1.ToList(),
+        Row2Order = HomeDashboardWidgets.DefaultRow2.ToList(),
+        Hidden = new List<string>(),
+    };
+
+    private static DailyHomeDashboardLayout SanitizeLayout(HomeDashboardLayoutDto raw)
+    {
+        var hidden = (raw.Hidden ?? new List<string>())
+            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Select(h => h.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var row1 = NormalizeOrder(raw.Row1Order, HomeDashboardWidgets.DefaultRow1);
+        var row2 = NormalizeOrder(raw.Row2Order, HomeDashboardWidgets.DefaultRow2);
+        return new DailyHomeDashboardLayout { Row1Order = row1, Row2Order = row2, Hidden = hidden };
+    }
+
+    private static List<string> NormalizeOrder(IReadOnlyList<string>? saved, string[] defaults)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+        if (saved is not null)
+        {
+            foreach (var id in saved)
+            {
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                var key = id.Trim();
+                if (!defaults.Contains(key, StringComparer.OrdinalIgnoreCase)) continue;
+                if (!seen.Add(key)) continue;
+                result.Add(key);
+            }
+        }
+        foreach (var d in defaults)
+        {
+            if (seen.Add(d)) result.Add(d);
+        }
+        return result;
+    }
+
     private static ShellOpenRecordItem? MapOpenRecord(OpenRecordDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Id)) return null;
@@ -379,6 +481,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var recent = _data.RecentServers;
             var pinned = _data.PinnedNav;
             var openRecords = _data.OpenRecords;
+            var homeDashboard = _data.HomeDashboardByEmployee;
             var theme = _data.ThemeMode;
             var accent = _data.AccentColor;
             var density = _data.InterfaceDensity;
@@ -414,6 +517,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 PreferPrintDialog = preferDialog,
                 PinnedNav = pinned,
                 OpenRecords = openRecords,
+                HomeDashboardByEmployee = homeDashboard,
             };
             Save();
         }

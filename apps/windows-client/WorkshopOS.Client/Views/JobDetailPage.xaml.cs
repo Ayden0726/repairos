@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.Storage.Pickers;
+using WorkshopOS.Client.Controls;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Client.ViewModels;
 
@@ -142,5 +143,53 @@ public sealed partial class JobDetailPage : Page
     {
         if (sender is Button { Tag: Models.PaymentDto payment })
             await ViewModel.ConfirmPendingDepositCommand.ExecuteAsync(payment);
+    }
+
+    private async void CaptureSignature_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(ViewModel.JobId)) return;
+
+        var docBox = new ComboBox
+        {
+            Header = "Document",
+            HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch,
+            SelectedIndex = 0,
+        };
+        docBox.Items.Add(new ComboBoxItem { Content = "Intake / terms", Tag = "intake" });
+        docBox.Items.Add(new ComboBoxItem { Content = "Quote approval", Tag = "quote" });
+        docBox.Items.Add(new ComboBoxItem { Content = "Pickup", Tag = "pickup" });
+
+        var panel = new SignatureCapturePanel
+        {
+            SignerName = string.IsNullOrWhiteSpace(ViewModel.CollectorName)
+                ? ViewModel.CustomerName
+                : ViewModel.CollectorName,
+            Width = 520,
+        };
+        var stack = new StackPanel { Spacing = 12, Children = { docBox, panel } };
+
+        var dialog = new ContentDialog
+        {
+            Title = "Capture signature",
+            Content = stack,
+            CloseButtonText = "Close",
+            XamlRoot = XamlRoot,
+            DefaultButton = ContentDialogButton.Close,
+        };
+        panel.Saved += async (_, args) =>
+        {
+            if (!string.IsNullOrWhiteSpace(args.Error))
+            {
+                ViewModel.Error = args.Error;
+                return;
+            }
+
+            if (args.ImageDataUrl is null) return;
+            var tag = (docBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "intake";
+            await ViewModel.SaveJobSignatureAsync(tag, args.ImageDataUrl, args.SignerName);
+            panel.ClearPad();
+            dialog.Hide();
+        };
+        _ = await dialog.ShowAsync();
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WorkshopOS.Client.Controls;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
@@ -14,6 +15,18 @@ public sealed partial class PickupPage : Page
         ViewModel = App.Services.GetRequiredService<PickupViewModel>();
         InitializeComponent();
         Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
+        PickupSignaturePanel.Saved += async (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(e.Error))
+            {
+                ViewModel.Error = e.Error;
+                return;
+            }
+
+            if (e.ImageDataUrl is null) return;
+            await ViewModel.SavePickupSignatureAsync(e.ImageDataUrl, e.SignerName);
+            PickupSignaturePanel.ClearPad();
+        };
     }
 
     private void Open_Click(object sender, RoutedEventArgs e)

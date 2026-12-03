@@ -52,7 +52,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 14. Role dashboards
 - [x] Home dashboard role chrome, approvals, profit/stock cards gated by RoleAccess
-- [ ] Full widget customisation per role (rearrange/hide/restore)
+- [x] Full widget customisation per role (rearrange/hide/restore) — local `client-settings.json` per employee id; role permission gate before fetch; Home **Customize** panel
 
 ## 15–17. Search, shortcuts, barcode
 - [x] Ctrl+K command palette (Shell overlay + /api/search)
@@ -94,7 +94,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 44–52. Customers, bookings, warranty, signatures, portal, website, comms, notifications
 - [~] Existing customers/calendar/portal/SMS retained
 - [x] Duplicate merge (`GET /api/customers/duplicates` + safeguarded merge)
-- [ ] Signature capture redesign
+- [~] Signature capture redesign (WinUI InkCanvas pad on pickup desk + job ticket dialog; `POST /api/jobs/:id/signatures` → existing `saveSignature` / `terms_version_id`; signing links + customer display unchanged; intake wizard step 6 still link-only; not exercised on physical Windows/touch hardware)
 - [x] Customer display mode (`/d/:token` short-lived tablet sessions)
 - [x] Real email provider wiring (Resend/SendGrid HTTP + optional SMTP/nodemailer; quote email uses delivery status; live provider verification still external)
 - [~] Notification centre read/unread + mark-all API

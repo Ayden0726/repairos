@@ -1,0 +1,21 @@
+<UserControl
+    x:Class="WorkshopOS.Client.Controls.SignatureCapturePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+  <StackPanel Spacing="8">
+    <TextBlock x:Name="BriefText" Text="Sign in the box below." FontSize="12"
+               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+    <TextBox x:Name="SignerBox" Header="Signer name" Text="{x:Bind SignerName, Mode=TwoWay}"
+             PlaceholderText="Customer full name" />
+    <Border Background="White" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
+            CornerRadius="8" Padding="2">
+      <InkCanvas x:Name="Pad" MinHeight="160" Background="White"
+                 VerticalAlignment="Stretch" HorizontalAlignment="Stretch" />
+    </Border>
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Content="Clear" Click="Clear_Click" />
+      <Button Content="Save signature" Click="Save_Click" Style="{StaticResource AccentButtonStyle}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -34,6 +34,7 @@ public partial class App : Application
         sc.AddTransient<HomeViewModel>();
         sc.AddTransient<PickupViewModel>();
         sc.AddTransient<PartsEtaViewModel>();
+        sc.AddTransient<SuppliersViewModel>();
         sc.AddTransient<JobsViewModel>();
         sc.AddTransient<QuotesViewModel>();
         sc.AddTransient<JobDetailViewModel>();
@@ -62,6 +63,7 @@ public partial class App : Application
         sc.AddTransient<HomePage>();
         sc.AddTransient<PickupPage>();
         sc.AddTransient<PartsEtaPage>();
+        sc.AddTransient<SuppliersPage>();
         sc.AddTransient<JobsPage>();
         sc.AddTransient<QuotesPage>();
         sc.AddTransient<QuoteBuilderPage>();

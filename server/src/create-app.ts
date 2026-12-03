@@ -35,6 +35,7 @@ import {
   buildJobWorkflow,
   cancelCheckout,
   changeStatus,
+  captureJobSignature,
   completeSandboxSignature,
   confirmSandboxCheckout,
   consumeSigningLink,
@@ -2333,6 +2334,19 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ document: z.enum(["intake", "quote", "pickup"]), signerName: z.string().min(1) }).parse(request.body);
     return startTerminalSignature(db, user, params.id, body.document as DocKind, body.signerName);
+  });
+
+  app.post("/api/jobs/:id/signatures", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        document: z.enum(["intake", "quote", "pickup"]),
+        signerName: z.string().min(1),
+        imageBase64: z.string().regex(PNG),
+      })
+      .parse(request.body);
+    return captureJobSignature(db, user, params.id, body.document as DocKind, body.signerName, body.imageBase64);
   });
 
   app.post("/api/square/sandbox/signature", async (request) => {

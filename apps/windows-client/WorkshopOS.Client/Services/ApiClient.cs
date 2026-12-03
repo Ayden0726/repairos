@@ -439,6 +439,11 @@ public sealed class ApiClient
     public Task<SigningLinkDto> SigningLinkAsync(string jobId, string document = "intake") =>
         PostAsync<SigningLinkDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/signing-links", new { document });
 
+    public Task<SignatureSavedDto> SaveJobSignatureAsync(string jobId, string document, string signerName, string imageBase64) =>
+        PostAsync<SignatureSavedDto>(
+            $"/api/jobs/{Uri.EscapeDataString(jobId)}/signatures",
+            new { document, signerName, imageBase64 });
+
     public Task<CustomersResponseDto> GetCustomersAsync(string? q = null)
     {
         var path = string.IsNullOrWhiteSpace(q) ? "/api/customers" : $"/api/customers?q={Uri.EscapeDataString(q)}";
@@ -866,6 +871,7 @@ public sealed class ApiClient
     public Task AssignPartLocationAsync(string partId, string? locationId) =>
         PostAsync($"/api/parts/{Uri.EscapeDataString(partId)}/location", new { locationId });
 
+    public Task<SupplierListDto> GetSuppliersAsync() => GetAsync<SupplierListDto>("/api/suppliers");
     public Task SaveSupplierAsync(object body) => PostAsync("/api/suppliers", body);
 
     public Task<StocktakeSessionDto> StartStocktakeAsync() =>

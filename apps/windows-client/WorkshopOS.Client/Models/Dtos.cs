@@ -616,6 +616,11 @@ public sealed class SignatureDto
     [JsonPropertyName("sandbox")] public int Sandbox { get; set; }
 }
 
+public sealed class SignatureSavedDto
+{
+    [JsonPropertyName("signatureId")] public string SignatureId { get; set; } = "";
+}
+
 public sealed class PosScanResponseDto
 {
     [JsonPropertyName("saleId")] public string SaleId { get; set; } = "";

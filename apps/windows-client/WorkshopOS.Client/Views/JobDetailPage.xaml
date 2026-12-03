@@ -124,6 +124,7 @@
                 <Button Content="Save parts ETA" Command="{x:Bind ViewModel.SavePartsEtaCommand}" />
                 <Button Content="Terms given in person" Command="{x:Bind ViewModel.DeliverTermsCommand}" />
                 <Button Content="Customer signing link" Command="{x:Bind ViewModel.SigningLinkCommand}" />
+                <Button Content="Capture signature (counter pad)" Click="CaptureSignature_Click" />
                 <TextBox Header="Warranty issue" Text="{x:Bind ViewModel.WarrantyIssue, Mode=TwoWay}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Content="Open warranty claim" Command="{x:Bind ViewModel.WarrantyCommand}" />
