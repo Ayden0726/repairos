@@ -51,6 +51,8 @@
           <TextBlock Text="This PC" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="{x:Bind ViewModel.AppVersionLabel, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.ClientUpdateHint, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
           <TextBlock Text="{x:Bind ViewModel.ConnectionSummary, Mode=OneWay}" TextWrapping="Wrap" />
           <TextBlock Text="{x:Bind ViewModel.PairingCodeLabel, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
@@ -64,6 +66,27 @@
                   Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}" />
           <Button Content="Change server" Command="{x:Bind ViewModel.ChangeServerCommand}"
                   HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Shop-floor rules" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Handover photo gate, ready-job SMS nudges, and client min version."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <CheckBox Content="Require handover photo before Mark ready"
+                    IsChecked="{x:Bind ViewModel.RequireHandoverPhoto, Mode=TwoWay}" />
+          <CheckBox Content="Auto follow-up SMS for ready jobs"
+                    IsChecked="{x:Bind ViewModel.AutoFollowUpEnabled, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="First nudge (days)" Width="120" Text="{x:Bind ViewModel.AutoFollowUpDays, Mode=TwoWay}" />
+            <TextBox Header="Repeat every (days)" Width="140" Text="{x:Bind ViewModel.AutoFollowUpRepeat, Mode=TwoWay}" />
+          </StackPanel>
+          <Button Content="Save shop-floor rules" Command="{x:Bind ViewModel.SaveShopFloorCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 

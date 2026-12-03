@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
@@ -25,5 +26,11 @@ public sealed partial class PartsEtaPage : Page
     {
         if (e.ClickedItem is PartsEtaJobDto row)
             Frame?.Navigate(typeof(JobDetailPage), row.Id);
+    }
+
+    private async void ReceivePo_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: SupplierBoardOrderDto order })
+            await ViewModel.ReceivePoCommand.ExecuteAsync(order);
     }
 }

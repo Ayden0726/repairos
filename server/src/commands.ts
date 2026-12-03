@@ -411,6 +411,8 @@ type CreateJobInput = {
   powersOn?: "yes" | "no" | "unable";
   unableToTestReason?: string;
   accessInstructions?: string;
+  familyVisitId?: string;
+  familyVisitLabel?: string;
 };
 
 async function createJobInTx(tx: Db, actor: Actor, input: CreateJobInput) {
@@ -515,11 +517,26 @@ async function createJobInTx(tx: Db, actor: Actor, input: CreateJobInput) {
     }
   }
   await audit(tx, actor.id, "job.create", "job", jobId, { number, priority, intakeChecks: input.intakeChecks?.length ?? 0 });
-  return { id: jobId, number, priority, status: "checked_in" as const, nextAction: suggestedNextAction("checked_in") };
+  return { id: jobId, number, priority, status: "checked_in" as const, nextAction: suggestedNextAction("checked_in"), customerId };
 }
 
 export async function createJob(db: Db, actor: Actor, input: CreateJobInput) {
-  return db.tx(async (tx) => createJobInTx(tx, actor, input));
+  const created = await db.tx(async (tx) => createJobInTx(tx, actor, input));
+  if (input.familyVisitId || input.familyVisitLabel) {
+    try {
+      const { createOrAttachFamilyVisit } = await import("./shop-floor-pack.js");
+      await createOrAttachFamilyVisit(db, actor, {
+        customerId: created.customerId,
+        jobId: created.id,
+        visitId: input.familyVisitId,
+        label: input.familyVisitLabel,
+      });
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+    }
+  }
+  const { customerId: _customerId, ...rest } = created;
+  return rest;
 }
 
 export async function changeStatus(db: Db, actor: Actor, jobId: string, status: JobStatus, note = "") {
@@ -1891,6 +1908,13 @@ export async function recordCheck(db: Db, actor: Actor, jobId: string, itemId: s
 }
 
 export async function markReady(db: Db, actor: Actor, jobId: string, exceptionReason?: string) {
+  try {
+    const { assertReadyPhotoGate } = await import("./shop-floor-pack.js");
+    await assertReadyPhotoGate(db, jobId);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    /* photo gate optional on very old DBs */
+  }
   return db.tx(async (tx) => {
     const job = await lockJob(tx, jobId);
     const items = await many(tx, `SELECT * FROM checklist_items WHERE job_id = $1 AND phase = 'post'`, [str(job.id)]);

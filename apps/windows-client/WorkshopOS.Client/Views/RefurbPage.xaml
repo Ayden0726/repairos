@@ -16,8 +16,11 @@
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
           <TextBlock Text="{x:Bind ViewModel.DashboardLine, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.AgeingLine, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
           <TextBlock Text="{x:Bind ViewModel.OwnerSetupNotes, Mode=OneWay}" TextWrapping="Wrap" FontSize="11"
                      Foreground="{ThemeResource WorkshopDangerBrush}" />
+          <ListView ItemsSource="{x:Bind ViewModel.FloorReadyLines, Mode=OneWay}" MaxHeight="100" SelectionMode="None" />
         </StackPanel>
         <Button Grid.Column="1" Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
       </Grid>
@@ -114,6 +117,16 @@
               <ComboBoxItem Content="Standard" Tag="standard" IsSelected="True" />
               <ComboBoxItem Content="Large" Tag="large" />
             </ComboBox>
+          </Grid>
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Drop list price $" Text="{x:Bind ViewModel.DropPrice, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Drop reason" Text="{x:Bind ViewModel.DropReason, Mode=TwoWay}" />
+            <Button Grid.Column="2" Content="Price drop" Command="{x:Bind ViewModel.DropPriceCommand}" VerticalAlignment="Bottom" />
           </Grid>
           <Button Content="Save checks + hold" Command="{x:Bind ViewModel.SaveChecksCommand}" HorizontalAlignment="Left" />
 

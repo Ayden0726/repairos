@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.1.0",
-  "codename": "TechBench NQ",
+  "version": "2.2.0",
+  "codename": "Shop Floor Pack",
   "released": "2026-12-03",
-  "notes": "TechBench NQ phases 1–3: guided intake notices, quote version approval, collection queue, refurb stock/QC/POS/returns/profit (AUD, Australia/Brisbane)."
+  "notes": "Print health, family visits, photo gate, PO receive, collection auto-nudge, refurb ageing/price drop, bench timers UI, backup restore-test, client update check."
 }

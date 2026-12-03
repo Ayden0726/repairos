@@ -517,8 +517,15 @@ export async function markApprovalRequiredIfChanged(db: Db, jobId: string, quote
 export async function ensureCollectionFollowup(db: Db, jobId: string, readyOn?: string) {
   const today = brisbaneToday();
   const ready = readyOn ?? today;
-  // Default next follow-up: +2 Brisbane calendar days (simple ISO date add)
-  const next = addBrisbaneDays(ready, 2);
+  let followDays = 2;
+  try {
+    const { getShopFloorSettings } = await import("./shop-floor-pack.js");
+    const floor = await getShopFloorSettings(db);
+    followDays = floor.autoFollowUpEnabled ? floor.autoFollowUpAfterDays : 2;
+  } catch {
+    /* defaults */
+  }
+  const next = addBrisbaneDays(ready, followDays);
   const existing = await one(db, `SELECT * FROM collection_followups WHERE job_id = $1`, [jobId]);
   if (existing) {
     await db.query(
@@ -1248,6 +1255,13 @@ export async function refurbDashboard(db: Db, actor: Actor) {
     })
     .filter((n) => n >= 0);
   const avgDays = ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0;
+  const bandCounts = { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
+  for (const age of ages) {
+    if (age <= 30) bandCounts["0-30"] += 1;
+    else if (age <= 60) bandCounts["31-60"] += 1;
+    else if (age <= 90) bandCounts["61-90"] += 1;
+    else bandCounts["90+"] += 1;
+  }
   const pricing = await setting(db, "pricing", { gstRegistered: true });
   return {
     timezone: "Australia/Brisbane",
@@ -1259,6 +1273,7 @@ export async function refurbDashboard(db: Db, actor: Actor) {
     inReturnReview: returned,
     unsoldCount: unsold.length,
     averageDaysInStock: avgDays,
+    ageBands: bandCounts,
     cashTiedUpCents: cashTied,
     actualProfitCents: profit,
     actualProfitAfterLabourCents: profitAfterLabour,

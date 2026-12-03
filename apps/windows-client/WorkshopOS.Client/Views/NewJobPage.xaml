@@ -236,6 +236,10 @@
                      TextTrimming="CharacterEllipsis" />
           <CheckBox Content="Notices shown / provided to customer"
                     IsChecked="{x:Bind ViewModel.NoticesAcknowledged, Mode=TwoWay}" />
+          <CheckBox Content="Link to multi-device / family visit (same customer, same counter visit)"
+                    IsChecked="{x:Bind ViewModel.LinkFamilyVisit, Mode=TwoWay}" />
+          <TextBox Header="Visit label (optional)" Text="{x:Bind ViewModel.FamilyVisitLabel, Mode=TwoWay}"
+                   PlaceholderText="Mum + kids phones" />
         </StackPanel>
       </Border>
 

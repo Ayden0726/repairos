@@ -117,4 +117,10 @@ public sealed partial class JobDetailPage : Page
         if (sender is Button { Tag: Models.QuoteOptionDto option })
             await ViewModel.SelectQuoteOptionAsync(option);
     }
+
+    private async void ReceiveOrder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.JobSupplierOrderDto order })
+            await ViewModel.ReceiveOpenOrderCommand.ExecuteAsync(order);
+    }
 }

@@ -93,6 +93,8 @@ export async function migrate(db: Db): Promise<void> {
   await ensureQuoteCompleteSchema(db);
   const { ensureTechBenchNqSchema } = await import("./techbench-nq.js");
   await ensureTechBenchNqSchema(db);
+  const { ensureShopFloorPackSchema } = await import("./shop-floor-pack.js");
+  await ensureShopFloorPackSchema(db);
 }
 
 type PgQueryable = {

@@ -1,11 +1,11 @@
-# Workshop OS v2 — TechBench NQ (`2.1.0`)
+# Workshop OS v2 — Shop Floor Pack (`2.2.0`)
 
 Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for TechBench NQ (Townsville) and other repair workshops. Money and dates use **AUD** and **Australia/Brisbane**.
 
 | | |
 | --- | --- |
-| Current | **2.1.0 — TechBench NQ** |
-| Client | `WorkshopOS-Setup-2.1.0.exe` (or client zip) |
+| Current | **2.2.0 — Shop Floor Pack** |
+| Client | `WorkshopOS-Setup-2.2.0.exe` (or client zip) |
 | API port | **4781** |
 | Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Quote system](docs/QUOTE_SYSTEM.md) · [Changelog](CHANGELOG.md) |
 

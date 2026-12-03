@@ -70,6 +70,17 @@ public static class LabelPrint
             detail);
     }
 
+    public static bool IsSumatraAvailable() => FindSumatra() is not null;
+
+    public static string PrintHealthSummary()
+    {
+        var sumatra = IsSumatraAvailable();
+        var adobe = FindAdobe() is not null;
+        if (sumatra) return "SumatraPDF found — silent print ready.";
+        if (adobe) return "Adobe Reader found. SumatraPDF is still recommended for labels.";
+        return "No SumatraPDF or Adobe found. Background prints may open PDF windows — install SumatraPDF.";
+    }
+
     private static bool TryPrintWithSumatra(string file, string? printer, bool preferDialog, out string? error)
     {
         error = null;

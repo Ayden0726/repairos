@@ -39,6 +39,29 @@
       <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="10" Padding="14">
         <StackPanel Spacing="8">
+          <TextBlock Text="Supplier POs — receive / put away" FontWeight="SemiBold" FontSize="16" />
+          <TextBlock Text="{x:Bind ViewModel.PoHeader, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ListView ItemsSource="{x:Bind ViewModel.PoBoard, Mode=OneWay}" SelectionMode="None" MaxHeight="240">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:SupplierBoardOrderDto">
+                <Grid ColumnSpacing="8" Padding="0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Content="Receive" Click="ReceivePo_Click" Tag="{x:Bind}" Padding="10,4" />
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
           <TextBlock Text="Supplier orders" FontWeight="SemiBold" FontSize="16" />
           <ListView ItemsSource="{x:Bind ViewModel.Orders, Mode=OneWay}" SelectionMode="None" MaxHeight="360"
                     IsItemClickEnabled="True" ItemClick="Order_Click">

@@ -162,11 +162,121 @@ public sealed class JobBundleDto
     [JsonPropertyName("reservations")] public List<ReservationDto> Reservations { get; set; } = new();
     [JsonPropertyName("signatures")] public List<SignatureDto> Signatures { get; set; } = new();
     [JsonPropertyName("attachments")] public List<AttachmentDto> Attachments { get; set; } = new();
+    [JsonPropertyName("supplierOrders")] public List<JobSupplierOrderDto> SupplierOrders { get; set; } = new();
+    [JsonPropertyName("timers")] public List<JobTimerDto> Timers { get; set; } = new();
+    [JsonPropertyName("familyVisit")] public FamilyVisitDto? FamilyVisit { get; set; }
     [JsonPropertyName("margin")] public MarginDto? Margin { get; set; }
     [JsonPropertyName("workflow")] public JobWorkflowDto? Workflow { get; set; }
     [JsonPropertyName("needsFreshApproval")] public bool NeedsFreshApproval { get; set; }
     [JsonPropertyName("pendingTotalCents")] public long? PendingTotalCents { get; set; }
     [JsonPropertyName("policyText")] public string? PolicyText { get; set; }
+}
+
+public sealed class JobTimerDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("technician_name")] public string? TechnicianName { get; set; }
+    [JsonPropertyName("started_at")] public string StartedAt { get; set; } = "";
+    [JsonPropertyName("paused_at")] public string? PausedAt { get; set; }
+    [JsonPropertyName("ended_at")] public string? EndedAt { get; set; }
+
+    public bool IsRunning => string.IsNullOrWhiteSpace(EndedAt) && string.IsNullOrWhiteSpace(PausedAt);
+    public bool IsPaused => string.IsNullOrWhiteSpace(EndedAt) && !string.IsNullOrWhiteSpace(PausedAt);
+    public string DisplayLine =>
+        $"{TechnicianName ?? "Tech"} · {(IsRunning ? "running" : IsPaused ? "paused" : "stopped")} · {StartedAt}";
+}
+
+public sealed class JobSupplierOrderDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("part_name")] public string? PartName { get; set; }
+    [JsonPropertyName("sku")] public string? Sku { get; set; }
+    [JsonPropertyName("supplier")] public string? Supplier { get; set; }
+    [JsonPropertyName("qty")] public int Qty { get; set; }
+    [JsonPropertyName("qty_received")] public int QtyReceived { get; set; }
+    [JsonPropertyName("eta")] public string? Eta { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+
+    public string DisplayLine =>
+        $"{PartName ?? "Part"} · {Sku} · {Status} · recv {QtyReceived}/{Qty}" +
+        (string.IsNullOrWhiteSpace(Eta) ? "" : $" · ETA {Eta}");
+}
+
+public sealed class FamilyVisitDto
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("customerId")] public string? CustomerId { get; set; }
+    [JsonPropertyName("jobs")] public List<FamilyVisitJobDto> Jobs { get; set; } = new();
+}
+
+public sealed class FamilyVisitJobDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("deviceType")] public string DeviceType { get; set; } = "";
+
+    public string DisplayLine => $"{Number} · {Brand} {Model} · {Status}";
+}
+
+public sealed class ClientUpdateDto
+{
+    [JsonPropertyName("serverVersion")] public string ServerVersion { get; set; } = "";
+    [JsonPropertyName("serverLabel")] public string ServerLabel { get; set; } = "";
+    [JsonPropertyName("clientVersion")] public string ClientVersion { get; set; } = "";
+    [JsonPropertyName("minClientVersion")] public string MinClientVersion { get; set; } = "";
+    [JsonPropertyName("updateAvailable")] public bool UpdateAvailable { get; set; }
+    [JsonPropertyName("required")] public bool Required { get; set; }
+    [JsonPropertyName("notes")] public string Notes { get; set; } = "";
+    [JsonPropertyName("downloadUrl")] public string DownloadUrl { get; set; } = "";
+}
+
+public sealed class ShopFloorSettingsDto
+{
+    [JsonPropertyName("requireHandoverPhotoBeforeReady")] public bool RequireHandoverPhotoBeforeReady { get; set; }
+    [JsonPropertyName("requireIntakePhotoBeforeReady")] public bool RequireIntakePhotoBeforeReady { get; set; }
+    [JsonPropertyName("autoFollowUpEnabled")] public bool AutoFollowUpEnabled { get; set; } = true;
+    [JsonPropertyName("autoFollowUpAfterDays")] public int AutoFollowUpAfterDays { get; set; } = 2;
+    [JsonPropertyName("autoFollowUpRepeatDays")] public int AutoFollowUpRepeatDays { get; set; } = 3;
+    [JsonPropertyName("clientMinVersion")] public string ClientMinVersion { get; set; } = "";
+    [JsonPropertyName("clientUpdateNotes")] public string ClientUpdateNotes { get; set; } = "";
+    [JsonPropertyName("clientUpdateUrl")] public string ClientUpdateUrl { get; set; } = "";
+}
+
+public sealed class RefurbAgeingDto
+{
+    [JsonPropertyName("summaryLine")] public string SummaryLine { get; set; } = "";
+    [JsonPropertyName("floorReadyToday")] public List<RefurbUnitDto> FloorReadyToday { get; set; } = new();
+}
+
+public sealed class SupplierBoardDto
+{
+    [JsonPropertyName("orders")] public List<SupplierBoardOrderDto> Orders { get; set; } = new();
+}
+
+public sealed class SupplierBoardOrderDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("jobId")] public string? JobId { get; set; }
+    [JsonPropertyName("jobNumber")] public string JobNumber { get; set; } = "";
+    [JsonPropertyName("partName")] public string PartName { get; set; } = "";
+    [JsonPropertyName("sku")] public string Sku { get; set; } = "";
+    [JsonPropertyName("supplier")] public string Supplier { get; set; } = "";
+    [JsonPropertyName("qty")] public int Qty { get; set; }
+    [JsonPropertyName("qtyReceived")] public int QtyReceived { get; set; }
+    [JsonPropertyName("remaining")] public int Remaining { get; set; }
+    [JsonPropertyName("eta")] public string Eta { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("poPdfPath")] public string PoPdfPath { get; set; } = "";
+
+    public string DisplayLine =>
+        $"{PartName} · {Supplier} · {Status} · left {Remaining}/{Qty}" +
+        (string.IsNullOrWhiteSpace(JobNumber) ? "" : $" · {JobNumber}") +
+        (string.IsNullOrWhiteSpace(Eta) ? "" : $" · ETA {Eta}");
 }
 
 public sealed class JobEventDto
@@ -243,6 +353,8 @@ public sealed class JobDetailDto
     [JsonPropertyName("bench_sticky")] public string? BenchSticky { get; set; }
     [JsonPropertyName("warranty_days")] public int? WarrantyDays { get; set; }
     [JsonPropertyName("warranty_starts_on")] public string? WarrantyStartsOn { get; set; }
+    [JsonPropertyName("family_visit_id")] public string? FamilyVisitId { get; set; }
+    [JsonPropertyName("family_visit_label")] public string? FamilyVisitLabel { get; set; }
 
     public bool IsSoftQuote => QuoteOnly == 1;
 }
@@ -1543,9 +1655,11 @@ public sealed class RefurbDashboardDto
     [JsonPropertyName("gstRegistered")] public bool GstRegistered { get; set; }
     [JsonPropertyName("timezone")] public string Timezone { get; set; } = "Australia/Brisbane";
     [JsonPropertyName("ownerSetupNotes")] public string? OwnerSetupNotes { get; set; }
+    [JsonPropertyName("ageBands")] public Dictionary<string, int>? AgeBands { get; set; }
 
     public string SummaryLine =>
-        $"Checks {AwaitingChecks} · Ready {ReadyToSell} · Tied up A${CashTiedUpCents / 100.0:0.00} · Avg {AverageDaysInStock:0.#}d · Cash profit A${ActualProfitCents / 100.0:0.00} · After labour A${ActualProfitAfterLabourCents / 100.0:0.00} ({Timezone})";
+        $"Checks {AwaitingChecks} · Ready {ReadyToSell} · Tied up A${CashTiedUpCents / 100.0:0.00} · Avg {AverageDaysInStock:0.#}d · Cash profit A${ActualProfitCents / 100.0:0.00} · After labour A${ActualProfitAfterLabourCents / 100.0:0.00} ({Timezone})"
+        + (AgeBands is null ? "" : $" · Age 0–30:{AgeBands.GetValueOrDefault("0-30")} 31–60:{AgeBands.GetValueOrDefault("31-60")} 61–90:{AgeBands.GetValueOrDefault("61-90")} 90+:{AgeBands.GetValueOrDefault("90+")}");
 }
 
 public sealed class IntakeNoticesDto

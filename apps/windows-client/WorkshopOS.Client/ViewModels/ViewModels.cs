@@ -1036,6 +1036,9 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string accessInstructions = "";
     [ObservableProperty] private bool noticesAcknowledged;
     [ObservableProperty] private string noticesPreview = "Notices load after catalog…";
+    [ObservableProperty] private bool linkFamilyVisit;
+    [ObservableProperty] private string familyVisitLabel = "";
+    [ObservableProperty] private string? existingFamilyVisitId;
     public ObservableCollection<IntakeNoticeDto> IntakeNotices { get; } = new();
 
     [RelayCommand]
@@ -1454,6 +1457,12 @@ public partial class NewJobViewModel : ObservableObject
                 powersOn = PowersOn is "no" or "unable" ? PowersOn : "yes",
                 unableToTestReason = string.IsNullOrWhiteSpace(UnableToTestReason) ? null : UnableToTestReason.Trim(),
                 accessInstructions = string.IsNullOrWhiteSpace(AccessInstructions) ? null : AccessInstructions.Trim(),
+                familyVisitId = LinkFamilyVisit
+                    ? (string.IsNullOrWhiteSpace(ExistingFamilyVisitId) ? null : ExistingFamilyVisitId.Trim())
+                    : null,
+                familyVisitLabel = LinkFamilyVisit
+                    ? (string.IsNullOrWhiteSpace(FamilyVisitLabel) ? "Family visit" : FamilyVisitLabel.Trim())
+                    : null,
             });
 
             if (!string.IsNullOrWhiteSpace(SelectedExpressLaneId))
@@ -1579,6 +1588,10 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string photoCompareHeader = "";
     [ObservableProperty] private string portalUrl = "";
     [ObservableProperty] private string smsStatusHint = "";
+    [ObservableProperty] private string timerText = "No bench timer on this ticket.";
+    [ObservableProperty] private string familyVisitText = "";
+    [ObservableProperty] private string activeTimerId = "";
+    [ObservableProperty] private string photoGateHint = "Handover photos recommended before ready (enable the shop rule in Settings).";
 
     partial void OnShowLabourChooserChanged(bool value) =>
         LabourChooserVisibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -1590,6 +1603,9 @@ public partial class JobDetailViewModel : ObservableObject
     public ObservableCollection<NoteDto> Notes { get; } = new();
     public ObservableCollection<JobEventDto> Timeline { get; } = new();
     public ObservableCollection<WorkflowStatusDto> AllowedStatuses { get; } = new();
+    public ObservableCollection<JobTimerDto> Timers { get; } = new();
+    public ObservableCollection<JobSupplierOrderDto> SupplierOrders { get; } = new();
+    public ObservableCollection<string> FamilyJobLines { get; } = new();
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -1728,6 +1744,38 @@ public partial class JobDetailViewModel : ObservableObject
                     : sms.Messages[0].StatusLabel;
             }
             catch { SmsLines.Clear(); SmsStatusHint = ""; }
+            Timers.Clear();
+            ActiveTimerId = "";
+            foreach (var t in Bundle.Timers)
+            {
+                Timers.Add(t);
+                if (t.IsRunning || t.IsPaused) ActiveTimerId = t.Id;
+            }
+            TimerText = Timers.Count == 0
+                ? "No bench timer on this ticket."
+                : string.Join(" · ", Timers.Take(3).Select(t => t.DisplayLine));
+            SupplierOrders.Clear();
+            foreach (var o in Bundle.SupplierOrders) SupplierOrders.Add(o);
+            FamilyJobLines.Clear();
+            if (Bundle.FamilyVisit?.Jobs.Count > 0)
+            {
+                FamilyVisitText = Bundle.FamilyVisit.Label;
+                foreach (var j in Bundle.FamilyVisit.Jobs) FamilyJobLines.Add(j.DisplayLine);
+            }
+            else
+            {
+                FamilyVisitText = string.IsNullOrWhiteSpace(Bundle.Job.FamilyVisitLabel)
+                    ? "Not linked to a multi-device visit."
+                    : Bundle.Job.FamilyVisitLabel!;
+            }
+            try
+            {
+                var floor = await _api.GetShopFloorSettingsAsync();
+                PhotoGateHint = floor.RequireHandoverPhotoBeforeReady
+                    ? "Shop rule: attach a handover photo before Mark ready."
+                    : "Handover photos recommended before ready.";
+            }
+            catch { /* older server */ }
             WaitPageUrl = string.IsNullOrWhiteSpace(Bundle.Job.Number) ? "" : _api.PublicWaitUrl(Bundle.Job.Number);
             OfflineHint = _api.PendingOffline > 0
                 ? $"{_api.PendingOffline} offline change(s) queued — notes, tray, and checks sync when the server answers."
@@ -2136,6 +2184,86 @@ public partial class JobDetailViewModel : ObservableObject
                 await _api.ConfirmSandboxAsync(checkout.CheckoutId);
                 Info = "Sandbox payment confirmed.";
             }
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task StartTimerAsync()
+    {
+        try
+        {
+            var timer = await _api.StartTimerAsync(JobId);
+            ActiveTimerId = timer.Id;
+            Info = "Bench timer started.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task PauseTimerAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ActiveTimerId)) throw new InvalidOperationException("Start a timer first.");
+            await _api.TimerActionAsync(ActiveTimerId, "pause");
+            Info = "Timer paused.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ResumeTimerAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ActiveTimerId)) throw new InvalidOperationException("No paused timer.");
+            await _api.TimerActionAsync(ActiveTimerId, "resume");
+            Info = "Timer resumed.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task StopTimerAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ActiveTimerId)) throw new InvalidOperationException("No active timer.");
+            await _api.TimerActionAsync(ActiveTimerId, "stop");
+            Info = "Timer stopped.";
+            ActiveTimerId = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task LinkFamilyVisitAsync()
+    {
+        try
+        {
+            if (Bundle?.Customer?.Id is null) throw new InvalidOperationException("Load the ticket first.");
+            await _api.AttachFamilyVisitAsync(JobId, Bundle.Customer.Id, Bundle.Job.FamilyVisitId, "Family visit");
+            Info = "Linked to a multi-device / family visit.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ReceiveOpenOrderAsync(JobSupplierOrderDto? order)
+    {
+        try
+        {
+            if (order is null) throw new InvalidOperationException("Pick a supplier order.");
+            var left = Math.Max(1, order.Qty - order.QtyReceived);
+            await _api.ReceiveSupplierOrderAsync(order.Id, left);
+            Info = $"Received {left} for {order.PartName ?? "part"}.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -3562,6 +3690,7 @@ public partial class SettingsViewModel : ObservableObject
         CanManageSquare = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         ConnectionSummary = BuildConnectionSummary(settings.LastShopName, settings.ServerUrl);
         AppVersionLabel = $"Client {ClientBrand.VersionLabel}";
+        ClientUpdateHint = "Checking server for client updates…";
         ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
         {
             AppThemeMode.Light => 1,
@@ -3584,6 +3713,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool canManageSquare;
     [ObservableProperty] private string connectionSummary = "";
     [ObservableProperty] private string appVersionLabel = "";
+    [ObservableProperty] private string clientUpdateHint = "";
+    [ObservableProperty] private string clientUpdateUrl = "";
+    [ObservableProperty] private bool requireHandoverPhoto;
+    [ObservableProperty] private bool autoFollowUpEnabled = true;
+    [ObservableProperty] private string autoFollowUpDays = "2";
+    [ObservableProperty] private string autoFollowUpRepeat = "3";
     [ObservableProperty] private string pairingCodeLabel = "Pairing code: …";
     [ObservableProperty] private string squareSummary = "";
     [ObservableProperty] private string shopName = "";
@@ -3700,6 +3835,8 @@ public partial class SettingsViewModel : ObservableObject
             await LoadSmsTemplatesAsync();
             await LoadPinStatusAsync();
             await LoadNoticeTemplatesAsync();
+            await CheckClientUpdateAsync();
+            await LoadShopFloorAsync();
             if (CanManagePricing)
             {
                 await LoadFaultChipsAsync();
@@ -3708,6 +3845,59 @@ public partial class SettingsViewModel : ObservableObject
             }
             if (CanManagePeople) await LoadPeopleAsync();
             if (CanManageSquare) await LoadSquareAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task CheckClientUpdateAsync()
+    {
+        try
+        {
+            var update = await _api.GetClientUpdateAsync(ClientBrand.Version);
+            ClientUpdateUrl = update.DownloadUrl;
+            if (update.Required)
+                ClientUpdateHint = $"Client update required · server {update.ServerLabel}. Download: {update.DownloadUrl}";
+            else if (update.UpdateAvailable)
+                ClientUpdateHint = $"Update available · server {update.ServerLabel}. {update.Notes}";
+            else
+                ClientUpdateHint = $"Client matches server ({update.ServerLabel}).";
+            AppVersionLabel = $"Client {ClientBrand.VersionLabel} · Server {update.ServerVersion}";
+        }
+        catch
+        {
+            ClientUpdateHint = "Could not check client updates (older server?).";
+        }
+    }
+
+    private async Task LoadShopFloorAsync()
+    {
+        try
+        {
+            var floor = await _api.GetShopFloorSettingsAsync();
+            RequireHandoverPhoto = floor.RequireHandoverPhotoBeforeReady;
+            AutoFollowUpEnabled = floor.AutoFollowUpEnabled;
+            AutoFollowUpDays = floor.AutoFollowUpAfterDays.ToString();
+            AutoFollowUpRepeat = floor.AutoFollowUpRepeatDays.ToString();
+        }
+        catch { /* optional */ }
+    }
+
+    [RelayCommand]
+    private async Task SaveShopFloorAsync()
+    {
+        try
+        {
+            if (!int.TryParse(AutoFollowUpDays, out var days)) days = 2;
+            if (!int.TryParse(AutoFollowUpRepeat, out var repeat)) repeat = 3;
+            await _api.SaveShopFloorSettingsAsync(new
+            {
+                requireHandoverPhotoBeforeReady = RequireHandoverPhoto,
+                autoFollowUpEnabled = AutoFollowUpEnabled,
+                autoFollowUpAfterDays = days,
+                autoFollowUpRepeatDays = repeat,
+                clientMinVersion = ClientBrand.Version,
+            });
+            Info = "Shop-floor rules saved.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -4650,6 +4840,7 @@ public partial class PrintCenterViewModel : ObservableObject
     [ObservableProperty] private string receiptPrinter = "";
     [ObservableProperty] private string defaultPrinter = "";
     [ObservableProperty] private bool preferPrintDialog;
+    [ObservableProperty] private string printHealth = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
@@ -4660,6 +4851,7 @@ public partial class PrintCenterViewModel : ObservableObject
         Busy = true; Error = null;
         try
         {
+            PrintHealth = LabelPrint.PrintHealthSummary();
             var queue = await _api.GetPrintQueueAsync();
             Items.Clear();
             foreach (var item in queue.Items) Items.Add(item);
@@ -5365,6 +5557,32 @@ public partial class OwnerHubViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RestoreTestLatestAsync()
+    {
+        try
+        {
+            var backups = await _api.GetBackupsAsync();
+            var latest = backups.Backups.FirstOrDefault();
+            if (latest is null || string.IsNullOrWhiteSpace(latest.Id))
+                throw new InvalidOperationException("No backups yet — run Backup now first.");
+            await _api.RestoreTestAsync(latest.Id);
+            Info = $"Restore test OK for {latest.DisplayLine}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RunCollectionNudgesAsync()
+    {
+        try
+        {
+            await _api.RunCollectionAutoNudgeAsync();
+            Info = "Collection auto-nudge pass finished (SMS + contact log for due ready jobs).";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
     private async Task SeedDemoAsync()
     {
         try
@@ -5480,9 +5698,11 @@ public partial class PartsEtaViewModel : ObservableObject
     public ObservableCollection<PartsEtaOrderDto> Orders { get; } = new();
     public ObservableCollection<PartsEtaJobDto> JobEtas { get; } = new();
     public ObservableCollection<PartsDigestOrderDto> DueToday { get; } = new();
+    public ObservableCollection<SupplierBoardOrderDto> PoBoard { get; } = new();
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private string digestHeader = "";
+    [ObservableProperty] private string poHeader = "";
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -5509,6 +5729,30 @@ public partial class PartsEtaViewModel : ObservableObject
                     : $"{digest.Count} order(s) due today or overdue — print PO from the supplier order on the ticket";
             }
             catch { DigestHeader = ""; }
+            try
+            {
+                var pos = await _api.GetSupplierBoardAsync();
+                PoBoard.Clear();
+                foreach (var row in pos.Orders) PoBoard.Add(row);
+                PoHeader = PoBoard.Count == 0
+                    ? "No open supplier POs"
+                    : $"{PoBoard.Count} open PO(s) — receive remaining qty to put stock away";
+            }
+            catch { PoHeader = ""; PoBoard.Clear(); }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ReceivePoAsync(SupplierBoardOrderDto? order)
+    {
+        try
+        {
+            if (order is null) throw new InvalidOperationException("Pick a PO.");
+            var qty = Math.Max(1, order.Remaining > 0 ? order.Remaining : order.Qty - order.QtyReceived);
+            await _api.ReceiveSupplierOrderAsync(order.Id, qty);
+            Info = $"Received {qty} · {order.PartName}.";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5549,6 +5793,10 @@ public partial class RefurbViewModel : ObservableObject
     [ObservableProperty] private string qcKey = "display_touch";
     [ObservableProperty] private string qcResult = "pass";
     [ObservableProperty] private string qcReason = "";
+    [ObservableProperty] private string ageingLine = "";
+    [ObservableProperty] private string dropPrice = "";
+    [ObservableProperty] private string dropReason = "Ageing stock";
+    public ObservableCollection<string> FloorReadyLines { get; } = new();
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -5570,6 +5818,31 @@ public partial class RefurbViewModel : ObservableObject
             {
                 DashboardLine = "Dashboard requires owner reports permission.";
             }
+            try
+            {
+                var ageing = await _api.GetRefurbAgeingAsync();
+                AgeingLine = ageing.SummaryLine;
+                FloorReadyLines.Clear();
+                foreach (var u in ageing.FloorReadyToday.Take(20))
+                    FloorReadyLines.Add(u.TitleLine);
+            }
+            catch { AgeingLine = ""; FloorReadyLines.Clear(); }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DropPriceAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            if (!decimal.TryParse(DropPrice, out var dollars)) throw new InvalidOperationException("Enter the new list price.");
+            await _api.DropRefurbPriceAsync(SelectedUnitId, (long)Math.Round(dollars * 100m), DropReason.Trim());
+            Info = "List price dropped.";
+            await SelectUnitAsync(SelectedUnitId);
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

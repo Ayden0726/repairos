@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.0 — Shop Floor Pack (2026-12-03)
+
+- **Print:** Sumatra/Adobe health line in Print center; background queue still never opens PDF viewers.
+- **Parts / PO:** supplier board with receive/put-away on Parts ETA and tickets.
+- **Collection:** configurable auto SMS nudges + Owner hub “Run collection nudges”.
+- **Family visits:** link multiple devices for one customer visit at intake or on the ticket.
+- **Photos:** shop rule to require handover photo before Mark ready.
+- **Refurb:** ageing bands, floor-ready list, list-price drop with history.
+- **Timers:** start/pause/resume/stop on the ticket workspace.
+- **Backup:** restore-test latest from Owner hub; scheduled backup unchanged.
+- **Client updates:** Settings compares client vs server `/api/client-update`.
+
 ## 2.1.0 — TechBench NQ (2026-12-03)
 
 - **Intake:** powers-on / unable-to-test, access instructions (no PINs), written notice delivery with saved wording, printable notices PDF.

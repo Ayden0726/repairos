@@ -168,9 +168,17 @@ export async function jobBundle(db: Db, jobId: string) {
   const qldEvents = qld ? await many(db, `SELECT * FROM qld_events WHERE case_id = $1 ORDER BY at`, [str(qld.id)]) : [];
   const notices = await setting(db, "notices", DEFAULT_NOTICES);
   const shop = await setting(db, "shop", DEFAULT_SHOP);
+  let familyVisit = null as Awaited<ReturnType<typeof import("./shop-floor-pack.js").familyVisitForJob>> | null;
+  try {
+    const floor = await import("./shop-floor-pack.js");
+    familyVisit = await floor.familyVisitForJob(db, str(job.id));
+  } catch {
+    familyVisit = null;
+  }
   return {
     job,
     customer,
+    familyVisit,
     shop,
     notices: {
       dataLoss: DATA_LOSS_NOTICE,

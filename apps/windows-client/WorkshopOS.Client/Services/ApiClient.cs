@@ -784,6 +784,25 @@ public sealed class ApiClient
     public Task RunBackupAsync() => PostAsync("/api/backups/run", new { });
     public Task CreateBackupNowAsync() => PostAsync("/api/admin/backup", new { });
     public Task RestoreTestAsync(string backupId) => PostAsync("/api/admin/restore-test", new { backupId });
+    public Task<ClientUpdateDto> GetClientUpdateAsync(string clientVersion) =>
+        GetAsync<ClientUpdateDto>($"/api/client-update?clientVersion={Uri.EscapeDataString(clientVersion)}");
+    public Task<ShopFloorSettingsDto> GetShopFloorSettingsAsync() => GetAsync<ShopFloorSettingsDto>("/api/shop-floor/settings");
+    public Task SaveShopFloorSettingsAsync(object body) => PutAsync("/api/shop-floor/settings", body);
+    public Task RunCollectionAutoNudgeAsync() => PostAsync("/api/collection/auto-nudge", new { });
+    public Task<RefurbAgeingDto> GetRefurbAgeingAsync() => GetAsync<RefurbAgeingDto>("/api/refurb/ageing");
+    public Task DropRefurbPriceAsync(string unitId, long listCents, string? reason = null) =>
+        PostAsync($"/api/refurbished/{Uri.EscapeDataString(unitId)}/price-drop", new { listCents, reason });
+    public Task<SupplierBoardDto> GetSupplierBoardAsync() => GetAsync<SupplierBoardDto>("/api/supplier-orders/board");
+    public Task ReceiveSupplierOrderAsync(string orderId, int qty) =>
+        PostAsync($"/api/supplier-orders/{Uri.EscapeDataString(orderId)}/receive", new { qty });
+    public Task<JobTimerDto> StartTimerAsync(string jobId) =>
+        PostAsync<JobTimerDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/timers", new { });
+    public Task TimerActionAsync(string timerId, string action) =>
+        PostAsync($"/api/timers/{Uri.EscapeDataString(timerId)}/{Uri.EscapeDataString(action)}", new { });
+    public Task AttachFamilyVisitAsync(string jobId, string customerId, string? visitId = null, string? label = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/family-visit", new { customerId, visitId, label });
+    public Task<FamilyVisitDto> GetFamilyVisitAsync(string jobId) =>
+        GetAsync<FamilyVisitDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/family-visit");
     public Task<ShopStockDto> GetShopStockAsync() => GetAsync<ShopStockDto>("/api/shops/stock");
     public Task<PartRmasDto> GetPartRmasAsync() => GetAsync<PartRmasDto>("/api/part-rmas");
     public Task CreatePartRmaAsync(string partId, int qty, string reason, string? jobId = null) =>

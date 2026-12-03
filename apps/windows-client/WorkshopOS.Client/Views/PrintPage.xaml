@@ -8,6 +8,7 @@
       <TextBlock Text="Print center" FontSize="24" FontWeight="SemiBold" />
       <TextBlock Text="Queue labels and A4 documents for the printers below. Silent PDF print needs SumatraPDF or Adobe Reader — Edge alone often queues as done but never reaches the printer."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.PrintHealth, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" FontWeight="SemiBold" />
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
 

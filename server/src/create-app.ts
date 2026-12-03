@@ -471,6 +471,81 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     versionLabel: versionLabel(),
   }));
 
+  app.get("/api/client-update", async (request) => {
+    const q = request.query as { clientVersion?: string };
+    const floor = await import("./shop-floor-pack.js");
+    return floor.clientUpdateStatus(db, q.clientVersion);
+  });
+
+  app.get("/api/shop-floor/settings", async (request) => {
+    await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    return floor.getShopFloorSettings(db);
+  });
+
+  app.put("/api/shop-floor/settings", async (request) => {
+    const user = await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    const body = floor.shopFloorSettingsZod.parse(request.body ?? {});
+    return floor.saveShopFloorSettings(db, user, body);
+  });
+
+  app.post("/api/collection/auto-nudge", async (request) => {
+    const user = await actor(request);
+    if (user.role !== "owner" && user.role !== "admin") {
+      throw new HttpError(403, "Only owner or admin can run collection nudges.");
+    }
+    const floor = await import("./shop-floor-pack.js");
+    return floor.runCollectionAutoNudges(db, user);
+  });
+
+  app.get("/api/refurb/ageing", async (request) => {
+    const user = await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    return floor.refurbAgeingReport(db, user);
+  });
+
+  app.post("/api/refurbished/:id/price-drop", async (request) => {
+    const user = await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ listCents: z.number().int().nonnegative(), reason: z.string().nullish() }).parse(request.body ?? {});
+    return floor.dropRefurbListPrice(db, user, params.id, { listCents: body.listCents, reason: body.reason ?? undefined });
+  });
+
+  app.get("/api/supplier-orders/board", async (request) => {
+    await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    return floor.supplierOrdersBoard(db);
+  });
+
+  app.post("/api/jobs/:id/family-visit", async (request) => {
+    const user = await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ visitId: z.string().nullish(), label: z.string().nullish(), customerId: z.string() }).parse(request.body ?? {});
+    return floor.createOrAttachFamilyVisit(db, user, {
+      jobId: params.id,
+      customerId: body.customerId,
+      visitId: body.visitId ?? undefined,
+      label: body.label ?? undefined,
+    });
+  });
+
+  app.get("/api/jobs/:id/family-visit", async (request) => {
+    await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return (await floor.familyVisitForJob(db, params.id)) ?? { id: null, jobs: [] };
+  });
+
+  app.get("/api/family-visits/:id", async (request) => {
+    await actor(request);
+    const floor = await import("./shop-floor-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return floor.familyVisitDetail(db, params.id);
+  });
+
   app.get("/api/discovery", async (request) => {
     const host = `${request.protocol}://${request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`}`;
     return discoveryPayload(db, host);
@@ -972,12 +1047,16 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         powersOn: z.enum(["yes", "no", "unable"]).optional(),
         unableToTestReason: z.string().nullish(),
         accessInstructions: z.string().nullish(),
+        familyVisitId: z.string().nullish(),
+        familyVisitLabel: z.string().nullish(),
       })
       .parse(request.body);
     return createJob(db, user, {
       ...body,
       unableToTestReason: body.unableToTestReason ?? undefined,
       accessInstructions: body.accessInstructions ?? undefined,
+      familyVisitId: body.familyVisitId ?? undefined,
+      familyVisitLabel: body.familyVisitLabel ?? undefined,
       intakeChecks: body.intakeChecks?.map((c) => ({
         label: c.label,
         result: c.result ?? null,
@@ -2205,9 +2284,14 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/supplier-orders", async (request) => {
     await actor(request);
-    return {
-      orders: await many(db, `SELECT o.*, p.name AS part_name, j.number AS job_number FROM supplier_orders o JOIN parts p ON p.id = o.part_id LEFT JOIN jobs j ON j.id = o.job_id ORDER BY o.created_at DESC`),
-    };
+    try {
+      const floor = await import("./shop-floor-pack.js");
+      return floor.supplierOrdersBoard(db);
+    } catch {
+      return {
+        orders: await many(db, `SELECT o.*, p.name AS part_name, j.number AS job_number FROM supplier_orders o JOIN parts p ON p.id = o.part_id LEFT JOIN jobs j ON j.id = o.job_id ORDER BY o.created_at DESC`),
+      };
+    }
   });
 
   app.post("/api/supplier-orders", async (request) => {
