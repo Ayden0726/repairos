@@ -2,7 +2,7 @@
 
 Environment: Linux cloud agent (PGlite in-memory). Windows client compile not available here.
 
-Last full server run: **25 files / 70 tests passed** (`npm test` in `server/`).
+Last full server run: **27 files / 73 tests passed** (`npm test` in `server/`).
 
 ## Passing suites
 
@@ -22,6 +22,8 @@ Last full server run: **25 files / 70 tests passed** (`npm test` in `server/`).
 | `customer-display.test.ts` | pass |
 | `customer-duplicates.test.ts` | pass |
 | `pickup-desk.test.ts` | pass |
+| `privacy-retention.test.ts` | pass |
+| `job-signature.test.ts` | pass |
 | `system-health.test.ts` | pass |
 | `quote-system.test.ts` / `quote-complete.test.ts` | pass |
 | `experience.test.ts` / `shop-features.test.ts` / `counter-hub.test.ts` | pass |

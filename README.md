@@ -8,7 +8,7 @@ Native **Windows 11** shop floor app (WinUI 3) + self-hosted API for TechBench N
 | Checklist | [WOS3_IMPLEMENTATION_CHECKLIST.md](docs/WOS3_IMPLEMENTATION_CHECKLIST.md) |
 | Client | `WorkshopOS-Setup-3.0.0.exe` (or client zip) |
 | API port | **4781** |
-| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Quote system](docs/QUOTE_SYSTEM.md) · [Hardware](docs/HARDWARE_SETUP.md) · [Website API](docs/WEBSITE_INTEGRATION.md) · [Permissions](docs/EMPLOYEE_PERMISSIONS.md) · [Personal account migration](docs/PERSONAL_ACCOUNT_MIGRATION.md) · [Backup](docs/BACKUP_RECOVERY.md) · [Changelog](CHANGELOG.md) |
+| Docs | [Install](docs/INSTALL.md) · [Features](docs/FEATURES.md) · [Quote system](docs/QUOTE_SYSTEM.md) · [Hardware](docs/HARDWARE_SETUP.md) · [Website API](docs/WEBSITE_INTEGRATION.md) · [Permissions](docs/EMPLOYEE_PERMISSIONS.md) · [Personal account migration](docs/PERSONAL_ACCOUNT_MIGRATION.md) · [Backup](docs/BACKUP_RECOVERY.md) · [Unresolved / external](docs/UNRESOLVED_3.0.md) · [Changelog](CHANGELOG.md) |
 
 ### Where to find new screens
 

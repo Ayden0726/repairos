@@ -137,4 +137,4 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Visual QA screenshots
 - [~] Expanded automated tests (employees, portal deposit, QC gate, discount stacking)
 - [x] Migration guide for personal accounts (`docs/PERSONAL_ACCOUNT_MIGRATION.md`)
-- [ ] Final delivery package
+- [~] Final delivery package (git bundle + lean source zip in agent artifacts; `docs/UNRESOLVED_3.0.md`; Windows installer / Filebin still external)
