@@ -57,7 +57,17 @@
       </NavigationView.MenuItems>
       <NavigationView.PaneFooter>
         <StackPanel Padding="12,8" Spacing="6">
-          <TextBlock Text="{x:Bind ViewModel.UserDisplay, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
+          <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Click="Profile_Click" Padding="8,6"
+                  Background="Transparent" BorderThickness="0"
+                  ToolTipService.ToolTip="Open My profile">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{x:Bind ViewModel.UserDisplay, Mode=OneWay}"
+                         FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="My profile" FontSize="11"
+                         Foreground="{ThemeResource WorkshopAccentBrush}" />
+            </StackPanel>
+          </Button>
           <Button Content="Lock screen" Click="Lock_Click" HorizontalAlignment="Stretch" />
           <Button Content="Sign out" Command="{x:Bind ViewModel.LogoutCommand}" HorizontalAlignment="Stretch" />
         </StackPanel>

@@ -161,7 +161,11 @@ public sealed class ApiClient
 
     public Task<PinStatusDto> GetMyPinAsync() => GetAsync<PinStatusDto>("/api/auth/me/pin");
 
-    public Task SetMyPinAsync(string? pin) => PostAsync("/api/auth/me/pin", new { pin });
+    public Task SetMyPinAsync(string? pin, string? currentPassword = null) =>
+        PostAsync("/api/auth/me/pin", new { pin, currentPassword });
+
+    public Task ChangeMyPasswordAsync(string currentPassword, string newPassword, string? confirmPassword = null) =>
+        PostAsync("/api/auth/me/password", new { currentPassword, newPassword, confirmPassword });
 
     public async Task<CompleteSetupResponseDto> CompleteSetupAsync(
         string newPassword,
@@ -927,6 +931,21 @@ public sealed class ApiClient
     public Task<CashSessionDto> CloseCashRegisterAsync(long countedCents, string? notes = null) =>
         PostAsync<CashSessionDto>("/api/cash-register/close", new { countedCents, notes });
 
+    public Task<ApprovalsListDto> GetApprovalsAsync() =>
+        GetAsync<ApprovalsListDto>("/api/approvals");
+
+    public Task<ApprovalDecisionDto> DecideApprovalAsync(string id, string decision) =>
+        PostAsync<ApprovalDecisionDto>($"/api/approvals/{Uri.EscapeDataString(id)}/decide", new { decision });
+
+    public Task<ProfitReportDto> GetProfitReportAsync(string? from = null, string? to = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(from)) qs.Add($"from={Uri.EscapeDataString(from)}");
+        if (!string.IsNullOrWhiteSpace(to)) qs.Add($"to={Uri.EscapeDataString(to)}");
+        var path = "/api/reports/profit" + (qs.Count == 0 ? "" : "?" + string.Join('&', qs));
+        return GetAsync<ProfitReportDto>(path);
+    }
+
     public async Task<byte[]> DownloadBytesAsync(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{path}");
@@ -1056,6 +1075,7 @@ public sealed class ApiClient
 
     private static async Task<Exception> BuildApiExceptionAsync(HttpResponseMessage response)
     {
+        var status = (int)response.StatusCode;
         try
         {
             var text = await response.Content.ReadAsStringAsync();
@@ -1063,7 +1083,7 @@ public sealed class ApiClient
             {
                 var detail = JsonSerializer.Deserialize<ApiErrorDetailDto>(text, JsonOptions);
                 var message = string.IsNullOrWhiteSpace(detail?.Error)
-                    ? $"The server rejected that ({(int)response.StatusCode})."
+                    ? $"The server rejected that ({status})."
                     : detail!.Error!;
                 if (detail?.Code == "labour_required" ||
                     message.Contains("repair service", StringComparison.OrdinalIgnoreCase) ||
@@ -1074,11 +1094,11 @@ public sealed class ApiClient
                         detail?.Barcode ?? "",
                         detail?.Choices ?? []);
                 }
-                return new InvalidOperationException(message);
+                return new ApiHttpException(status, message);
             }
         }
         catch { /* fall through */ }
-        return new InvalidOperationException($"The server rejected that ({(int)response.StatusCode}).");
+        return new ApiHttpException(status, $"The server rejected that ({status}).");
     }
 
     private static async Task<string> ReadErrorAsync(HttpResponseMessage response)

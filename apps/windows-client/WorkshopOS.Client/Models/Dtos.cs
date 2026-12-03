@@ -2637,7 +2637,7 @@ public sealed class CashSessionDto
         {
             if (VarianceCents is null || ExpectedCents is null || CountedCents is null)
                 return "";
-            var sign = VarianceCents.Value >= 0 ? "+" : "−";
+            var sign = VarianceCents.Value >= 0 ? "+" : "-";
             var abs = Math.Abs(VarianceCents.Value) / 100m;
             return $"Expected A${ExpectedCents.Value / 100m:0.00} · counted A${CountedCents.Value / 100m:0.00} · variance {sign}A${abs:0.00}";
         }
@@ -2648,4 +2648,65 @@ public sealed class CashMoveResultDto
 {
     [JsonPropertyName("ok")] public bool Ok { get; set; }
     [JsonPropertyName("sessionId")] public string SessionId { get; set; } = "";
+}
+
+public sealed class ApprovalsListDto
+{
+    [JsonPropertyName("approvals")] public List<ApprovalRequestDto> Approvals { get; set; } = new();
+}
+
+public sealed class ApprovalRequestDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("requesterId")] public string RequesterId { get; set; } = "";
+    [JsonPropertyName("recordType")] public string RecordType { get; set; } = "";
+    [JsonPropertyName("recordId")] public string RecordId { get; set; } = "";
+    [JsonPropertyName("reason")] public string Reason { get; set; } = "";
+    [JsonPropertyName("impactCents")] public long? ImpactCents { get; set; }
+    [JsonPropertyName("expiresAt")] public string ExpiresAt { get; set; } = "";
+    [JsonPropertyName("createdAt")] public string CreatedAt { get; set; } = "";
+
+    public string DisplayLine
+    {
+        get
+        {
+            var impact = ImpactCents is null ? "" : $" · {Services.Money.Aud(ImpactCents.Value)}";
+            var reason = string.IsNullOrWhiteSpace(Reason) ? "" : $" · {Reason}";
+            return $"{Kind} · {RecordType}/{RecordId}{impact}{reason}";
+        }
+    }
+}
+
+public sealed class ApprovalDecisionDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+}
+
+public sealed class ProfitReportDto
+{
+    [JsonPropertyName("revenueCents")] public long RevenueCents { get; set; }
+    [JsonPropertyName("partCostCents")] public long PartCostCents { get; set; }
+    [JsonPropertyName("grossProfitCents")] public long GrossProfitCents { get; set; }
+    [JsonPropertyName("estimatedSeconds")] public long EstimatedSeconds { get; set; }
+    [JsonPropertyName("actualSeconds")] public long ActualSeconds { get; set; }
+    [JsonPropertyName("jobs")] public List<ProfitJobRowDto> Jobs { get; set; } = new();
+    [JsonPropertyName("labourTreatment")] public string LabourTreatment { get; set; } = "";
+
+    public string SummaryLine =>
+        $"Revenue {Services.Money.Aud(RevenueCents)} · parts cost {Services.Money.Aud(PartCostCents)} · gross {Services.Money.Aud(GrossProfitCents)} · {Jobs.Count} job(s)";
+}
+
+public sealed class ProfitJobRowDto
+{
+    [JsonPropertyName("jobNumber")] public string JobNumber { get; set; } = "";
+    [JsonPropertyName("revenueCents")] public long RevenueCents { get; set; }
+    [JsonPropertyName("partCostCents")] public long PartCostCents { get; set; }
+    [JsonPropertyName("grossProfitCents")] public long GrossProfitCents { get; set; }
+    [JsonPropertyName("estimatedSeconds")] public long EstimatedSeconds { get; set; }
+    [JsonPropertyName("actualSeconds")] public long ActualSeconds { get; set; }
+
+    public string DisplayLine =>
+        $"{JobNumber} · {Services.Money.Aud(GrossProfitCents)} gross · bench {ActualSeconds / 60}m";
 }

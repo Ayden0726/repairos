@@ -3363,6 +3363,7 @@ public partial class PosViewModel : ObservableObject
     [ObservableProperty] private string buyGrade = "B";
     [ObservableProperty] private string buyGuide = "400.00";
     [ObservableProperty] private string buybackHint = "Grade guide loads from the server.";
+    [ObservableProperty] private string cashRegisterNote = "Till status loads from Settings → Cash register.";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     public ObservableCollection<string> GradeLines { get; } = new();
@@ -3384,8 +3385,37 @@ public partial class PosViewModel : ObservableObject
                 BuybackHint = "Pick A–D, enter retail guide $, then Quote payout.";
             }
             catch { /* optional */ }
+            await LoadCashRegisterNoteAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadCashRegisterNoteAsync()
+    {
+        try
+        {
+            var settings = await _api.GetCashRegisterSettingsAsync();
+            var response = await _api.GetCashRegisterSessionAsync();
+            if (response.Session?.IsOpen == true)
+            {
+                CashRegisterNote =
+                    $"{response.Session.StatusLine} · Open, cash in/out, and close in Settings → Cash register.";
+            }
+            else if (settings.Required)
+            {
+                CashRegisterNote =
+                    "Till closed — open in Settings → Cash register before taking cash (required).";
+            }
+            else
+            {
+                CashRegisterNote =
+                    "Till closed — optional open/close & reconcile in Settings → Cash register.";
+            }
+        }
+        catch
+        {
+            CashRegisterNote = "Cash register status unavailable — manage the till in Settings when the server supports it.";
+        }
     }
 
     [RelayCommand]
@@ -4101,6 +4131,7 @@ public partial class HomeViewModel : ObservableObject
         _api = api;
         _session = session;
         Greeting = BuildGreeting();
+        ApplyRoleChrome();
     }
 
     public ObservableCollection<HomeAppointmentDto> Appointments { get; } = new();
@@ -4112,14 +4143,29 @@ public partial class HomeViewModel : ObservableObject
     public ObservableCollection<HandoffNoteDto> OpenHandoffs { get; } = new();
     public ObservableCollection<TourStepDto> TourSteps { get; } = new();
     public ObservableCollection<HomeCalendarDayDto> CalendarDays { get; } = new();
+    public ObservableCollection<ApprovalRequestDto> PendingApprovals { get; } = new();
+    public ObservableCollection<InventoryPartDto> LowStockParts { get; } = new();
+    public ObservableCollection<NotificationDto> AttentionNotifications { get; } = new();
+    public ObservableCollection<PartsEtaJobDto> PartsEtaJobs { get; } = new();
+    public ObservableCollection<ProfitJobRowDto> ProfitJobs { get; } = new();
+
     [ObservableProperty] private string greeting = "Hello";
     [ObservableProperty] private string subtitle = "Shop floor snapshot";
+    [ObservableProperty] private string roleFocus = "";
     [ObservableProperty] private string appointmentsHeader = "";
     [ObservableProperty] private string openHeader = "";
     [ObservableProperty] private string readyHeader = "";
     [ObservableProperty] private string promiseHeader = "";
     [ObservableProperty] private string daySheetHeader = "";
     [ObservableProperty] private string handoffHeader = "";
+    [ObservableProperty] private string approvalsHeader = "";
+    [ObservableProperty] private string approvalsPermissionMessage = "";
+    [ObservableProperty] private string profitHeader = "";
+    [ObservableProperty] private string profitPermissionMessage = "";
+    [ObservableProperty] private string lowStockHeader = "";
+    [ObservableProperty] private string notificationsHeader = "";
+    [ObservableProperty] private string partsEtaHeader = "";
+    [ObservableProperty] private string counterHubHeader = "";
     [ObservableProperty] private string tourTitle = "";
     [ObservableProperty] private string tourBody = "";
     [ObservableProperty] private int tourIndex;
@@ -4127,6 +4173,67 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty] private string? lastConvertedJobId;
     [ObservableProperty] private string selectedCalendarDay = "";
     [ObservableProperty] private string? error;
+
+    [ObservableProperty] private Visibility newTicketVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility newQuoteVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility pickupVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility walkInVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility calendarActionVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility refurbVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility inventoryActionVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility techBoardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility reportsActionVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility posActionVisibility = Visibility.Collapsed;
+
+    [ObservableProperty] private Visibility floorCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility openJobsCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility remindersCardVisibility = Visibility.Visible;
+    [ObservableProperty] private Visibility promiseSectionVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility daySheetSectionVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility handoffSectionVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility approvalsCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility profitCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility lowStockCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility notificationsCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility partsEtaCardVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility counterHubCardVisibility = Visibility.Collapsed;
+
+    private string Role => _session.User?.Role ?? "";
+
+    private void ApplyRoleChrome()
+    {
+        var role = Role;
+        var r = RoleAccess.Normalize(role);
+        RoleFocus = RoleAccess.FocusLabel(role);
+
+        NewTicketVisibility = Vis(RoleAccess.Can(role, "jobs.edit"));
+        NewQuoteVisibility = Vis(RoleAccess.Can(role, "quotes.edit"));
+        PickupVisibility = Vis(RoleAccess.Can(role, "payments.take") || RoleAccess.Can(role, "handover.record"));
+        WalkInVisibility = Vis(RoleAccess.Can(role, "jobs.edit") && r is not "technician" and not "trainee");
+        CalendarActionVisibility = Vis(RoleAccess.Can(role, "jobs.edit") || r is "manager" or "owner" or "admin" or "counter");
+        RefurbVisibility = Vis(r is "owner" or "admin" or "manager" or "inventory");
+        InventoryActionVisibility = Vis(RoleAccess.Can(role, "inventory.view") &&
+            (r is "inventory" or "owner" or "manager" or "admin" or "technician"));
+        TechBoardVisibility = Vis(r is "technician" or "manager" or "owner" or "admin");
+        ReportsActionVisibility = Vis(RoleAccess.Can(role, "reports.view"));
+        PosActionVisibility = Vis(RoleAccess.Can(role, "pos.sell"));
+
+        // Floor / calendar: counter-facing and managers; hide for accounts & pure inventory.
+        FloorCardVisibility = Vis(r is not "accounts" and not "inventory");
+        OpenJobsCardVisibility = Vis(RoleAccess.Can(role, "jobs.edit") || r is "manager" or "owner" or "admin");
+        RemindersCardVisibility = Visibility.Visible;
+        PromiseSectionVisibility = Vis(r is "owner" or "admin" or "manager" or "counter");
+        DaySheetSectionVisibility = Vis(r is "owner" or "admin" or "manager");
+        HandoffSectionVisibility = Vis(r is "technician" or "manager" or "owner" or "admin");
+        ApprovalsCardVisibility = Vis(RoleAccess.CanReviewApprovals(role));
+        ProfitCardVisibility = Vis(RoleAccess.Can(role, "reports.view"));
+        LowStockCardVisibility = Vis(RoleAccess.Can(role, "inventory.view") && r is not "accounts");
+        NotificationsCardVisibility = Visibility.Visible;
+        PartsEtaCardVisibility = Vis(r is "technician" or "inventory" or "manager" or "owner" or "admin");
+        CounterHubCardVisibility = Vis(r is "counter" or "manager" or "owner" or "admin");
+    }
+
+    private static Visibility Vis(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
 
     private string BuildGreeting()
     {
@@ -4145,7 +4252,9 @@ public partial class HomeViewModel : ObservableObject
         var hour = now.Hour;
         var when = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
         var name = _session.User?.Name?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
-        return $"{when}, {name}";
+        var role = RoleAccess.Normalize(Role);
+        var roleBit = string.IsNullOrEmpty(role) ? "" : $" · {char.ToUpper(role[0])}{role[1..]}";
+        return $"{when}, {name}{roleBit}";
     }
 
     [RelayCommand]
@@ -4153,16 +4262,17 @@ public partial class HomeViewModel : ObservableObject
     {
         Error = null;
         Greeting = BuildGreeting();
+        ApplyRoleChrome();
         try
         {
             var home = await _api.GetHomeAsync();
-            Subtitle = $"Brisbane · {home.Day} · {home.Counts.Open} open · {home.Counts.Ready} ready · {home.Counts.Appointments} bookings";
+            Subtitle = string.IsNullOrWhiteSpace(RoleFocus)
+                ? $"Brisbane · {home.Day} · {home.Counts.Open} open · {home.Counts.Ready} ready · {home.Counts.Appointments} bookings"
+                : $"{RoleFocus} · Brisbane · {home.Day}";
             SelectedCalendarDay = home.Day;
             AppointmentsHeader = home.Appointments.Count == 0 ? $"No appointments · {home.Day}" : $"{home.Appointments.Count} booking(s) · {home.Day}";
             OpenHeader = $"{home.Counts.Open} on the floor";
-            ReadyHeader = home.Counts.Ready > 0
-                ? $"{home.Counts.Ready} ready for pickup · {home.Counts.Overdue} overdue · {home.Counts.LowStock} low stock · {home.Counts.QuotesWaiting} quotes waiting"
-                : $"{home.Counts.Overdue} overdue · {home.Counts.LowStock} low stock · {home.Counts.QuotesWaiting} quotes waiting";
+            ReadyHeader = BuildReadyHeader(home.Counts);
             Appointments.Clear();
             foreach (var row in home.Appointments) Appointments.Add(row);
             DueJobs.Clear();
@@ -4177,48 +4287,68 @@ public partial class HomeViewModel : ObservableObject
             OpenJobs.Clear();
             foreach (var row in home.OpenJobs) OpenJobs.Add(row);
             Reminders.Clear();
-            foreach (var row in home.Reminders) Reminders.Add(row);
-            try
+            foreach (var row in FilterRemindersForRole(home.Reminders)) Reminders.Add(row);
+
+            if (PromiseSectionVisibility == Visibility.Visible)
             {
-                var nudges = await _api.GetPromiseNudgesAsync();
-                PromiseNudges.Clear();
-                foreach (var row in nudges.Jobs)
+                try
                 {
-                    PromiseNudges.Add(new HomeJobDto
+                    var nudges = await _api.GetPromiseNudgesAsync();
+                    PromiseNudges.Clear();
+                    foreach (var row in nudges.Jobs)
                     {
-                        Id = row.Id,
-                        Number = row.Number,
-                        CustomerName = row.CustomerName,
-                        Device = row.Device,
-                        Status = row.Status,
-                        PromisedOn = row.PromisedOn,
-                    });
+                        PromiseNudges.Add(new HomeJobDto
+                        {
+                            Id = row.Id,
+                            Number = row.Number,
+                            CustomerName = row.CustomerName,
+                            Device = row.Device,
+                            Status = row.Status,
+                            PromisedOn = row.PromisedOn,
+                        });
+                    }
+                    PromiseHeader = PromiseNudges.Count == 0
+                        ? "No overdue promises"
+                        : $"{PromiseNudges.Count} past promise date";
                 }
-                PromiseHeader = PromiseNudges.Count == 0
-                    ? "No overdue promises"
-                    : $"{PromiseNudges.Count} past promise date";
+                catch { PromiseHeader = ""; PromiseSectionVisibility = Visibility.Collapsed; }
             }
-            catch { PromiseHeader = ""; }
-            try
+
+            if (DaySheetSectionVisibility == Visibility.Visible)
             {
-                var sheet = await _api.GetDaySheetAsync();
-                DaySheetShops.Clear();
-                foreach (var shop in sheet.Shops) DaySheetShops.Add(shop);
-                DaySheetHeader = sheet.Shops.Count <= 1
-                    ? $"Day sheet · {sheet.Totals.Open} open · {sheet.Totals.Ready} ready · {sheet.Totals.Due} due"
-                    : $"{sheet.Shops.Count} shops · {sheet.Totals.Open} open · {sheet.Totals.Ready} ready · {sheet.Totals.Due} due";
+                try
+                {
+                    var sheet = await _api.GetDaySheetAsync();
+                    DaySheetShops.Clear();
+                    foreach (var shop in sheet.Shops) DaySheetShops.Add(shop);
+                    DaySheetHeader = sheet.Shops.Count <= 1
+                        ? $"Day sheet · {sheet.Totals.Open} open · {sheet.Totals.Ready} ready · {sheet.Totals.Due} due"
+                        : $"{sheet.Shops.Count} shops · {sheet.Totals.Open} open · {sheet.Totals.Ready} ready · {sheet.Totals.Due} due";
+                }
+                catch { DaySheetHeader = ""; DaySheetSectionVisibility = Visibility.Collapsed; }
             }
-            catch { DaySheetHeader = ""; }
-            try
+
+            if (HandoffSectionVisibility == Visibility.Visible)
             {
-                var handoffs = await _api.GetHandoffsAsync();
-                OpenHandoffs.Clear();
-                foreach (var note in handoffs.Notes) OpenHandoffs.Add(note);
-                HandoffHeader = OpenHandoffs.Count == 0
-                    ? "No open tech handoffs"
-                    : $"{OpenHandoffs.Count} handoff note(s) need acknowledgement";
+                try
+                {
+                    var handoffs = await _api.GetHandoffsAsync();
+                    OpenHandoffs.Clear();
+                    foreach (var note in handoffs.Notes) OpenHandoffs.Add(note);
+                    HandoffHeader = OpenHandoffs.Count == 0
+                        ? "No open tech handoffs"
+                        : $"{OpenHandoffs.Count} handoff note(s) need acknowledgement";
+                }
+                catch { HandoffHeader = ""; HandoffSectionVisibility = Visibility.Collapsed; }
             }
-            catch { HandoffHeader = ""; }
+
+            await LoadApprovalsAsync();
+            await LoadProfitAsync();
+            await LoadLowStockAsync();
+            await LoadNotificationsAsync();
+            await LoadPartsEtaAsync();
+            await LoadCounterHubAsync();
+
             try
             {
                 if (TourSteps.Count == 0)
@@ -4230,6 +4360,184 @@ public partial class HomeViewModel : ObservableObject
             catch { /* optional */ }
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private string BuildReadyHeader(HomeCountsDto counts)
+    {
+        var role = RoleAccess.Normalize(Role);
+        var bits = new List<string>();
+        if (counts.Ready > 0) bits.Add($"{counts.Ready} ready for pickup");
+        if (counts.Overdue > 0) bits.Add($"{counts.Overdue} overdue");
+        if (RoleAccess.Can(role, "inventory.view") && role is not "accounts" && counts.LowStock > 0)
+            bits.Add($"{counts.LowStock} low stock");
+        if (counts.QuotesWaiting > 0 && RoleAccess.Can(role, "quotes.edit"))
+            bits.Add($"{counts.QuotesWaiting} quotes waiting");
+        return bits.Count == 0 ? "Nothing urgent in the home snapshot" : string.Join(" · ", bits);
+    }
+
+    private IEnumerable<HomeReminderDto> FilterRemindersForRole(IEnumerable<HomeReminderDto> rows)
+    {
+        var role = RoleAccess.Normalize(Role);
+        foreach (var row in rows)
+        {
+            var kind = (row.Kind ?? "").ToLowerInvariant();
+            if (kind is "stock" && (role == "accounts" || !RoleAccess.Can(role, "inventory.view")))
+                continue;
+            if (kind is "quote" or "quote_expired" && !RoleAccess.Can(role, "quotes.edit"))
+                continue;
+            if (kind is "ready" or "overdue" && role is "accounts" or "inventory")
+                continue;
+            yield return row;
+        }
+    }
+
+    private async Task LoadApprovalsAsync()
+    {
+        PendingApprovals.Clear();
+        ApprovalsPermissionMessage = "";
+        ApprovalsHeader = "";
+        if (!RoleAccess.CanReviewApprovals(Role))
+        {
+            ApprovalsCardVisibility = Visibility.Collapsed;
+            return;
+        }
+        ApprovalsCardVisibility = Visibility.Visible;
+        try
+        {
+            var list = await _api.GetApprovalsAsync();
+            foreach (var row in list.Approvals) PendingApprovals.Add(row);
+            ApprovalsHeader = PendingApprovals.Count == 0
+                ? "No pending approvals"
+                : $"{PendingApprovals.Count} pending approval(s)";
+        }
+        catch (ApiHttpException ex) when (ex.IsForbidden)
+        {
+            PendingApprovals.Clear();
+            ApprovalsHeader = "";
+            ApprovalsPermissionMessage = "You do not have permission to review approvals.";
+        }
+        catch
+        {
+            ApprovalsCardVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task LoadProfitAsync()
+    {
+        ProfitJobs.Clear();
+        ProfitPermissionMessage = "";
+        ProfitHeader = "";
+        if (!RoleAccess.Can(Role, "reports.view"))
+        {
+            ProfitCardVisibility = Visibility.Collapsed;
+            return;
+        }
+        ProfitCardVisibility = Visibility.Visible;
+        try
+        {
+            var to = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
+            var from = DateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
+            var report = await _api.GetProfitReportAsync(from, to);
+            foreach (var row in report.Jobs.Take(8)) ProfitJobs.Add(row);
+            ProfitHeader = $"Last 7 days · {report.SummaryLine}";
+        }
+        catch (ApiHttpException ex) when (ex.IsForbidden)
+        {
+            ProfitJobs.Clear();
+            ProfitHeader = "";
+            ProfitPermissionMessage = "You do not have permission to view profit reports.";
+        }
+        catch
+        {
+            ProfitCardVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task LoadLowStockAsync()
+    {
+        LowStockParts.Clear();
+        LowStockHeader = "";
+        if (LowStockCardVisibility != Visibility.Visible) return;
+        try
+        {
+            var browse = await _api.BrowseInventoryAsync(lowOnly: true);
+            foreach (var part in browse.Parts.Where(p => p.Low).Take(12)) LowStockParts.Add(part);
+            LowStockHeader = LowStockParts.Count == 0
+                ? "No parts at reorder point"
+                : $"{LowStockParts.Count} part(s) at or below reorder";
+        }
+        catch (ApiHttpException ex) when (ex.IsForbidden)
+        {
+            LowStockParts.Clear();
+            LowStockHeader = "";
+            LowStockCardVisibility = Visibility.Collapsed;
+            _ = ex;
+        }
+        catch
+        {
+            LowStockCardVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        AttentionNotifications.Clear();
+        NotificationsHeader = "";
+        if (NotificationsCardVisibility != Visibility.Visible) return;
+        try
+        {
+            var notes = await _api.GetNotificationsAsync();
+            foreach (var note in notes.Notifications.Take(10)) AttentionNotifications.Add(note);
+            NotificationsHeader = AttentionNotifications.Count == 0
+                ? "No recent notifications"
+                : $"{AttentionNotifications.Count} recent notification(s)";
+        }
+        catch
+        {
+            NotificationsCardVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task LoadPartsEtaAsync()
+    {
+        PartsEtaJobs.Clear();
+        PartsEtaHeader = "";
+        if (PartsEtaCardVisibility != Visibility.Visible) return;
+        try
+        {
+            var board = await _api.GetPartsEtaBoardAsync();
+            foreach (var row in board.JobEtas.Take(10)) PartsEtaJobs.Add(row);
+            PartsEtaHeader = PartsEtaJobs.Count == 0
+                ? "No parts ETA jobs"
+                : $"{PartsEtaJobs.Count} job(s) waiting on parts";
+        }
+        catch
+        {
+            PartsEtaCardVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task LoadCounterHubAsync()
+    {
+        CounterHubHeader = "";
+        if (CounterHubCardVisibility != Visibility.Visible) return;
+        try
+        {
+            var next = await _api.GetWhosNextAsync();
+            var inbox = await _api.GetInboxAsync();
+            var bits = new List<string>();
+            if (inbox.WalkInCount > 0) bits.Add($"{inbox.WalkInCount} walk-in(s)");
+            if (inbox.ReadyCount > 0) bits.Add($"{inbox.ReadyCount} ready");
+            if (next.WalkIn is not null) bits.Add($"next walk-in {next.WalkIn.Name}");
+            if (next.Ready is not null) bits.Add($"next pickup {next.Ready.Number}");
+            CounterHubHeader = bits.Count == 0
+                ? "Counter clear — no walk-ins or ready pickups"
+                : string.Join(" · ", bits);
+        }
+        catch
+        {
+            CounterHubCardVisibility = Visibility.Collapsed;
+        }
     }
 
     [RelayCommand]
@@ -4264,6 +4572,16 @@ public partial class HomeViewModel : ObservableObject
         {
             await _api.AckHandoffAsync(noteId);
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DecideApprovalAsync(string approvalId, string decision)
+    {
+        try
+        {
+            await _api.DecideApprovalAsync(approvalId, decision);
+            await LoadApprovalsAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -4595,6 +4913,142 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int squareEnvironmentIndex;
     [ObservableProperty] private string squareDeviceName = "Front counter";
     [ObservableProperty] private string squarePairMessage = "";
+
+    [ObservableProperty] private bool cashRegisterRequired;
+    [ObservableProperty] private string cashSessionStatus = "Loading till…";
+    [ObservableProperty] private string cashOpeningFloat = "100.00";
+    [ObservableProperty] private string cashOpenNotes = "";
+    [ObservableProperty] private string cashMoveAmount = "";
+    [ObservableProperty] private string cashMoveReason = "";
+    [ObservableProperty] private string cashCounted = "";
+    [ObservableProperty] private string cashCloseNotes = "";
+    [ObservableProperty] private string cashVarianceResult = "";
+    [ObservableProperty] private bool cashSessionOpen;
+    public Visibility CashOpenVisibility => CashSessionOpen ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility CashSessionActionsVisibility => CashSessionOpen ? Visibility.Visible : Visibility.Collapsed;
+    partial void OnCashSessionOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CashOpenVisibility));
+        OnPropertyChanged(nameof(CashSessionActionsVisibility));
+    }
+
+    private async Task LoadCashRegisterAsync()
+    {
+        try
+        {
+            var settings = await _api.GetCashRegisterSettingsAsync();
+            CashRegisterRequired = settings.Required;
+            var response = await _api.GetCashRegisterSessionAsync();
+            ApplyCashSession(response.Session);
+        }
+        catch (Exception ex)
+        {
+            CashSessionStatus = "Cash register unavailable on this server.";
+            CashSessionOpen = false;
+            CashVarianceResult = "";
+            Error ??= ex.Message;
+        }
+    }
+
+    private void ApplyCashSession(CashSessionDto? session)
+    {
+        CashSessionOpen = session?.IsOpen == true;
+        if (session?.IsOpen == true)
+        {
+            CashSessionStatus = session.StatusLine;
+            CashOpeningFloat = (session.OpeningFloatCents / 100m).ToString("0.00");
+            CashVarianceResult = "";
+        }
+        else if (session is not null && !string.IsNullOrWhiteSpace(session.VarianceLine))
+        {
+            CashSessionStatus = "Till closed.";
+            CashVarianceResult = session.VarianceLine;
+        }
+        else
+        {
+            CashSessionStatus = CashRegisterRequired
+                ? "No open till — open before taking cash (required in shop settings)."
+                : "No open till.";
+            CashVarianceResult = "";
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveCashRegisterSettingsAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var saved = await _api.SaveCashRegisterSettingsAsync(CashRegisterRequired);
+            CashRegisterRequired = saved.Required;
+            Info = saved.Required
+                ? "Cash register required before cash sales."
+                : "Cash register optional.";
+            await LoadCashRegisterAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task OpenCashRegisterAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var cents = ParseDollarsToCents(CashOpeningFloat);
+            if (cents < 0) throw new InvalidOperationException("Enter opening float in dollars (e.g. 100.00).");
+            var session = await _api.OpenCashRegisterAsync(cents, string.IsNullOrWhiteSpace(CashOpenNotes) ? null : CashOpenNotes.Trim());
+            ApplyCashSession(session);
+            CashOpenNotes = "";
+            Info = $"Till opened with float {Money.Aud(session.OpeningFloatCents)}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AddCashAsync() => await MoveCashAsync("add");
+
+    [RelayCommand]
+    private async Task RemoveCashAsync() => await MoveCashAsync("remove");
+
+    private async Task MoveCashAsync(string kind)
+    {
+        Info = null; Error = null;
+        try
+        {
+            var cents = ParseDollarsToCents(CashMoveAmount);
+            if (cents <= 0) throw new InvalidOperationException("Enter an amount greater than zero.");
+            var reason = CashMoveReason.Trim();
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new InvalidOperationException("Enter a reason for the cash movement.");
+            await _api.MoveCashRegisterAsync(kind, cents, reason);
+            CashMoveAmount = "";
+            CashMoveReason = "";
+            Info = kind == "add" ? $"Added {Money.Aud(cents)} to the till." : $"Removed {Money.Aud(cents)} from the till.";
+            await LoadCashRegisterAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CloseCashRegisterAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var cents = ParseDollarsToCents(CashCounted);
+            if (cents < 0) throw new InvalidOperationException("Enter counted cash in dollars.");
+            var session = await _api.CloseCashRegisterAsync(cents, string.IsNullOrWhiteSpace(CashCloseNotes) ? null : CashCloseNotes.Trim());
+            ApplyCashSession(session);
+            CashCounted = "";
+            CashCloseNotes = "";
+            CashVarianceResult = session.VarianceLine;
+            Info = string.IsNullOrWhiteSpace(session.VarianceLine)
+                ? "Till closed."
+                : $"Till closed · {session.VarianceLine}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 
     private async Task LoadSquareAsync()
     {

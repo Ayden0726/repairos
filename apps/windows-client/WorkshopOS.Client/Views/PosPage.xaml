@@ -12,6 +12,8 @@
         <TextBlock Text="POS" FontSize="24" FontWeight="SemiBold" />
         <TextBlock Text="Standalone sales. Labour stays at A$0.00 unless you choose a repair service."
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind ViewModel.CashRegisterNote, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                   Foreground="{ThemeResource WorkshopAccentBrush}" />
         <TextBox Header="Scan a part barcode" Text="{x:Bind ViewModel.Barcode, Mode=TwoWay}" />
         <Button Content="Add" Command="{x:Bind ViewModel.ScanCommand}" Style="{StaticResource AccentButtonStyle}" />
         <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" />

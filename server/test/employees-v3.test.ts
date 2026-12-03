@@ -263,4 +263,76 @@ describe("employees-v3", () => {
     expect(pinReset.status).toBe(200);
     expect(pinReset.json.hasPin).toBe(false);
   });
+
+  it("changes own password and PIN from My Profile without clearing must_change incorrectly", async () => {
+    const created = await createEmployee(db, ownerActor, {
+      firstName: "Pat",
+      lastName: "Profile",
+      username: "pat.p",
+      email: "pat@example.com",
+      role: "counter",
+    });
+    await completePasswordSetup(db, created.id, created.temporaryPassword, "pat-password-1", "2468");
+
+    const login = await api("POST", "/api/auth/login", null, {
+      email: "pat@example.com",
+      password: "pat-password-1",
+    });
+    expect(login.status).toBe(200);
+    const token = login.json.token as string;
+
+    const blockedWhileForced = await createEmployee(db, ownerActor, {
+      firstName: "Forced",
+      lastName: "Setup",
+      email: "forced@example.com",
+      role: "trainee",
+    });
+    const forcedLogin = await api("POST", "/api/auth/login", null, {
+      email: "forced@example.com",
+      password: blockedWhileForced.temporaryPassword,
+    });
+    expect(forcedLogin.status).toBe(200);
+    const forcedPw = await api("POST", "/api/auth/me/password", forcedLogin.json.token, {
+      currentPassword: blockedWhileForced.temporaryPassword,
+      newPassword: "should-not-work-1",
+      confirmPassword: "should-not-work-1",
+    });
+    expect(forcedPw.status).toBe(403);
+
+    const badCurrent = await api("POST", "/api/auth/me/password", token, {
+      currentPassword: "wrong-password",
+      newPassword: "pat-password-2",
+      confirmPassword: "pat-password-2",
+    });
+    expect(badCurrent.status).toBe(401);
+
+    const changed = await api("POST", "/api/auth/me/password", token, {
+      currentPassword: "pat-password-1",
+      newPassword: "pat-password-2",
+      confirmPassword: "pat-password-2",
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.json.ok).toBe(true);
+
+    const me = await api("GET", "/api/auth/me", token);
+    expect(me.status).toBe(200);
+    expect(me.json.user.mustChangePassword).toBe(false);
+    expect(me.json.user.username).toBe("pat.p");
+
+    const pinBadPw = await api("POST", "/api/auth/me/pin", token, {
+      pin: "1357",
+      currentPassword: "wrong-password",
+    });
+    expect(pinBadPw.status).toBe(401);
+
+    const pinOk = await api("POST", "/api/auth/me/pin", token, {
+      pin: "1357",
+      currentPassword: "pat-password-2",
+    });
+    expect(pinOk.status).toBe(200);
+    expect(pinOk.json.hasPin).toBe(true);
+
+    const pinLogin = await api("POST", "/api/auth/pin-login", null, { userId: created.id, pin: "1357" });
+    expect(pinLogin.status).toBe(200);
+  });
 });

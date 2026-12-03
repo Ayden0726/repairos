@@ -305,6 +305,74 @@
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Cash register" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Open the till with an opening float, record cash in/out, then close with a counted total to see variance. POS sales note the till status — open and reconcile here."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBlock Text="{x:Bind ViewModel.CashSessionStatus, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.CashVarianceResult, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopSuccessBrush}" />
+          <CheckBox Content="Require open till before cash sales"
+                    IsChecked="{x:Bind ViewModel.CashRegisterRequired, Mode=TwoWay}"
+                    Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}" />
+          <Button Content="Save cash register setting" Command="{x:Bind ViewModel.SaveCashRegisterSettingsCommand}"
+                  HorizontalAlignment="Left"
+                  Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}" />
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CashOpenVisibility, Mode=OneWay}">
+            <TextBlock Text="Open till" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Opening float $" Text="{x:Bind ViewModel.CashOpeningFloat, Mode=TwoWay}"
+                       PlaceholderText="100.00" />
+              <TextBox Grid.Column="1" Header="Notes (optional)" Text="{x:Bind ViewModel.CashOpenNotes, Mode=TwoWay}" />
+            </Grid>
+            <Button Content="Open till" Command="{x:Bind ViewModel.OpenCashRegisterCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+          </StackPanel>
+
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.CashSessionActionsVisibility, Mode=OneWay}">
+            <TextBlock Text="Cash in / out" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="2*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Amount $" Text="{x:Bind ViewModel.CashMoveAmount, Mode=TwoWay}"
+                       PlaceholderText="20.00" />
+              <TextBox Grid.Column="1" Header="Reason" Text="{x:Bind ViewModel.CashMoveReason, Mode=TwoWay}"
+                       PlaceholderText="Petty cash / bank drop" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Add cash" Command="{x:Bind ViewModel.AddCashCommand}"
+                      Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Remove cash" Command="{x:Bind ViewModel.RemoveCashCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="Close &amp; reconcile" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Counted cash $" Text="{x:Bind ViewModel.CashCounted, Mode=TwoWay}"
+                       PlaceholderText="0.00" />
+              <TextBox Grid.Column="1" Header="Close notes (optional)"
+                       Text="{x:Bind ViewModel.CashCloseNotes, Mode=TwoWay}" />
+            </Grid>
+            <Button Content="Close till" Command="{x:Bind ViewModel.CloseCashRegisterCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.SquareVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">

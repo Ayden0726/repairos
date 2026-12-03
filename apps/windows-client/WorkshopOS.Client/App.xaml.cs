@@ -42,6 +42,7 @@ public partial class App : Application
         sc.AddTransient<RefurbViewModel>();
         sc.AddTransient<PosViewModel>();
         sc.AddTransient<SettingsViewModel>();
+        sc.AddTransient<ProfileViewModel>();
         sc.AddTransient<QueueViewModel>();
         sc.AddTransient<BoardViewModel>();
         sc.AddTransient<BayMapViewModel>();
@@ -69,6 +70,7 @@ public partial class App : Application
         sc.AddTransient<RefurbPage>();
         sc.AddTransient<PosPage>();
         sc.AddTransient<SettingsPage>();
+        sc.AddTransient<ProfilePage>();
         sc.AddTransient<HelpPage>();
         sc.AddTransient<QueuePage>();
         sc.AddTransient<BoardPage>();

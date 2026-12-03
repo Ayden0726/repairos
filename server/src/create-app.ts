@@ -784,8 +784,13 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/auth/me/pin", async (request) => {
     const user = await actor(request);
-    const body = z.object({ pin: z.string().nullable() }).parse(request.body);
-    return setOwnPin(db, user, body.pin);
+    const body = z
+      .object({
+        pin: z.string().nullable(),
+        currentPassword: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return setOwnPin(db, user, body.pin, body.currentPassword);
   });
 
   app.post("/api/auth/me/password", async (request) => {
@@ -817,14 +822,18 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/auth/me", async (request) => {
     const user = await actor(request);
-    const row = await one<{ pin_hash: string | null; must_change_password?: number; username?: string | null }>(
-      db,
-      `SELECT pin_hash, must_change_password, username FROM users WHERE id = $1`,
-      [user.id],
-    );
+    const row = await one<{
+      pin_hash: string | null;
+      must_change_password?: number;
+      username?: string | null;
+      display_name?: string | null;
+    }>(db, `SELECT pin_hash, must_change_password, username, display_name FROM users WHERE id = $1`, [user.id]);
+    const displayName =
+      row?.display_name != null && str(row.display_name).trim() !== "" ? str(row.display_name).trim() : user.name;
     return {
       user: {
         ...user,
+        name: displayName,
         hasPin: Boolean(row?.pin_hash),
         mustChangePassword: num(row?.must_change_password) === 1,
         username: row?.username == null ? null : str(row.username),
@@ -3469,9 +3478,22 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   });
 
   app.get("/api/notifications", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const since = str((request.query as { since?: string }).since ?? "");
-    return listNotifications(db, since || undefined);
+    return listNotifications(db, user.id, since || undefined);
+  });
+
+  app.post("/api/notifications/:id/read", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const { markNotificationRead } = await import("./shop-features.js");
+    return markNotificationRead(db, user.id, params.id);
+  });
+
+  app.post("/api/notifications/read-all", async (request) => {
+    const user = await actor(request);
+    const { markAllNotificationsRead } = await import("./shop-features.js");
+    return markAllNotificationsRead(db, user.id);
   });
 
   app.get("/api/walk-ins", async (request) => {
@@ -4001,6 +4023,57 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
       })
       .parse(request.body ?? {});
     return cash.closeCashSession(db, user, body);
+  });
+
+  app.get("/api/website-integration", async (request) => {
+    await actor(request);
+    const web = await import("./website-integration.js");
+    return web.getWebsiteIntegration(db);
+  });
+
+  app.put("/api/website-integration", async (request) => {
+    const user = await actor(request);
+    const web = await import("./website-integration.js");
+    const body = z
+      .object({
+        enabled: z.boolean().optional(),
+        publishEstimates: z.boolean().optional(),
+        publishBuybackEstimates: z.boolean().optional(),
+        publishBookings: z.boolean().optional(),
+        publishContact: z.boolean().optional(),
+        publishRefurbListings: z.boolean().optional(),
+        webhookUrl: z.string().optional(),
+        rotateToken: z.boolean().optional(),
+        rotateWebhookSecret: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return web.saveWebsiteIntegration(db, user, body);
+  });
+
+  app.get("/api/break-even", async (request) => {
+    const user = await actor(request);
+    const be = await import("./break-even.js");
+    return be.breakEvenDashboard(db, user);
+  });
+
+  app.put("/api/break-even", async (request) => {
+    const user = await actor(request);
+    const be = await import("./break-even.js");
+    const body = z
+      .object({
+        monthlyFixedCostsCents: z.number().int().optional(),
+        desiredPersonalIncomeCents: z.number().int().optional(),
+        averageRepairSellCents: z.number().int().optional(),
+        averagePartsCostCents: z.number().int().optional(),
+        averageVariableCostCents: z.number().int().optional(),
+        desiredContributionPerRepairCents: z.number().int().optional(),
+        monthlyRevenueTargetCents: z.number().int().optional(),
+        monthlyRepairVolumeTarget: z.number().int().optional(),
+        scenario: z.enum(["home_workshop", "retail_store"]).optional(),
+      })
+      .parse(request.body ?? {});
+    const assumptions = await be.saveBreakEvenAssumptions(db, user, body);
+    return { assumptions, calculation: be.computeBreakEven(assumptions) };
   });
 
   app.get("/api/backup/schedule", async (request) => {

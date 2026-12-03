@@ -121,20 +121,18 @@ public sealed partial class ShellPage : Page
             case "help":
                 ContentFrame.Navigate(typeof(HelpPage));
                 break;
+            case "profile":
+                ContentFrame.Navigate(typeof(ProfilePage));
+                break;
         }
     }
 
-    private void OpenReady_Click(object sender, RoutedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(ViewModel.ReadyJobId))
-            OpenJob(ViewModel.ReadyJobId!);
-        else
-            ContentFrame.Navigate(typeof(PickupPage));
-    }
+    private void Profile_Click(object sender, RoutedEventArgs e) =>
+        ContentFrame.Navigate(typeof(ProfilePage));
 
-    private void OpenWalkIns_Click(object sender, RoutedEventArgs e) => ContentFrame.Navigate(typeof(QueuePage));
+    public async void ShowLockOverlay() => await ShowLockOverlayAsync();
 
-    private async void Lock_Click(object sender, RoutedEventArgs e)
+    private async Task ShowLockOverlayAsync()
     {
         try
         {
@@ -147,6 +145,18 @@ public sealed partial class ShellPage : Page
         LockError.Text = "";
         LockOverlay.Visibility = Visibility.Visible;
     }
+
+    private void OpenReady_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(ViewModel.ReadyJobId))
+            OpenJob(ViewModel.ReadyJobId!);
+        else
+            ContentFrame.Navigate(typeof(PickupPage));
+    }
+
+    private void OpenWalkIns_Click(object sender, RoutedEventArgs e) => ContentFrame.Navigate(typeof(QueuePage));
+
+    private async void Lock_Click(object sender, RoutedEventArgs e) => await ShowLockOverlayAsync();
 
     private void LockPin_Changed(object sender, RoutedEventArgs e) => LockError.Text = "";
 

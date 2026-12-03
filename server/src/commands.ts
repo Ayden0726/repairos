@@ -280,7 +280,16 @@ export async function loginWithPin(db: Db, userId: string, pin: string) {
   return issueSession(db, user);
 }
 
-export async function setOwnPin(db: Db, actor: Actor, pin: string | null) {
+export async function setOwnPin(db: Db, actor: Actor, pin: string | null, currentPassword?: string) {
+  if (currentPassword != null && str(currentPassword).trim() !== "") {
+    const user = await one(db, `SELECT password_hash, must_change_password FROM users WHERE id = $1`, [actor.id]);
+    if (!user) throw new HttpError(401, "Sign in again.");
+    if (num(user.must_change_password) === 1) {
+      throw new HttpError(403, "Complete account setup before changing your PIN from My Profile.");
+    }
+    const ok = await verifyPassword(str(currentPassword), str(user.password_hash));
+    if (!ok) throw new HttpError(401, "Current password is incorrect.");
+  }
   if (pin === null || pin === "") {
     await db.query(`UPDATE users SET pin_hash = NULL WHERE id = $1`, [actor.id]);
     await audit(db, actor.id, "pin.clear", "user", actor.id, {});

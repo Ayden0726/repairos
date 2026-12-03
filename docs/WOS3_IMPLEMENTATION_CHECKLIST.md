@@ -44,11 +44,11 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Custom roles + overrides + financial limits (schema fields present)
 - [x] Employee management dashboard (EmployeesPage)
 - [~] Manager approval workflow (approval_requests API)
-- [~] My Profile (change password API `/api/auth/me/password`; WinUI page in progress)
+- [x] My Profile page (password/PIN/theme/lock/switch) + `/api/auth/me/password`
 
 ## 14. Role dashboards
-- [~] Home dashboard improvements by role
-- [ ] Full widget customisation per role
+- [x] Home dashboard role chrome, approvals, profit/stock cards gated by RoleAccess
+- [ ] Full widget customisation per role (rearrange/hide/restore)
 
 ## 15–17. Search, shortcuts, barcode
 - [x] Ctrl+K command palette (Shell overlay + /api/search)
@@ -78,7 +78,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Existing POS + Square retained
 - [x] Portal deposit fallback that inserts confirmed payments removed
 - [x] Portal deposit regression tests
-- [~] Cash register module (open/move/close + variance API + tests; WinUI pending)
+- [x] Cash register module (API + Settings/POS WinUI + tests)
 
 ## 37–43. Inventory, locations, PO, refurb, buy-back
 - [~] Existing inventory/refurb/buy-back retained
@@ -93,11 +93,12 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Signature capture redesign
 - [ ] Customer display mode
 - [ ] Real email provider wiring
-- [ ] Notification centre filters
+- [~] Notification centre read/unread + mark-all API
+- [~] Website integration settings API + contract doc
 
 ## 53–57. Expenses, finance, goals, ops reports, credit/promos
 - [~] Owner hub / expenses exist
-- [ ] Break-even calculator
+- [~] Break-even calculator API (owner-only; WinUI pending)
 - [ ] Store credit audit polish
 - [ ] Discount stacking rules
 
@@ -107,6 +108,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Searchable settings categories
 - [ ] First-run wizard refresh
 - [~] AUD / Brisbane / ABN / GST settings exist
+- [x] Hardware setup guide documented (verification pending on real devices)
+- [x] Website integration contract documented
 
 ## 63–68. Security, privacy, audit, concurrency, offline, backup
 - [~] DPAPI / secure token storage

@@ -1,0 +1,110 @@
+<Page x:Class="WorkshopOS.Client.Views.ProfilePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <ScrollViewer Padding="24">
+    <StackPanel MaxWidth="720" Spacing="20">
+      <StackPanel Spacing="4">
+        <TextBlock Text="My profile" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Account details, password, PIN, and this PC’s appearance."
+                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}"
+                 Foreground="{ThemeResource WorkshopSuccessBrush}"
+                 TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                 Foreground="{ThemeResource WorkshopDangerBrush}"
+                 TextWrapping="Wrap" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Signed in as" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.DisplayName, Mode=OneWay}"
+                     FontSize="22" FontWeight="SemiBold"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.UsernameOrEmail, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.RoleLabel, Mode=OneWay}"
+                     FontWeight="SemiBold" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Change password" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Requires your current password. Use at least 10 characters."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                     TextWrapping="Wrap" />
+          <PasswordBox x:Name="CurrentPasswordBox" Header="Current password"
+                       PasswordChanged="CurrentPassword_PasswordChanged" />
+          <PasswordBox x:Name="NewPasswordBox" Header="New password"
+                       PasswordChanged="NewPassword_PasswordChanged" />
+          <PasswordBox x:Name="ConfirmPasswordBox" Header="Confirm new password"
+                       PasswordChanged="ConfirmPassword_PasswordChanged" />
+          <Button Content="Update password" Command="{x:Bind ViewModel.ChangePasswordCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Change PIN" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.PinStatus, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                     TextWrapping="Wrap" />
+          <PasswordBox x:Name="PinCurrentPasswordBox" Header="Current password"
+                       PasswordChanged="PinCurrentPassword_PasswordChanged" />
+          <PasswordBox x:Name="NewPinBox" Header="New PIN (4–6 digits)"
+                       PasswordChanged="NewPin_PasswordChanged" />
+          <PasswordBox x:Name="ConfirmPinBox" Header="Confirm PIN"
+                       PasswordChanged="ConfirmPin_PasswordChanged" />
+          <Button Content="Update PIN" Command="{x:Bind ViewModel.ChangePinCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Appearance" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Theme preference is saved on this PC only."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                     TextWrapping="Wrap" />
+          <ComboBox Header="Theme" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Match Windows" />
+            <ComboBoxItem Content="Light" />
+            <ComboBoxItem Content="Dark" />
+          </ComboBox>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Workstation" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Lock keeps this PC ready for the next staff PIN. Sign out returns to the login screen."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                     TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Lock workstation" Command="{x:Bind ViewModel.LockWorkstationCommand}" />
+            <Button Content="Switch employee / Sign out"
+                    Command="{x:Bind ViewModel.SwitchEmployeeCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

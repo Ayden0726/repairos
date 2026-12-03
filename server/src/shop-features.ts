@@ -33,10 +33,33 @@ export async function pushNotification(
   return { id: notificationId, duplicate: false };
 }
 
-export async function listNotifications(db: Db, since?: string) {
+export async function ensureNotificationReadsSchema(db: Db) {
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS staff_notification_reads (
+      notification_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      PRIMARY KEY (notification_id, user_id)
+    );
+  `);
+}
+
+export async function listNotifications(db: Db, actorId?: string, since?: string) {
+  await ensureNotificationReadsSchema(db);
   const rows = since
     ? await many(db, `SELECT * FROM staff_notifications WHERE created_at > $1 ORDER BY created_at DESC LIMIT 100`, [since])
     : await many(db, `SELECT * FROM staff_notifications ORDER BY created_at DESC LIMIT 100`);
+  const readIds = new Set<string>();
+  if (actorId && rows.length) {
+    const ids = rows.map((row) => str(row.id));
+    const placeholders = ids.map((_, i) => `$${i + 2}`).join(",");
+    const reads = await many(
+      db,
+      `SELECT notification_id FROM staff_notification_reads WHERE user_id = $1 AND notification_id IN (${placeholders})`,
+      [actorId, ...ids],
+    );
+    for (const row of reads) readIds.add(str(row.notification_id));
+  }
   return {
     notifications: rows.map((row) => ({
       id: str(row.id),
@@ -45,8 +68,36 @@ export async function listNotifications(db: Db, since?: string) {
       body: str(row.body),
       href: row.href ? str(row.href) : null,
       createdAt: str(row.created_at),
+      read: actorId ? readIds.has(str(row.id)) : false,
     })),
+    unreadCount: actorId ? rows.filter((row) => !readIds.has(str(row.id))).length : rows.length,
   };
+}
+
+export async function markNotificationRead(db: Db, actorId: string, notificationId: string) {
+  await ensureNotificationReadsSchema(db);
+  const row = await one(db, `SELECT id FROM staff_notifications WHERE id = $1`, [notificationId]);
+  if (!row) throw new HttpError(404, "Notification not found.");
+  await db.query(
+    `INSERT INTO staff_notification_reads(notification_id, user_id, read_at) VALUES ($1,$2,$3)
+     ON CONFLICT (notification_id, user_id) DO NOTHING`,
+    [notificationId, actorId, nowIso()],
+  );
+  return { ok: true, id: notificationId, read: true };
+}
+
+export async function markAllNotificationsRead(db: Db, actorId: string) {
+  await ensureNotificationReadsSchema(db);
+  const rows = await many(db, `SELECT id FROM staff_notifications ORDER BY created_at DESC LIMIT 200`);
+  const at = nowIso();
+  for (const row of rows) {
+    await db.query(
+      `INSERT INTO staff_notification_reads(notification_id, user_id, read_at) VALUES ($1,$2,$3)
+       ON CONFLICT (notification_id, user_id) DO NOTHING`,
+      [str(row.id), actorId, at],
+    );
+  }
+  return { ok: true, marked: rows.length };
 }
 
 export async function createWalkIn(
