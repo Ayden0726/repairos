@@ -880,6 +880,15 @@ public sealed class ApiClient
     public Task<MarginDto> ExplainQuoteAsync(string jobId) => GetAsync<MarginDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/explain");
     public Task<CashDriftDto> GetCashDriftAsync() => GetAsync<CashDriftDto>("/api/reports/cash-drift");
     public Task<HealthDetailDto> GetHealthDetailAsync() => GetAsync<HealthDetailDto>("/api/health/detail");
+
+    public Task<HealthExportDto> ExportHealthDiagnosticsAsync() =>
+        GetAsync<HealthExportDto>("/api/health/export");
+
+    public Task SaveBusinessModeFullAsync(string operatingMode, object? modules = null) =>
+        PutAsync("/api/business-mode", modules == null ? new { operatingMode } : new { operatingMode, modules });
+
+    public Task CreateStorageLocationAsync(string code, string name, string kind = "store") =>
+        PostAsync("/api/storage-locations", new { code, name, kind, active = true });
     public Task ExportFailoverAsync() => PostAsync("/api/failover/export", new { });
     public Task<PrintQueueResponseDto> GetPrintQueueAsync() => GetAsync<PrintQueueResponseDto>("/api/print-queue");
 

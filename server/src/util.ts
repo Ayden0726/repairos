@@ -37,9 +37,32 @@ export function randomToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+const WEAK_PASSWORD_PATTERNS = [
+  /^password/i,
+  /^changeme/i,
+  /^letmein/i,
+  /^admin\d*$/i,
+  /^workshop\d*$/i,
+  /^123456789/,
+  /^qwerty/i,
+];
+
+export function rejectInsecureOwnerPassword(password: string) {
+  const trimmed = password.trim();
+  if (trimmed.length < 10) throw new HttpError(400, "Use at least 10 characters for the owner password.");
+  if (new Set(trimmed).size < 4) throw new HttpError(400, "Choose a password with more variety — not the same character repeated.");
+  const lower = trimmed.toLowerCase();
+  for (const pattern of WEAK_PASSWORD_PATTERNS) {
+    if (pattern.test(lower)) {
+      throw new HttpError(400, "That password is too common. Pick something unique to your shop.");
+    }
+  }
+}
+
 export async function hashPassword(password: string): Promise<string> {
   if (password.length < 10) throw new HttpError(400, "Use at least 10 characters.");
   if (password.length > 200) throw new HttpError(400, "That password is too long.");
+  rejectInsecureOwnerPassword(password);
   const salt = randomBytes(16).toString("hex");
   const key = (await scryptAsync(password, salt, 32)) as Buffer;
   return `scrypt$${salt}$${key.toString("hex")}`;
@@ -172,12 +195,20 @@ export async function putSetting(db: Db, key: string, value: unknown): Promise<v
 }
 
 export type ShopSettings = { name: string; phone: string; email: string; address: string; abn: string };
+export type DiscountStackingRules = {
+  allowPercentWithFixed: boolean;
+  allowPercentWithPromo: boolean;
+  allowFixedWithPromo: boolean;
+  maxDiscountLines: number;
+};
+
 export type PricingSettings = {
   shopMarkupBps: number;
   defaultMarkupBps?: number;
   gstRegistered: boolean;
   gstRateBps: number;
   defaultLabourCents: number;
+  discountStacking?: DiscountStackingRules;
 };
 export type DiagnosticSettings = { feeCents: number; policy: "apply_to_repair" | "keep_separate" };
 export type NoticeSettings = { refurbishedPractice: boolean };

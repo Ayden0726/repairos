@@ -25,6 +25,7 @@ public partial class App : Application
         sc.AddSingleton<PrintQueueWorker>();
         sc.AddTransient<ServerConnectViewModel>();
         sc.AddTransient<SetupViewModel>();
+        sc.AddTransient<HelpViewModel>();
         sc.AddTransient<LoginViewModel>();
         sc.AddTransient<AccountSetupViewModel>();
         sc.AddTransient<EmployeesViewModel>();

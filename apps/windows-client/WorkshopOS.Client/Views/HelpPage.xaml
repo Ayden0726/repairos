@@ -24,6 +24,26 @@
         </StackPanel>
       </Border>
 
+      <Border Style="{StaticResource WorkshopCard}" x:Name="HealthCard">
+        <StackPanel Spacing="8">
+          <TextBlock Text="System health" Style="{StaticResource WorkshopSectionTitle}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.OverallStatus, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.VersionLine, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.DatabaseStatus, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.BackupLine, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.SquareLine, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.SmsLine, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.EmailLine, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="{x:Bind ViewModel.WebsiteLine, Mode=OneWay}" />
+          <TextBlock Style="{StaticResource WorkshopCaption}" Text="{x:Bind ViewModel.OfflineQueueLine, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopSuccessBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+          <Button Content="Refresh health" Command="{x:Bind ViewModel.LoadCommand}" HorizontalAlignment="Left" />
+          <Button Content="Copy diagnostics (owner/admin)" Command="{x:Bind ViewModel.ExportDiagnosticsCommand}"
+                  Visibility="{x:Bind ViewModel.ExportVisibility, Mode=OneWay}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
       <Border Style="{StaticResource WorkshopCard}">
         <StackPanel Spacing="8">
           <TextBlock Text="Keyboard shortcuts" Style="{StaticResource WorkshopSectionTitle}" />

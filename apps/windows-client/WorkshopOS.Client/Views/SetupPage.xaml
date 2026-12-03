@@ -6,55 +6,88 @@
     <Border Width="16" HorizontalAlignment="Left"
             Background="{ThemeResource WorkshopAccentBrush}" />
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <Border MaxWidth="520" Margin="28" Padding="28" VerticalAlignment="Center" HorizontalAlignment="Center"
+      <Border MaxWidth="560" Margin="28" Padding="28" VerticalAlignment="Center" HorizontalAlignment="Center"
               Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" CornerRadius="16">
         <StackPanel Spacing="14">
-          <TextBlock Text="Workshop OS" FontSize="14" FontWeight="SemiBold"
+          <TextBlock Text="Workshop OS setup" FontSize="14" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
           <TextBlock Text="{x:Bind ViewModel.StepTitle, Mode=OneWay}" FontSize="26" FontWeight="SemiBold"
                      Foreground="{ThemeResource WorkshopTextPrimaryBrush}" TextWrapping="Wrap" />
           <TextBlock Text="{x:Bind ViewModel.StepSubtitle, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-          <ProgressBar Maximum="4" Value="{x:Bind ViewModel.Step, Mode=OneWay}" Height="6" />
+          <TextBlock Text="{x:Bind ViewModel.ServerLabel, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <ProgressBar Maximum="{x:Bind ViewModel.StepMaximum, Mode=OneWay}"
+                       Value="{x:Bind ViewModel.Step, Mode=OneWay}" Height="6" />
 
-          <!-- Step 1: shop -->
+          <!-- 1 Business -->
           <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step1Visibility, Mode=OneWay}">
-            <TextBox Header="Shop name" Text="{x:Bind ViewModel.ShopName, Mode=TwoWay}"
-                     PlaceholderText="My workshop" />
-            <TextBox Header="Shop phone" Text="{x:Bind ViewModel.ShopPhone, Mode=TwoWay}"
-                     PlaceholderText="07 …" />
+            <TextBox Header="Shop name *" Text="{x:Bind ViewModel.ShopName, Mode=TwoWay}" PlaceholderText="My workshop" />
+            <TextBox Header="Phone" Text="{x:Bind ViewModel.ShopPhone, Mode=TwoWay}" PlaceholderText="07 …" />
+            <TextBox Header="Street address" Text="{x:Bind ViewModel.ShopAddress, Mode=TwoWay}" AcceptsReturn="True" />
+            <TextBox Header="ABN" Text="{x:Bind ViewModel.ShopAbn, Mode=TwoWay}" PlaceholderText="Optional" />
+            <TextBox Header="Public contact email" Text="{x:Bind ViewModel.ShopContactEmail, Mode=TwoWay}"
+                     PlaceholderText="quotes@shop.com.au" />
+            <TextBlock Text="Shop logo uploads live in Settings → Shop when you have artwork ready."
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           </StackPanel>
 
-          <!-- Step 2: owner -->
+          <!-- 2 Owner -->
           <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step2Visibility, Mode=OneWay}">
-            <TextBox Header="Your name" Text="{x:Bind ViewModel.Name, Mode=TwoWay}" />
-            <TextBox Header="Email" Text="{x:Bind ViewModel.Email, Mode=TwoWay}"
-                     PlaceholderText="you@shop.com.au" />
-            <PasswordBox x:Name="PasswordBox" Header="Password (10+ characters)"
+            <TextBox Header="Your name *" Text="{x:Bind ViewModel.Name, Mode=TwoWay}" />
+            <TextBox Header="Sign-in email *" Text="{x:Bind ViewModel.Email, Mode=TwoWay}" PlaceholderText="you@shop.com.au" />
+            <PasswordBox x:Name="PasswordBox" Header="Password (10+ characters, not a default) *"
                          PasswordChanged="Password_PasswordChanged" />
-            <PasswordBox x:Name="ConfirmBox" Header="Confirm password"
-                         PasswordChanged="Confirm_PasswordChanged" />
+            <PasswordBox x:Name="ConfirmBox" Header="Confirm password *" PasswordChanged="Confirm_PasswordChanged" />
           </StackPanel>
 
-          <!-- Step 3: PIN -->
+          <!-- 3 PIN -->
           <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step3Visibility, Mode=OneWay}">
-            <TextBlock Text="Optional. Staff can tap their name and enter a PIN at the counter instead of typing an email."
-                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-            <PasswordBox x:Name="PinBox" Header="Your PIN (4–6 digits)"
-                         PasswordChanged="Pin_PasswordChanged" />
-            <PasswordBox x:Name="PinConfirmBox" Header="Confirm PIN"
-                         PasswordChanged="PinConfirm_PasswordChanged" />
+            <PasswordBox x:Name="PinBox" Header="Your PIN (4–6 digits)" PasswordChanged="Pin_PasswordChanged" />
+            <PasswordBox x:Name="PinConfirmBox" Header="Confirm PIN" PasswordChanged="PinConfirm_PasswordChanged" />
             <CheckBox Content="Skip PIN for now" IsChecked="{x:Bind ViewModel.SkipPin, Mode=TwoWay}" />
           </StackPanel>
 
-          <!-- Step 4: theme -->
+          <!-- 4 Mode -->
           <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step4Visibility, Mode=OneWay}">
-            <TextBlock Text="Choose how Workshop OS looks on this PC. You can change it later in Settings."
-                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-            <ComboBox Header="Appearance" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}"
-                      HorizontalAlignment="Stretch">
+            <ComboBox Header="Operating mode" SelectedIndex="{x:Bind ViewModel.OperatingModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Home workshop" />
+              <ComboBoxItem Content="Small repair shop" />
+              <ComboBoxItem Content="Retail + repairs" />
+              <ComboBoxItem Content="Multi-location" />
+            </ComboBox>
+            <TextBlock Text="Repair &amp; retail modules" FontWeight="SemiBold" />
+            <CheckBox Content="Mobile repairs" IsChecked="{x:Bind ViewModel.MobileRepairs, Mode=TwoWay}" />
+            <CheckBox Content="Laptop / desktop repairs" IsChecked="{x:Bind ViewModel.LaptopRepairs, Mode=TwoWay}" />
+            <CheckBox Content="Console repairs" IsChecked="{x:Bind ViewModel.ConsoleRepairs, Mode=TwoWay}" />
+            <CheckBox Content="Refurbished devices" IsChecked="{x:Bind ViewModel.RefurbDevices, Mode=TwoWay}" />
+            <CheckBox Content="Buy-back / trade-ins" IsChecked="{x:Bind ViewModel.BuybackTradeIns, Mode=TwoWay}" />
+          </StackPanel>
+
+          <!-- 5 Pricing -->
+          <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step5Visibility, Mode=OneWay}">
+            <CheckBox Content="GST registered (Australia)" IsChecked="{x:Bind ViewModel.GstRegistered, Mode=TwoWay}" />
+            <TextBox Header="Diagnostic fee (AUD)" Text="{x:Bind ViewModel.DiagnosticFeeDollars, Mode=TwoWay}" />
+            <ComboBox Header="Diagnostic policy" SelectedIndex="{x:Bind ViewModel.DiagnosticPolicyIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Apply paid diagnostic toward approved repair" />
+              <ComboBoxItem Content="Keep diagnostic fee separate" />
+            </ComboBox>
+          </StackPanel>
+
+          <!-- 6 Location & notes -->
+          <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step6Visibility, Mode=OneWay}">
+            <TextBlock Text="Primary location" FontWeight="SemiBold" />
+            <TextBox Header="Location code" Text="{x:Bind ViewModel.PrimaryLocationCode, Mode=TwoWay}" PlaceholderText="FRONT" />
+            <TextBox Header="Location name" Text="{x:Bind ViewModel.PrimaryLocationName, Mode=TwoWay}" PlaceholderText="Front counter" />
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12"
+                       Text="After setup: invite employees in Settings → People · configure Square, printers, scanners, SMS, email, website, and scheduled backups in Settings. Training mode can simulate payments until you go live." />
+          </StackPanel>
+
+          <!-- 7 Finish -->
+          <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.Step7Visibility, Mode=OneWay}">
+            <ComboBox Header="Appearance on this PC" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
               <ComboBoxItem Content="Match Windows" />
               <ComboBoxItem Content="Light" />
               <ComboBoxItem Content="Dark" />

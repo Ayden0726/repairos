@@ -1,5 +1,5 @@
 import { can, formatAud, JOB_STATUS_LABEL, type JobStatus } from "@workshop/domain";
-import { mkdir, writeFile, statfs } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Db } from "./db.js";
 import { jobBundle, pricePart, type PartRow } from "./readmodel.js";
@@ -526,50 +526,7 @@ export async function cashDrift(db: Db, actor: Actor, day = brisbaneToday()) {
   return { day, byMethod, cashCents: cash, squareCents: square, totalCents: total, alert };
 }
 
-export async function healthDetail(db: Db, dataDir: string) {
-  const shop = await setting(db, "shop", DEFAULT_SHOP);
-  const square = await setting(db, "square", DEFAULT_SQUARE);
-  const backup = await one(db, `SELECT * FROM backups ORDER BY created_at DESC LIMIT 1`);
-  let diskFreeBytes: number | null = null;
-  try {
-    const fsStat = await statfs(dataDir);
-    diskFreeBytes = Number(fsStat.bavail) * Number(fsStat.bsize);
-  } catch {
-    diskFreeBytes = null;
-  }
-  const { getSmsIntegration, getImeiIntegration } = await import("./integrations.js");
-  const sms = await getSmsIntegration(db);
-  const imei = await getImeiIntegration(db);
-  const smsConfigured = Boolean(sms.apiKey && (sms.provider === "twilio" ? sms.accountSid : sms.apiUrl));
-  const imeiConfigured = Boolean(imei.apiKey && imei.apiUrl);
-  const squareMode = process.env.SQUARE_ACCESS_TOKEN
-    ? process.env.SQUARE_ENV === "production"
-      ? "production"
-      : "sandbox-token"
-    : "sandbox";
-  const backupAgeHours = backup ? Math.round((Date.now() - Date.parse(str(backup.created_at))) / 3600000) : null;
-  return {
-    shopName: shop.name,
-    time: nowIso(),
-    zone: "Australia/Brisbane",
-    smsConfigured,
-    smsStatus: smsConfigured
-      ? `provider configured (${sms.provider})`
-      : "simulated (add SMS keys in Settings → Integrations)",
-    imeiConfigured,
-    imeiStatus: imeiConfigured
-      ? "IMEI lookup configured"
-      : "IMEI lookup off (add keys in Settings → Integrations)",
-    squareMode,
-    squareVerified: Boolean(square.accountVerifiedAt),
-    terminalTested: Boolean(square.terminalTestedAt),
-    lastBackupAt: backup ? str(backup.created_at) : null,
-    lastBackupAgeHours: backupAgeHours,
-    backupStale: backupAgeHours == null || backupAgeHours > 36,
-    diskFreeBytes,
-    printQueueDepth: num((await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM print_queue WHERE status = 'queued'`))?.n),
-  };
-}
+export { healthDetail, exportHealthDiagnostics } from "./system-health.js";
 
 export async function exportFailover(db: Db, actor: Actor, dir: string) {
   if (!can(actor.role, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");

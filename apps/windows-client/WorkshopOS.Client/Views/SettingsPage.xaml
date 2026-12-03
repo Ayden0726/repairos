@@ -81,6 +81,21 @@
 
       <Border Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="8">
+          <TextBlock Text="System health" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.SystemHealthOverall, Mode=OneWay}" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.SystemHealthSummary, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <Button Content="Refresh health" Command="{x:Bind ViewModel.RefreshSystemHealthCommand}"
+                  HorizontalAlignment="Left" />
+          <TextBlock Text="Full detail and diagnostic export are on the Help page."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
               BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.PeopleVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
@@ -96,6 +111,32 @@
           </ComboBox>
           <Button Content="Save operating mode" Command="{x:Bind ViewModel.SaveBusinessModeCommand}"
                   Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+          <TextBlock Text="Module toggles (navigation only — permissions unchanged)" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <TextBlock Text="Hide nav items for modules you do not run. Staff RBAC still applies on every screen."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Grid ColumnSpacing="12" RowSpacing="6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Spacing="4">
+              <CheckBox Content="Mobile repairs" IsChecked="{x:Bind ViewModel.ModMobileRepairs, Mode=TwoWay}" />
+              <CheckBox Content="Tablet repairs" IsChecked="{x:Bind ViewModel.ModTabletRepairs, Mode=TwoWay}" />
+              <CheckBox Content="Laptop repairs" IsChecked="{x:Bind ViewModel.ModLaptopRepairs, Mode=TwoWay}" />
+              <CheckBox Content="Desktop repairs" IsChecked="{x:Bind ViewModel.ModDesktopRepairs, Mode=TwoWay}" />
+              <CheckBox Content="Console repairs" IsChecked="{x:Bind ViewModel.ModConsoleRepairs, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <CheckBox Content="Retail / POS" IsChecked="{x:Bind ViewModel.ModRetailAccessories, Mode=TwoWay}" />
+              <CheckBox Content="Refurbished devices" IsChecked="{x:Bind ViewModel.ModRefurbishedDevices, Mode=TwoWay}" />
+              <CheckBox Content="Buy-back / trade-ins" IsChecked="{x:Bind ViewModel.ModBuybackTradeIns, Mode=TwoWay}" />
+              <CheckBox Content="Staffing / roster" IsChecked="{x:Bind ViewModel.ModStaffing, Mode=TwoWay}" />
+              <CheckBox Content="Repair bays" IsChecked="{x:Bind ViewModel.ModRepairBays, Mode=TwoWay}" />
+              <CheckBox Content="Complex scheduling" IsChecked="{x:Bind ViewModel.ModComplexScheduling, Mode=TwoWay}" />
+            </StackPanel>
+          </Grid>
+          <Button Content="Save module toggles" Command="{x:Bind ViewModel.SaveBusinessModulesCommand}"
+                  HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 

@@ -320,6 +320,7 @@ import {
   getHandoverScript,
   getKnowledge,
   getSmsTemplates,
+  exportHealthDiagnostics,
   healthDetail,
   latestShift,
   listPrintQueue,
@@ -352,6 +353,7 @@ import {
   num,
   one,
   putSetting,
+  rejectInsecureOwnerPassword,
   setting,
   str,
   type Actor,
@@ -459,8 +461,14 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const shop = await setting(db, "shop", DEFAULT_SHOP);
     const owner = await one(db, `SELECT id FROM users WHERE role = 'owner' LIMIT 1`);
     const pairingCode = await ensurePairingCode(db);
+    let databaseOk = true;
+    try {
+      await one(db, `SELECT 1 AS ok`);
+    } catch {
+      databaseOk = false;
+    }
     return {
-      ok: true,
+      ok: databaseOk,
       time: nowIso(),
       zone: "Australia/Brisbane",
       service: "workshop-os",
@@ -471,6 +479,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       shopName: (shop.name || "").trim() || "Workshop",
       pairingCode,
       setupNeeded: !owner,
+      databaseOk,
       port: Number(process.env.PORT ?? 4781),
       features: { erase: true, pairing: true, discovery: true },
       connectUrl: `http://127.0.0.1:${Number(process.env.PORT ?? 4781)}/connect`,
@@ -748,6 +757,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         shopPhone: z.string().nullish(),
       })
       .parse(request.body);
+    rejectInsecureOwnerPassword(body.password);
     return setupOwner(db, body);
   });
 
@@ -3756,6 +3766,11 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   app.get("/api/health/detail", async (request) => {
     await actor(request);
     return healthDetail(db, options.dataDir);
+  });
+
+  app.get("/api/health/export", async (request) => {
+    const user = await actor(request);
+    return exportHealthDiagnostics(db, user, options.dataDir);
   });
 
   app.post("/api/failover/export", async (request) => {
