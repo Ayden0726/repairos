@@ -18,7 +18,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Electron (`desktop/`) inspected — legacy counter UI; WinUI is primary; do not dual-maintain business logic
 - [~] Split large ViewModels / create QuoteBuilderViewModel
 - [~] Feature API modules (employees-v3, …)
-- [ ] ApiClient / create-app further modularisation
+- [~] ApiClient / create-app further modularisation (many feature modules extracted: employees-v3, approvals, cash-register, customer-display, custom-roles, system-health, privacy-retention, public-api, …; create-app still large)
 
 ## 2. Visual redesign
 - [~] Dark theme tokens (#10151C / #19212B / #F08460 …) + Light / System / accent on Settings Appearance
