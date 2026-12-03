@@ -727,6 +727,9 @@ public sealed class ApiClient
     public Task<HealthDetailDto> GetHealthDetailAsync() => GetAsync<HealthDetailDto>("/api/health/detail");
     public Task ExportFailoverAsync() => PostAsync("/api/failover/export", new { });
     public Task<PrintQueueResponseDto> GetPrintQueueAsync() => GetAsync<PrintQueueResponseDto>("/api/print-queue");
+
+    public Task ClearPendingPrintsAsync() => PostAsync("/api/print-queue/clear-pending", new { });
+
     public Task EnqueuePrintAsync(string kind, string path, string label, string? jobId = null) =>
         PostAsync("/api/print-queue", new { kind, path, label, jobId });
     public Task MarkPrintAsync(string id, string action) => PostAsync($"/api/print-queue/{Uri.EscapeDataString(id)}/{action}", new { });

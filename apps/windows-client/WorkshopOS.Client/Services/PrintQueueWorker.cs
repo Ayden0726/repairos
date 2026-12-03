@@ -18,7 +18,9 @@ public sealed class PrintQueueWorker
         try
         {
             var queue = await _api.GetPrintQueueAsync();
-            foreach (var item in queue.Items.Where(i => i.Status is "queued" or "failed").Take(3))
+            // Only auto-run fresh queued jobs. Failed jobs stay failed until staff retries in Print center
+            // (retrying failed forever used to open a PDF viewer on every poll).
+            foreach (var item in queue.Items.Where(i => i.Status is "queued").Take(3))
             {
                 try
                 {
@@ -28,7 +30,8 @@ public sealed class PrintQueueWorker
                         item.Path,
                         $"{item.Id}.pdf",
                         printer,
-                        preferDialog: _settings.PreferPrintDialog);
+                        preferDialog: _settings.PreferPrintDialog,
+                        openOnFailure: false);
                     await _api.MarkPrintAsync(item.Id, "done");
                     _notifications.Raise("Print submitted", $"{item.Label}{(string.IsNullOrWhiteSpace(printer) ? "" : $" → {printer}")}", "print", item.JobId is null ? null : $"job:{item.JobId}", $"print-done:{item.Id}", toastOs: false);
                 }

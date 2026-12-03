@@ -64,7 +64,10 @@
         <StackPanel Spacing="8">
           <Grid>
             <TextBlock Text="Open queue" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" HorizontalAlignment="Right" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Content="Clear pending" Command="{x:Bind ViewModel.ClearPendingCommand}" />
+              <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" />
+            </StackPanel>
           </Grid>
           <ListView ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}" SelectionMode="None" MinHeight="100">
             <ListView.ItemTemplate>

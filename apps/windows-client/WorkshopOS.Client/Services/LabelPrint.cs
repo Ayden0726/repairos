@@ -9,7 +9,17 @@ namespace WorkshopOS.Client.Services;
 /// </summary>
 public static class LabelPrint
 {
-    public static async Task PrintPdfAsync(ApiClient api, string path, string fileName, string? printerName = null, bool preferDialog = false)
+    /// <param name="openOnFailure">
+    /// When true (manual Print center actions), open the PDF so staff can Ctrl+P.
+    /// Background queue retries must pass false — otherwise every poll opens viewers.
+    /// </param>
+    public static async Task PrintPdfAsync(
+        ApiClient api,
+        string path,
+        string fileName,
+        string? printerName = null,
+        bool preferDialog = false,
+        bool openOnFailure = true)
     {
         var bytes = await api.DownloadBytesAsync(path);
         var dir = Path.Combine(Path.GetTempPath(), "WorkshopOS");
@@ -34,18 +44,21 @@ public static class LabelPrint
             return;
         if (shellError is not null) errors.Add(shellError);
 
-        // Last resort: open the PDF so the user can Ctrl+P manually.
-        try
+        // Last resort only for intentional user-driven prints — never for auto queue ticks.
+        if (openOnFailure)
         {
-            Process.Start(new ProcessStartInfo
+            try
             {
-                FileName = file,
-                UseShellExecute = true,
-            });
-        }
-        catch
-        {
-            /* ignore open failure */
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = file,
+                    UseShellExecute = true,
+                });
+            }
+            catch
+            {
+                /* ignore open failure */
+            }
         }
 
         var detail = errors.Count == 0 ? "No print handler accepted the job." : string.Join(" · ", errors);

@@ -631,6 +631,19 @@ export async function markPrint(db: Db, printId: string, status: "done" | "faile
   return { ok: true };
 }
 
+/** Cancel every queued/failed print so the Windows client stops retrying a backlog. */
+export async function clearPendingPrints(db: Db, actor: Actor) {
+  const before = await one<{ n: number }>(
+    db,
+    `SELECT COUNT(*)::int AS n FROM print_queue WHERE status IN ('queued','failed')`,
+  );
+  await db.query(
+    `UPDATE print_queue SET status = 'cancelled', last_error = 'Cleared pending queue' WHERE status IN ('queued','failed')`,
+  );
+  await audit(db, actor.id, "print.clear", "print_queue", "pending", { cleared: num(before?.n) });
+  return { ok: true, cleared: num(before?.n) };
+}
+
 export async function getSmsTemplates(db: Db) {
   return setting(db, "sms_templates", DEFAULT_SMS_TEMPLATES);
 }

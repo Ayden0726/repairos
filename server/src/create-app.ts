@@ -300,6 +300,7 @@ import {
 } from "./square.js";
 import {
   cashDrift,
+  clearPendingPrints,
   completeShift,
   createStatusLink,
   enqueuePrint,
@@ -3239,6 +3240,11 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     await actor(request);
     const params = z.object({ id: z.string(), action: z.enum(["done", "failed", "queued", "cancelled"]) }).parse(request.params);
     return markPrint(db, params.id, params.action);
+  });
+
+  app.post("/api/print-queue/clear-pending", async (request) => {
+    const user = await actor(request);
+    return clearPendingPrints(db, user);
   });
 
   app.get("/api/sms-templates", async (request) => {

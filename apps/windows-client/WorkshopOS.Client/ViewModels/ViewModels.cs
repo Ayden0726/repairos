@@ -4723,6 +4723,18 @@ public partial class PrintCenterViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ClearPendingAsync()
+    {
+        try
+        {
+            await _api.ClearPendingPrintsAsync();
+            Info = "Cleared queued and failed print jobs.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
     private async Task QueueJobLabelAsync() => await QueueForJobAsync("label", "label.pdf", "Job label");
 
     [RelayCommand]
