@@ -10,6 +10,6 @@ public static class ClientBrand
     public const string DefaultServerUrl = "http://127.0.0.1:4781";
     /// <summary>Keep in sync with root VERSION.json for each named release.</summary>
     public const string Version = "2.0.23";
-    public const string Codename = "Quote Complete";
+    public const string Codename = "Print Path";
     public static string VersionLabel => $"{Version} - {Codename}";
 }
