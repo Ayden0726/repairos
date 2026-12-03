@@ -5631,7 +5631,7 @@ public partial class RefurbViewModel : ObservableObject
                 accountLockStatus = AccountLockStatus.Trim(),
                 wipeVerified = true,
                 packagingInsert = PackagingInsert.Trim(),
-                listCents = decimal.TryParse(ListPrice, out var list) ? (long)Math.Round(list * 100m) : null,
+                listCents = decimal.TryParse(ListPrice, out var list) ? (long?)Math.Round(list * 100m) : null,
                 status = "checks_hold",
                 statusNote = "Checks recorded",
             });
