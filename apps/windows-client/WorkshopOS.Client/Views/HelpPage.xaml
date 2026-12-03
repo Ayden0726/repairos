@@ -23,6 +23,30 @@
                      Text="More guides and owner tools live under Settings and Reports." />
         </StackPanel>
       </Border>
+
+      <Border Style="{StaticResource WorkshopCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Keyboard shortcuts" Style="{StaticResource WorkshopSectionTitle}" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Enter — Submit active form or sign in" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Escape — Close dialog or command palette" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+K — Global search / command palette" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+N — Create new record (context)" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+S — Save" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+P — Print" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+W — Close active record tab" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+Tab — Switch record tabs" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F1 — Help" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F2 — Quick estimate" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F3 — New repair" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F4 — Point of Sale" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F6 — Inventory lookup" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F8 — Device pickup" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F9 — Checkout" />
+          <TextBlock Style="{StaticResource WorkshopBody}" Text="F12 — Lock workstation" />
+          <TextBlock Style="{StaticResource WorkshopCaption}"
+                     Text="Shortcuts respect permissions. Financial actions still require server authorisation." />
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </Page>

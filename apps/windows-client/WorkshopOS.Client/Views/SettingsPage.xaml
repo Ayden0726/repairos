@@ -116,6 +116,117 @@
         </StackPanel>
       </Border>
 
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Training mode" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Demonstration / practice only. While enabled, live payments, SMS, and email are blocked on the server."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <CheckBox Content="Enable training mode"
+                    IsChecked="{x:Bind ViewModel.TrainingModeEnabled, Mode=TwoWay}" />
+          <TextBlock Text="{x:Bind ViewModel.TrainingBannerNote, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" FontWeight="SemiBold"
+                     Visibility="{x:Bind ViewModel.TrainingBannerVisibility, Mode=OneWay}" />
+          <TextBlock Text="Live payments, SMS, and email stay disabled while training mode is on."
+                     Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" FontSize="12"
+                     Visibility="{x:Bind ViewModel.TrainingBannerVisibility, Mode=OneWay}" />
+          <TextBox Header="Banner text" Text="{x:Bind ViewModel.TrainingBannerText, Mode=TwoWay}"
+                   TextWrapping="Wrap" AcceptsReturn="True" MinHeight="60" />
+          <Button Content="Save training mode" Command="{x:Bind ViewModel.SaveTrainingModeCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Break-even planner" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Owner planning estimates from fixed costs, personal income, and average repair contribution. Not guaranteed results."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <ComboBox Header="Scenario" SelectedIndex="{x:Bind ViewModel.BreakEvenScenarioIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Home workshop" />
+            <ComboBoxItem Content="Retail store" />
+          </ComboBox>
+          <Grid ColumnSpacing="12" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBox Header="Monthly fixed costs $" Text="{x:Bind ViewModel.BreakEvenFixedCosts, Mode=TwoWay}"
+                     PlaceholderText="0.00" />
+            <TextBox Grid.Column="1" Header="Personal income $" Text="{x:Bind ViewModel.BreakEvenPersonalIncome, Mode=TwoWay}"
+                     PlaceholderText="0.00" />
+            <TextBox Grid.Row="1" Header="Average sell $" Text="{x:Bind ViewModel.BreakEvenAverageSell, Mode=TwoWay}"
+                     PlaceholderText="197.00" />
+            <TextBox Grid.Row="1" Grid.Column="1" Header="Average parts $" Text="{x:Bind ViewModel.BreakEvenAverageParts, Mode=TwoWay}"
+                     PlaceholderText="120.00" />
+            <TextBox Grid.Row="2" Header="Contribution / repair $" Text="{x:Bind ViewModel.BreakEvenContribution, Mode=TwoWay}"
+                     PlaceholderText="65.00" />
+          </Grid>
+          <TextBlock Text="{x:Bind ViewModel.BreakEvenSummary, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.BreakEvenProgress, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" />
+          <TextBlock Text="{x:Bind ViewModel.BreakEvenEstimateLabel, Mode=OneWay}" TextWrapping="Wrap"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" />
+          <Button Content="Save break-even" Command="{x:Bind ViewModel.SaveBreakEvenCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Website integration" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Publish selected public endpoints for the TechBench NQ website. Rotate the bearer token after staff changes — the full token is shown once."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <CheckBox Content="Enable website integration"
+                    IsChecked="{x:Bind ViewModel.WebsiteIntegrationEnabled, Mode=TwoWay}" />
+          <CheckBox Content="Publish repair estimates"
+                    IsChecked="{x:Bind ViewModel.WebsitePublishEstimates, Mode=TwoWay}" />
+          <CheckBox Content="Publish buy-back estimates"
+                    IsChecked="{x:Bind ViewModel.WebsitePublishBuyback, Mode=TwoWay}" />
+          <CheckBox Content="Publish booking requests"
+                    IsChecked="{x:Bind ViewModel.WebsitePublishBookings, Mode=TwoWay}" />
+          <CheckBox Content="Publish contact enquiries"
+                    IsChecked="{x:Bind ViewModel.WebsitePublishContact, Mode=TwoWay}" />
+          <CheckBox Content="Publish refurbished listings"
+                    IsChecked="{x:Bind ViewModel.WebsitePublishRefurb, Mode=TwoWay}" />
+          <TextBox Header="Webhook URL (optional)" Text="{x:Bind ViewModel.WebsiteWebhookUrl, Mode=TwoWay}"
+                   PlaceholderText="https://…" />
+          <TextBlock Text="{x:Bind ViewModel.WebsiteTokenHint, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+                  BorderBrush="{ThemeResource WorkshopAccentBrush}"
+                  BorderThickness="1" Padding="12" CornerRadius="8"
+                  Visibility="{x:Bind ViewModel.WebsitePlainTokenVisibility, Mode=OneWay}">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Copy this token now — it will not be shown again."
+                         FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBox IsReadOnly="True" Text="{x:Bind ViewModel.WebsitePlainToken, Mode=OneWay}"
+                       TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save website integration" Command="{x:Bind ViewModel.SaveWebsiteIntegrationCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Rotate token" Command="{x:Bind ViewModel.RotateWebsiteTokenCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <Border x:Name="PeopleSection"
               Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"

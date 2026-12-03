@@ -53,7 +53,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 15–17. Search, shortcuts, barcode
 - [x] Ctrl+K command palette (Shell overlay + /api/search)
 - [x] Global search API (customers/jobs/quotes/parts)
-- [ ] Shortcut customisation + guide
+- [~] Shortcut guide in Help (customisation still open)
 - [~] Central barcode wedge service (BarcodeWedge)
 
 ## 18–26. Catalogue, quotes, pricing, diagnostics, docs
@@ -83,7 +83,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 37–43. Inventory, locations, PO, refurb, buy-back
 - [~] Existing inventory/refurb/buy-back retained
 - [x] Location bin system (storage_locations + part assign + client picker)
-- [ ] Auto-reorder suggestions
+- [~] Auto-reorder suggestions API (`/api/inventory/reorder-suggestions`)
 - [ ] Supplier workspace polish
 - [ ] Refurb profitability + listings
 
@@ -98,7 +98,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 53–57. Expenses, finance, goals, ops reports, credit/promos
 - [~] Owner hub / expenses exist
-- [~] Break-even calculator API (owner-only; WinUI pending)
+- [x] Break-even calculator API + Settings UI (owner-only; estimates labelled)
 - [ ] Store credit audit polish
 - [ ] Discount stacking rules
 
@@ -122,7 +122,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 69–72. Multi-location, shifts, training, help
 - [~] Multi-location flag via business-mode (full data model later)
 - [~] Roster/shifts partial (Counter Pack)
-- [x] Training mode API (disables live payments/SMS/email when enabled)
+- [x] Training mode API + Settings UI (disables live payments/SMS/email when enabled)
 - [x] Help page scaffold
 
 ## 73–80. Performance, health, updates, UX targets, visual QA, tests, migration, delivery

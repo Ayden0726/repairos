@@ -1300,6 +1300,10 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     if (filter === "diagnosing") where += ` AND j.status = 'diagnosing'`;
     if (filter === "in_repair") where += ` AND j.status IN ('in_repair','testing')`;
     if (filter === "checked_in") where += ` AND j.status = 'checked_in'`;
+    if (filter === "collected" || filter === "completed") where += ` AND j.status = 'collected'`;
+    if (filter === "testing" || filter === "qc") where += ` AND j.status = 'testing'`;
+    if (filter === "awaiting_approval") where += ` AND j.status = 'awaiting_approval'`;
+    if (filter === "awaiting_parts") where += ` AND j.status = 'awaiting_parts'`;
     if (filter === "urgent") where += ` AND j.priority IN ('urgent','same_day') AND j.status NOT IN ('collected','cancelled')`;
     if (filter === "overdue") {
       params.push(today);
@@ -3371,6 +3375,19 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
       q: q.q,
       model: q.model,
       lowOnly: q.lowOnly === "1" || q.lowOnly === "true",
+    });
+  });
+
+  app.get("/api/inventory/reorder-suggestions", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "inventory.view") && !can(user.role, "stock.adjust")) {
+      throw new HttpError(403, "You do not have permission to view reorder suggestions.");
+    }
+    const q = request.query as { days?: string; limit?: string };
+    const { reorderSuggestions } = await import("./reorder-suggestions.js");
+    return reorderSuggestions(db, {
+      days: q.days ? Number(q.days) : undefined,
+      limit: q.limit ? Number(q.limit) : undefined,
     });
   });
 

@@ -4812,6 +4812,12 @@ public partial class SettingsViewModel : ObservableObject
             }
             if (CanManageSquare) await LoadSquareAsync();
             await LoadCashRegisterAsync();
+            if (IsOwner)
+            {
+                await LoadTrainingModeAsync();
+                await LoadBreakEvenAsync();
+                await LoadWebsiteIntegrationAsync();
+            }
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5952,6 +5958,242 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex) { Error = ex.Message; }
     }
+
+    [ObservableProperty] private bool trainingModeEnabled;
+    [ObservableProperty] private string trainingBannerText =
+        "TRAINING MODE — demonstration data only. Live payments and customer messages are disabled.";
+    [ObservableProperty] private string trainingBannerNote = "";
+    public Visibility TrainingBannerVisibility => TrainingModeEnabled ? Visibility.Visible : Visibility.Collapsed;
+    partial void OnTrainingModeEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(TrainingBannerVisibility));
+        TrainingBannerNote = value
+            ? (string.IsNullOrWhiteSpace(TrainingBannerText)
+                ? "TRAINING MODE — live payments, SMS, and email are disabled."
+                : TrainingBannerText.Trim())
+            : "";
+    }
+
+    private async Task LoadTrainingModeAsync()
+    {
+        try
+        {
+            var mode = await _api.GetTrainingModeAsync();
+            ApplyTrainingMode(mode);
+        }
+        catch { /* optional on older servers */ }
+    }
+
+    private void ApplyTrainingMode(TrainingModeDto mode)
+    {
+        TrainingModeEnabled = mode.Enabled;
+        TrainingBannerText = string.IsNullOrWhiteSpace(mode.BannerText)
+            ? "TRAINING MODE — demonstration data only. Live payments and customer messages are disabled."
+            : mode.BannerText;
+        TrainingBannerNote = mode.Enabled
+            ? (string.IsNullOrWhiteSpace(TrainingBannerText)
+                ? "TRAINING MODE — live payments, SMS, and email are disabled."
+                : TrainingBannerText.Trim())
+            : "";
+    }
+
+    [RelayCommand]
+    private async Task SaveTrainingModeAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var saved = await _api.SaveTrainingModeAsync(new
+            {
+                enabled = TrainingModeEnabled,
+                bannerText = TrainingBannerText.Trim(),
+            });
+            ApplyTrainingMode(saved);
+            Info = saved.Enabled
+                ? "Training mode on — live payments, SMS, and email are disabled."
+                : "Training mode off.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [ObservableProperty] private string breakEvenFixedCosts = "0.00";
+    [ObservableProperty] private string breakEvenPersonalIncome = "0.00";
+    [ObservableProperty] private string breakEvenAverageSell = "197.00";
+    [ObservableProperty] private string breakEvenAverageParts = "120.00";
+    [ObservableProperty] private string breakEvenContribution = "65.00";
+    [ObservableProperty] private int breakEvenScenarioIndex;
+    [ObservableProperty] private string breakEvenSummary = "Load planning figures to see break-even.";
+    [ObservableProperty] private string breakEvenProgress = "";
+    [ObservableProperty] private string breakEvenEstimateLabel = "";
+
+    private async Task LoadBreakEvenAsync()
+    {
+        try
+        {
+            var dash = await _api.GetBreakEvenAsync();
+            ApplyBreakEvenDashboard(dash);
+        }
+        catch { /* optional on older servers */ }
+    }
+
+    private void ApplyBreakEvenAssumptions(BreakEvenAssumptionsDto a)
+    {
+        BreakEvenFixedCosts = CentsToDollars(a.MonthlyFixedCostsCents);
+        BreakEvenPersonalIncome = CentsToDollars(a.DesiredPersonalIncomeCents);
+        BreakEvenAverageSell = CentsToDollars(a.AverageRepairSellCents);
+        BreakEvenAverageParts = CentsToDollars(a.AveragePartsCostCents);
+        BreakEvenContribution = CentsToDollars(a.DesiredContributionPerRepairCents);
+        BreakEvenScenarioIndex = string.Equals(a.Scenario, "retail_store", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+    }
+
+    private void ApplyBreakEvenCalculation(BreakEvenCalculationDto calc, BreakEvenLiveDto? live = null)
+    {
+        BreakEvenEstimateLabel = string.IsNullOrWhiteSpace(calc.EstimateLabel)
+            ? "Estimate based on configured assumptions — not guaranteed results."
+            : calc.EstimateLabel;
+        var repairs = calc.RepairsNeededPerMonth is null
+            ? "Set contribution or average sell/parts to estimate repairs needed."
+            : $"{calc.RepairsNeededPerMonth} repairs/month at {Money.Aud(calc.ContributionPerRepairCents)} contribution.";
+        BreakEvenSummary =
+            $"Weekly break-even {Money.Aud(calc.WeeklyBreakEvenRevenueCents)}"
+            + $" · monthly {Money.Aud(calc.MonthlyBreakEvenRevenueCents)}"
+            + $" · {repairs}";
+        if (live is null)
+        {
+            BreakEvenProgress = "";
+            return;
+        }
+        var pct = live.ProgressToBreakEven is null
+            ? "n/a"
+            : $"{live.ProgressToBreakEven.Value * 100:0.#}%";
+        BreakEvenProgress =
+            $"This month {Money.Aud(live.MonthRevenueCents)} toward break-even ({pct})."
+            + (string.IsNullOrWhiteSpace(live.Note) ? "" : $" {live.Note}");
+    }
+
+    private void ApplyBreakEvenDashboard(BreakEvenDashboardDto dash)
+    {
+        ApplyBreakEvenAssumptions(dash.Assumptions);
+        ApplyBreakEvenCalculation(dash.Calculation, dash.Live);
+    }
+
+    [RelayCommand]
+    private async Task SaveBreakEvenAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var fixedCosts = ParseDollarsToCents(BreakEvenFixedCosts);
+            var personal = ParseDollarsToCents(BreakEvenPersonalIncome);
+            var sell = ParseDollarsToCents(BreakEvenAverageSell);
+            var parts = ParseDollarsToCents(BreakEvenAverageParts);
+            var contribution = ParseDollarsToCents(BreakEvenContribution);
+            if (fixedCosts < 0 || personal < 0 || sell < 0 || parts < 0 || contribution < 0)
+                throw new InvalidOperationException("Enter dollar amounts for break-even fields (e.g. 6500.00).");
+            var saved = await _api.SaveBreakEvenAsync(new
+            {
+                monthlyFixedCostsCents = fixedCosts,
+                desiredPersonalIncomeCents = personal,
+                averageRepairSellCents = sell,
+                averagePartsCostCents = parts,
+                desiredContributionPerRepairCents = contribution,
+                scenario = BreakEvenScenarioIndex == 1 ? "retail_store" : "home_workshop",
+            });
+            ApplyBreakEvenAssumptions(saved.Assumptions);
+            ApplyBreakEvenCalculation(saved.Calculation);
+            await LoadBreakEvenAsync();
+            Info = "Break-even assumptions saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [ObservableProperty] private bool websiteIntegrationEnabled;
+    [ObservableProperty] private bool websitePublishEstimates;
+    [ObservableProperty] private bool websitePublishBuyback;
+    [ObservableProperty] private bool websitePublishBookings;
+    [ObservableProperty] private bool websitePublishContact = true;
+    [ObservableProperty] private bool websitePublishRefurb;
+    [ObservableProperty] private string websiteTokenHint = "No integration token yet.";
+    [ObservableProperty] private string websitePlainToken = "";
+    [ObservableProperty] private string websiteWebhookUrl = "";
+    public Visibility WebsitePlainTokenVisibility =>
+        string.IsNullOrWhiteSpace(WebsitePlainToken) ? Visibility.Collapsed : Visibility.Visible;
+    partial void OnWebsitePlainTokenChanged(string value) =>
+        OnPropertyChanged(nameof(WebsitePlainTokenVisibility));
+
+    private async Task LoadWebsiteIntegrationAsync()
+    {
+        try
+        {
+            var settings = await _api.GetWebsiteIntegrationAsync();
+            ApplyWebsiteIntegration(settings, plainToken: null);
+        }
+        catch { /* optional on older servers */ }
+    }
+
+    private void ApplyWebsiteIntegration(WebsiteIntegrationSettingsDto settings, string? plainToken)
+    {
+        WebsiteIntegrationEnabled = settings.Enabled;
+        WebsitePublishEstimates = settings.PublishEstimates;
+        WebsitePublishBuyback = settings.PublishBuybackEstimates;
+        WebsitePublishBookings = settings.PublishBookings;
+        WebsitePublishContact = settings.PublishContact;
+        WebsitePublishRefurb = settings.PublishRefurbListings;
+        WebsiteWebhookUrl = settings.WebhookUrl ?? "";
+        WebsiteTokenHint = string.IsNullOrWhiteSpace(settings.TokenHint)
+            ? "No integration token yet — rotate to create one."
+            : $"Token: {settings.TokenHint}";
+        WebsitePlainToken = plainToken ?? "";
+    }
+
+    [RelayCommand]
+    private async Task SaveWebsiteIntegrationAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveWebsiteIntegrationAsync(new
+            {
+                enabled = WebsiteIntegrationEnabled,
+                publishEstimates = WebsitePublishEstimates,
+                publishBuybackEstimates = WebsitePublishBuyback,
+                publishBookings = WebsitePublishBookings,
+                publishContact = WebsitePublishContact,
+                publishRefurbListings = WebsitePublishRefurb,
+                webhookUrl = WebsiteWebhookUrl.Trim(),
+            });
+            ApplyWebsiteIntegration(result.Settings, result.PlainToken);
+            Info = "Website integration saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RotateWebsiteTokenAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            var result = await _api.SaveWebsiteIntegrationAsync(new
+            {
+                enabled = WebsiteIntegrationEnabled,
+                publishEstimates = WebsitePublishEstimates,
+                publishBuybackEstimates = WebsitePublishBuyback,
+                publishBookings = WebsitePublishBookings,
+                publishContact = WebsitePublishContact,
+                publishRefurbListings = WebsitePublishRefurb,
+                webhookUrl = WebsiteWebhookUrl.Trim(),
+                rotateToken = true,
+            });
+            ApplyWebsiteIntegration(result.Settings, result.PlainToken);
+            Info = string.IsNullOrWhiteSpace(result.PlainToken)
+                ? "Integration token rotated."
+                : "New integration token created — copy it now; it will not be shown again.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private static string CentsToDollars(long cents) => (cents / 100m).ToString("0.00");
 
     private static string BuildConnectionSummary(string? shop, string? url)
     {

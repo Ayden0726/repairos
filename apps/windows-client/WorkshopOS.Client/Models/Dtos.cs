@@ -155,6 +155,47 @@ public sealed class JobRowDto
     }
 }
 
+/// <summary>One allowed changeStatus target shown as a Move action on the Repairs kanban.</summary>
+public sealed class BoardMoveDto
+{
+    public string Status { get; init; } = "";
+    public string Label { get; init; } = "";
+    public string JobId { get; init; } = "";
+}
+
+/// <summary>Job or appointment card on the Repairs kanban.</summary>
+public sealed class BoardCardDto
+{
+    public string Kind { get; init; } = "job"; // job | appointment
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Subtitle { get; init; } = "";
+    public string Meta { get; init; } = "";
+    public string? Status { get; init; }
+    public bool IsUrgent { get; init; }
+    public bool IsOverdue { get; init; }
+    public bool IsAppointment => Kind == "appointment";
+    public bool IsJob => Kind == "job";
+    public string? GateHint { get; init; }
+    public List<BoardMoveDto> Moves { get; init; } = new();
+    public Visibility MovesVisibility => Moves.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility GateHintVisibility => string.IsNullOrWhiteSpace(GateHint) ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility CheckInVisibility => IsAppointment ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility OpenTicketVisibility => IsJob ? Visibility.Visible : Visibility.Collapsed;
+}
+
+/// <summary>Kanban column for the Repairs board.</summary>
+public sealed class BoardColumnDto
+{
+    public string Key { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string? Status { get; init; }
+    public ObservableCollection<BoardCardDto> Cards { get; } = new();
+    public string CountLabel => Cards.Count.ToString();
+    public string? GateHint { get; init; }
+    public Visibility GateHintVisibility => string.IsNullOrWhiteSpace(GateHint) ? Visibility.Collapsed : Visibility.Visible;
+}
+
 public sealed class CustomersResponseDto
 {
     [JsonPropertyName("customers")] public List<CustomerDto> Customers { get; set; } = new();

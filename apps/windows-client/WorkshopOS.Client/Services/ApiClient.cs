@@ -931,6 +931,24 @@ public sealed class ApiClient
     public Task<CashSessionDto> CloseCashRegisterAsync(long countedCents, string? notes = null) =>
         PostAsync<CashSessionDto>("/api/cash-register/close", new { countedCents, notes });
 
+    public Task<TrainingModeDto> GetTrainingModeAsync() =>
+        GetAsync<TrainingModeDto>("/api/training-mode");
+
+    public Task<TrainingModeDto> SaveTrainingModeAsync(object body) =>
+        PutAsync<TrainingModeDto>("/api/training-mode", body);
+
+    public Task<BreakEvenDashboardDto> GetBreakEvenAsync() =>
+        GetAsync<BreakEvenDashboardDto>("/api/break-even");
+
+    public Task<BreakEvenSaveResultDto> SaveBreakEvenAsync(object body) =>
+        PutAsync<BreakEvenSaveResultDto>("/api/break-even", body);
+
+    public Task<WebsiteIntegrationSettingsDto> GetWebsiteIntegrationAsync() =>
+        GetAsync<WebsiteIntegrationSettingsDto>("/api/website-integration");
+
+    public Task<WebsiteIntegrationSaveResultDto> SaveWebsiteIntegrationAsync(object body) =>
+        PutAsync<WebsiteIntegrationSaveResultDto>("/api/website-integration", body);
+
     public Task<ApprovalsListDto> GetApprovalsAsync() =>
         GetAsync<ApprovalsListDto>("/api/approvals");
 
