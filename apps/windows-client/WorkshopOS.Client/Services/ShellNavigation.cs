@@ -72,6 +72,7 @@ public static class ShellNavigation
             nameof(QueuePage) => ("Main workspace", "Walk-ins"),
             nameof(PickupPage) => ("Main workspace", "Pickup"),
             nameof(PartsEtaPage) => ("Main workspace", "Parts ETA"),
+            nameof(SuppliersPage) => ("Business", "Suppliers"),
             nameof(BayMapPage) => ("Main workspace", "Bay map"),
             nameof(TechBoardPage) => ("Main workspace", "Tech board"),
             nameof(BoardPage) => ("Main workspace", "Waiting board"),
