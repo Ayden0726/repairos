@@ -288,6 +288,13 @@ import {
   weeklyRevenueReport,
 } from "./ops-complete.js";
 import {
+  clearCustomerDisplayForJob,
+  consumeCustomerDisplay,
+  createCustomerDisplay,
+  displayPageHtml,
+  displaySnapshot,
+} from "./customer-display.js";
+import {
   integrationsPublicStatus,
   lookupImei,
   updateImeiIntegration,
@@ -411,6 +418,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       url.startsWith("/c/") ||
       url.startsWith("/s/") ||
       url.startsWith("/p/") ||
+      url.startsWith("/d/") ||
       url.startsWith("/api/public-attachments/") ||
       url === "/api/webhooks/square" ||
       url === "/api/discovery" ||
@@ -3882,6 +3890,65 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const host = str(request.headers["x-forwarded-host"] ?? request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`);
     const baseUrl = `${proto}://${host}`;
     return createCustomerPortal(db, user, params.id, baseUrl);
+  });
+
+  app.post("/api/jobs/:id/customer-display", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const proto = str(request.headers["x-forwarded-proto"] ?? "http");
+    const host = str(request.headers["x-forwarded-host"] ?? request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`);
+    const baseUrl = `${proto}://${host}`;
+    const created = await createCustomerDisplay(db, user, params.id, baseUrl);
+    const qrDataUrl = await QRCode.toDataURL(created.url, { margin: 1, width: 240 });
+    return { ...created, qrDataUrl };
+  });
+
+  app.post("/api/jobs/:id/customer-display/clear", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return clearCustomerDisplayForJob(db, user, params.id);
+  });
+
+  app.get("/d/:token", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const snap = await displaySnapshot(db, params.token);
+    return reply.type("text/html").send(displayPageHtml(snap));
+  });
+
+  app.post("/d/:token/sign", async (request, reply) => {
+    const params = z.object({ token: z.string() }).parse(request.params);
+    const contentType = str(request.headers["content-type"]);
+    let signerName = "";
+    let image = "";
+    let decision: "approve" | "decline" | undefined;
+    if (contentType.includes("application/json")) {
+      const body = z
+        .object({
+          signerName: z.string(),
+          imageBase64: z.string(),
+          decision: z.enum(["approve", "decline"]).optional(),
+        })
+        .parse(request.body);
+      signerName = body.signerName;
+      image = body.imageBase64;
+      decision = body.decision;
+    } else {
+      const body =
+        typeof request.body === "object" && request.body
+          ? (request.body as Record<string, string>)
+          : Object.fromEntries(new URLSearchParams(String(request.body ?? "")));
+      signerName = str(body.signerName ?? "");
+      image = str(body.image ?? body.imageBase64 ?? "");
+      const picked = str(body.decision ?? "");
+      decision = picked === "approve" || picked === "decline" ? picked : undefined;
+    }
+    if (decision !== "decline" && !PNG.test(image)) throw new HttpError(400, "Sign in the box before submitting.");
+    await consumeCustomerDisplay(db, params.token, {
+      signerName,
+      imageBase64: image || "data:image/png;base64,iVBORw0KGgo=",
+      decision,
+    });
+    return reply.type("text/html").send(displayPageHtml(await displaySnapshot(db, params.token)));
   });
 
   app.get("/p/:token", async (request, reply) => {

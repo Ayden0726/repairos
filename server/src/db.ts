@@ -107,6 +107,8 @@ export async function migrate(db: Db): Promise<void> {
   await ensureCashRegisterSchema(db);
   const { ensureWorkstationsSchema } = await import("./workstations.js");
   await ensureWorkstationsSchema(db);
+  const { ensureCustomerDisplaySchema } = await import("./customer-display.js");
+  await ensureCustomerDisplaySchema(db);
 }
 
 type PgQueryable = {
