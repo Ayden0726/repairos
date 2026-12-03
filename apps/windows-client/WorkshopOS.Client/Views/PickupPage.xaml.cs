@@ -39,6 +39,33 @@ public sealed partial class PickupPage : Page
             await ViewModel.ContactAsync(id, "voicemail");
     }
 
+    private async void InPerson_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.ContactAsync(id, "in_person");
+    }
+
+    private async void Owner_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        var dialog = new ContentDialog
+        {
+            Title = "Owner collection review",
+            Content = new TextBox
+            {
+                PlaceholderText = "Decision note — never auto-transfer ownership",
+                AcceptsReturn = true,
+                Height = 120,
+            },
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot,
+        };
+        var box = (TextBox)dialog.Content;
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await ViewModel.OwnerDecisionAsync(id, box.Text);
+    }
+
     private async void LadderSend_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string id })

@@ -404,10 +404,13 @@ type CreateJobInput = {
   estimateMinutes?: number;
   priority?: JobPriority;
   brief?: string;
-  intakeChecks?: { label: string; result?: "pass" | "fail" | "na" | null }[];
+  intakeChecks?: { label: string; result?: "pass" | "fail" | "na" | "unable" | null; reason?: string }[];
   leadSource?: string;
   shopId?: string;
   expressLane?: string;
+  powersOn?: "yes" | "no" | "unable";
+  unableToTestReason?: string;
+  accessInstructions?: string;
 };
 
 async function createJobInTx(tx: Db, actor: Actor, input: CreateJobInput) {
@@ -460,17 +463,47 @@ async function createJobInTx(tx: Db, actor: Actor, input: CreateJobInput) {
     actor.id,
     `${input.intakeMode === "assessment" ? "Assessment only" : "Accepted for repair once terms are given"} · ${JOB_PRIORITY_LABEL[priority]}`,
   ]);
+  // TechBench NQ intake extras (columns added by ensureTechBenchNqSchema)
+  try {
+    const { sanitizeAccessInstructions } = await import("./techbench-nq.js");
+    const access = sanitizeAccessInstructions(input.accessInstructions);
+    if (input.powersOn === "unable" && !str(input.unableToTestReason || "").trim()) {
+      throw new HttpError(400, "Say why intake testing could not be completed.");
+    }
+    await tx.query(
+      `UPDATE jobs SET powers_on = $2, unable_to_test_reason = $3, access_instructions = $4 WHERE id = $1`,
+      [jobId, input.powersOn ?? "", (input.unableToTestReason ?? "").trim(), access],
+    );
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    /* columns may not exist on very old DBs mid-migrate */
+  }
+
   if (input.intakeChecks?.length) {
     for (const check of input.intakeChecks) {
       const label = check.label.trim();
       if (!label) continue;
-      const result = check.result === "pass" || check.result === "fail" || check.result === "na" ? check.result : null;
+      const result =
+        check.result === "pass" || check.result === "fail" || check.result === "na" || check.result === "unable"
+          ? check.result
+          : null;
+      if ((result === "fail" || result === "unable") && !str(check.reason || "").trim()) {
+        throw new HttpError(400, `Add a reason for “${label}” (${result}).`);
+      }
+      const checkId = id();
       await tx.query(
         `INSERT INTO checklist_items(id, job_id, phase, label, result, actor_id, at) VALUES ($1,$2,'pre',$3,$4,$5,$6)`,
-        [id(), jobId, label, result, result ? actor.id : null, result ? at : null],
+        [checkId, jobId, label, result, result ? actor.id : null, result ? at : null],
       );
+      if (check.reason?.trim()) {
+        try {
+          await tx.query(`UPDATE checklist_items SET result_reason = $2 WHERE id = $1`, [checkId, check.reason.trim()]);
+        } catch {
+          /* column may be missing briefly */
+        }
+      }
     }
-    const failed = input.intakeChecks.filter((c) => c.result === "fail").map((c) => c.label);
+    const failed = input.intakeChecks.filter((c) => c.result === "fail" || c.result === "unable").map((c) => c.label);
     if (failed.length) {
       await tx.query(`INSERT INTO job_notes(id, job_id, at, actor_id, body) VALUES ($1,$2,$3,$4,$5)`, [
         id(),
@@ -912,6 +945,9 @@ export async function approveQuote(db: Db, actor: Actor | null, jobId: string, k
       const result = await reservePart(tx, str(job.id), line.partId, line.qty, `${key}:${line.partId}`, actor?.id ?? null);
       if (result.shortfall > 0) shortfalls.push({ partId: line.partId, shortfall: result.shortfall });
     }
+    if (num(job.approval_required) === 1) {
+      throw new HttpError(409, "The quote price or scope changed after the last approval. Record a fresh customer approval first.");
+    }
     const at = nowIso();
     await tx.query(`UPDATE quotes SET status = 'approved', decided_at = $2 WHERE id = $1`, [str(quote.id), at]);
     await tx.query(`UPDATE invoices SET status = 'superseded' WHERE job_id = $1 AND status = 'open'`, [str(job.id)]);
@@ -942,6 +978,15 @@ export async function approveQuote(db: Db, actor: Actor | null, jobId: string, k
       nextStatus,
     ]);
     await audit(tx, actor?.id ?? null, "quote.approve", "quote", str(quote.id), { invoiceId, shortfalls });
+    try {
+      const { recordQuoteVersionApproval } = await import("./techbench-nq.js");
+      await recordQuoteVersionApproval(tx, actor, str(job.id), {
+        method: actor ? "staff" : "portal",
+        quoteId: str(quote.id),
+      });
+    } catch {
+      /* approval ledger best-effort */
+    }
     return { quoteId: str(quote.id), invoiceId, status: nextStatus, shortfalls };
   });
 }
@@ -1145,6 +1190,12 @@ export async function applyCheckout(db: Db, checkoutId: string, squarePaymentId:
   if (str(payment.kind) === "pos" && payment.pos_sale_id) {
     await deductPosStock(db, str(payment.pos_sale_id), actorId);
     await db.query(`UPDATE pos_sales SET status = 'paid' WHERE id = $1`, [str(payment.pos_sale_id)]);
+    try {
+      const { markRefurbSoldForSale } = await import("./techbench-nq.js");
+      await markRefurbSoldForSale(db, str(payment.pos_sale_id), actorId);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+    }
   }
   if (payment.job_id) await rebuildApplications(db, str(payment.job_id));
   await audit(db, actorId, sandbox ? "payment.sandbox" : "payment.webhook", "payment", str(payment.id), { squarePaymentId });
@@ -1529,6 +1580,13 @@ export async function posPay(db: Db, actor: Actor, saleId: string, method: strin
       [paymentId, invoiceId, saleId, num(sale.total_cents), method, key, method === "manual_terminal" ? "needs" : "not_required", nowIso()],
     );
     await tx.query(`UPDATE pos_sales SET status = 'paid', invoice_id = $2 WHERE id = $1`, [saleId, invoiceId]);
+    try {
+      const { markRefurbSoldForSale } = await import("./techbench-nq.js");
+      await markRefurbSoldForSale(tx, saleId, actor.id);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      /* no refurbished lines */
+    }
     return { paymentId, status: "confirmed", invoiceId };
   });
 }
@@ -1843,15 +1901,16 @@ export async function markReady(db: Db, actor: Actor, jobId: string, exceptionRe
       await tx.query(`UPDATE jobs SET ready_exception = $2 WHERE id = $1`, [str(job.id), exceptionReason.trim()]);
       await audit(tx, actor.id, "checklist.exception", "job", str(job.id), { exceptionReason });
     }
+    const at = nowIso();
     await tx.query(`UPDATE jobs SET status = 'ready_for_pickup', next_action = $2, updated_at = $3 WHERE id = $1`, [
       str(job.id),
       suggestedNextAction("ready_for_pickup"),
-      nowIso(),
+      at,
     ]);
     await tx.query(`INSERT INTO job_events(id, job_id, at, actor_id, from_status, to_status, note) VALUES ($1,$2,$3,$4,$5,'ready_for_pickup','Checks complete')`, [
       id(),
       str(job.id),
-      nowIso(),
+      at,
       actor.id,
       str(job.status),
     ]);
@@ -1862,6 +1921,12 @@ export async function markReady(db: Db, actor: Actor, jobId: string, exceptionRe
       await scheduleUncollectedLadder(db, result.jobId);
     } catch {
       /* ladder is best-effort */
+    }
+    try {
+      const { ensureCollectionFollowup } = await import("./techbench-nq.js");
+      await ensureCollectionFollowup(db, result.jobId);
+    } catch {
+      /* follow-up row is best-effort */
     }
     return result;
   });

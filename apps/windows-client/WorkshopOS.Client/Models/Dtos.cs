@@ -1312,7 +1312,9 @@ public partial class IntakeTestItem : CommunityToolkit.Mvvm.ComponentModel.Obser
     private bool _isPass;
     private bool _isFail;
     private bool _isNa;
+    private bool _isUnable;
     private bool _suppress;
+    private string _reason = "";
 
     public bool IsPass
     {
@@ -1326,6 +1328,7 @@ public partial class IntakeTestItem : CommunityToolkit.Mvvm.ComponentModel.Obser
                 _suppress = true;
                 IsFail = false;
                 IsNa = false;
+                IsUnable = false;
                 _suppress = false;
             }
         }
@@ -1343,6 +1346,7 @@ public partial class IntakeTestItem : CommunityToolkit.Mvvm.ComponentModel.Obser
                 _suppress = true;
                 IsPass = false;
                 IsNa = false;
+                IsUnable = false;
                 _suppress = false;
             }
         }
@@ -1360,13 +1364,38 @@ public partial class IntakeTestItem : CommunityToolkit.Mvvm.ComponentModel.Obser
                 _suppress = true;
                 IsPass = false;
                 IsFail = false;
+                IsUnable = false;
                 _suppress = false;
             }
         }
     }
 
+    public bool IsUnable
+    {
+        get => _isUnable;
+        set
+        {
+            if (_suppress) { SetProperty(ref _isUnable, value); return; }
+            if (!SetProperty(ref _isUnable, value)) return;
+            if (value)
+            {
+                _suppress = true;
+                IsPass = false;
+                IsFail = false;
+                IsNa = false;
+                _suppress = false;
+            }
+        }
+    }
+
+    public string Reason
+    {
+        get => _reason;
+        set => SetProperty(ref _reason, value ?? "");
+    }
+
     public string? Result =>
-        IsPass ? "pass" : IsFail ? "fail" : IsNa ? "na" : null;
+        IsPass ? "pass" : IsFail ? "fail" : IsNa ? "na" : IsUnable ? "unable" : null;
 }
 
 public partial class PhotoSlotItem : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
@@ -1420,6 +1449,8 @@ public sealed class QuoteTemplateDto
 public sealed class PickupQueueDto
 {
     [JsonPropertyName("jobs")] public List<PickupJobDto> Jobs { get; set; } = new();
+    [JsonPropertyName("today")] public string? Today { get; set; }
+    [JsonPropertyName("timezone")] public string? Timezone { get; set; }
 }
 
 public sealed class PickupJobDto
@@ -1431,15 +1462,103 @@ public sealed class PickupJobDto
     [JsonPropertyName("device")] public string Device { get; set; } = "";
     [JsonPropertyName("tray")] public string? Tray { get; set; }
     [JsonPropertyName("daysWaiting")] public int DaysWaiting { get; set; }
+    [JsonPropertyName("ageDays")] public int AgeDays { get; set; }
+    [JsonPropertyName("readyOn")] public string? ReadyOn { get; set; }
+    [JsonPropertyName("nextFollowUpOn")] public string? NextFollowUpOn { get; set; }
+    [JsonPropertyName("contactAttempts")] public int ContactAttempts { get; set; }
+    [JsonPropertyName("ownerFlagged")] public bool OwnerFlagged { get; set; }
+    [JsonPropertyName("ownerDecision")] public string? OwnerDecision { get; set; }
     [JsonPropertyName("lastContactAt")] public string? LastContactAt { get; set; }
     [JsonPropertyName("lastContactKind")] public string? LastContactKind { get; set; }
+    [JsonPropertyName("titleLine")] public string? ApiTitleLine { get; set; }
+    [JsonPropertyName("metaLine")] public string? ApiMetaLine { get; set; }
 
-    public string TitleLine => $"{Number} · {CustomerName} · {Device}";
+    public string TitleLine =>
+        !string.IsNullOrWhiteSpace(ApiTitleLine) ? ApiTitleLine! : $"{Number} · {CustomerName} · {Device}";
+    public string MetaLine
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(ApiMetaLine)) return ApiMetaLine!;
+            var wait = AgeDays > 0 ? AgeDays : DaysWaiting;
+            return $"Waiting {wait}d"
+                + (string.IsNullOrWhiteSpace(ReadyOn) ? "" : $" · ready {ReadyOn}")
+                + (string.IsNullOrWhiteSpace(NextFollowUpOn) ? "" : $" · next {NextFollowUpOn}")
+                + (ContactAttempts > 0 ? $" · attempts {ContactAttempts}" : "")
+                + (OwnerFlagged ? " · OWNER REVIEW" : "")
+                + (string.IsNullOrWhiteSpace(Tray) ? "" : $" · tray {Tray}")
+                + (string.IsNullOrWhiteSpace(CustomerPhone) ? "" : $" · {CustomerPhone}")
+                + (string.IsNullOrWhiteSpace(LastContactKind) ? " · no contact yet" : $" · last {LastContactKind}");
+        }
+    }
+}
+
+public sealed class RefurbListDto
+{
+    [JsonPropertyName("units")] public List<RefurbUnitDto> Units { get; set; } = new();
+}
+
+public sealed class RefurbUnitDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("stock_code")] public string? StockCodeSnake { get; set; }
+    [JsonPropertyName("stockCode")] public string? StockCodeCamel { get; set; }
+    [JsonPropertyName("barcode")] public string? Barcode { get; set; }
+    [JsonPropertyName("brand")] public string Brand { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("storage")] public string Storage { get; set; } = "";
+    [JsonPropertyName("colour")] public string Colour { get; set; } = "";
+    [JsonPropertyName("condition")] public string Condition { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("imei")] public string? Imei { get; set; }
+    [JsonPropertyName("purchase_cents")] public long PurchaseCentsSnake { get; set; }
+    [JsonPropertyName("purchaseCents")] public long PurchaseCentsCamel { get; set; }
+    [JsonPropertyName("list_cents")] public long? ListCents { get; set; }
+    [JsonPropertyName("sale_cents")] public long? SaleCents { get; set; }
+    [JsonPropertyName("cashMarginCents")] public long? CashMarginCents { get; set; }
+    [JsonPropertyName("marginAfterLabourCents")] public long? MarginAfterLabourCents { get; set; }
+    [JsonPropertyName("sellerHidden")] public bool SellerHidden { get; set; }
+    [JsonPropertyName("saleBlockReasons")] public List<string> SaleBlockReasons { get; set; } = new();
+
+    public string StockCode => StockCodeCamel ?? StockCodeSnake ?? "";
+    public long PurchaseCents => PurchaseCentsCamel != 0 ? PurchaseCentsCamel : PurchaseCentsSnake;
+    public string TitleLine => $"{StockCode} · {Brand} {Model} {Storage}".Trim();
     public string MetaLine =>
-        $"Waiting {DaysWaiting}d"
-        + (string.IsNullOrWhiteSpace(Tray) ? "" : $" · tray {Tray}")
-        + (string.IsNullOrWhiteSpace(CustomerPhone) ? "" : $" · {CustomerPhone}")
-        + (string.IsNullOrWhiteSpace(LastContactKind) ? " · no contact yet" : $" · last {LastContactKind}");
+        $"{Status}"
+        + (string.IsNullOrWhiteSpace(Colour) ? "" : $" · {Colour}")
+        + $" · cost A${PurchaseCents / 100.0:0.00}"
+        + (CashMarginCents is null ? "" : $" · cash margin A${CashMarginCents.Value / 100.0:0.00}")
+        + (SaleBlockReasons.Count == 0 ? "" : $" · blocked: {SaleBlockReasons[0]}");
+}
+
+public sealed class RefurbDashboardDto
+{
+    [JsonPropertyName("awaitingChecks")] public int AwaitingChecks { get; set; }
+    [JsonPropertyName("readyToSell")] public int ReadyToSell { get; set; }
+    [JsonPropertyName("cashTiedUpCents")] public long CashTiedUpCents { get; set; }
+    [JsonPropertyName("averageDaysInStock")] public double AverageDaysInStock { get; set; }
+    [JsonPropertyName("soldCount")] public int SoldCount { get; set; }
+    [JsonPropertyName("actualProfitCents")] public long ActualProfitCents { get; set; }
+    [JsonPropertyName("actualProfitAfterLabourCents")] public long ActualProfitAfterLabourCents { get; set; }
+    [JsonPropertyName("gstRegistered")] public bool GstRegistered { get; set; }
+    [JsonPropertyName("timezone")] public string Timezone { get; set; } = "Australia/Brisbane";
+    [JsonPropertyName("ownerSetupNotes")] public string? OwnerSetupNotes { get; set; }
+
+    public string SummaryLine =>
+        $"Checks {AwaitingChecks} · Ready {ReadyToSell} · Tied up A${CashTiedUpCents / 100.0:0.00} · Avg {AverageDaysInStock:0.#}d · Cash profit A${ActualProfitCents / 100.0:0.00} · After labour A${ActualProfitAfterLabourCents / 100.0:0.00} ({Timezone})";
+}
+
+public sealed class IntakeNoticesDto
+{
+    [JsonPropertyName("notices")] public List<IntakeNoticeDto> Notices { get; set; } = new();
+}
+
+public sealed class IntakeNoticeDto
+{
+    [JsonPropertyName("key")] public string Key { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("prescribed")] public bool Prescribed { get; set; }
 }
 
 public sealed class WarrantyInfoDto

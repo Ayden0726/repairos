@@ -148,6 +148,54 @@
               BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
+          <TextBlock Text="Intake notices &amp; warranty (TechBench NQ)" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="OWNER SETUP: confirm prescribed notice wording, voluntary warranty text, and ACL note. Holding periods for second-hand stock are under Refurb rules."
+                     Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBox Header="Data-loss notice" Text="{x:Bind ViewModel.DataLossNotice, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
+          <TextBox Header="Refurbished parts notice" Text="{x:Bind ViewModel.RefurbishedPartsNotice, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+          <TextBox Header="Voluntary warranty text" Text="{x:Bind ViewModel.WarrantyText, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+          <TextBox Header="Australian Consumer Law note" Text="{x:Bind ViewModel.AclWarrantyNote, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+          <Button Content="Save notice templates" Command="{x:Bind ViewModel.SaveNoticeTemplatesCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PricingVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Refurb holding rules" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.RefurbOwnerSetupNotes, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBox Header="Acquisition hold days (0 = none — OWNER SETUP)" Text="{x:Bind ViewModel.AcquisitionHoldDays, Mode=TwoWay}" Width="200" HorizontalAlignment="Left" />
+          <CheckBox Content="Require ownership evidence" IsChecked="{x:Bind ViewModel.RequireOwnershipEvidence, Mode=TwoWay}" />
+          <CheckBox Content="Require IMEI check recorded" IsChecked="{x:Bind ViewModel.RequireImeiCheck, Mode=TwoWay}" />
+          <CheckBox Content="Require account unlock clear" IsChecked="{x:Bind ViewModel.RequireAccountUnlockClear, Mode=TwoWay}" />
+          <CheckBox Content="Require wipe verified" IsChecked="{x:Bind ViewModel.RequireWipeVerified, Mode=TwoWay}" />
+          <CheckBox Content="Block sale until QC pass" IsChecked="{x:Bind ViewModel.BlockSaleUntilQcPass, Mode=TwoWay}" />
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBox Header="Standard packaging $" Text="{x:Bind ViewModel.PackagingStandard, Mode=TwoWay}" />
+            <TextBox Grid.Column="1" Header="Large packaging $" Text="{x:Bind ViewModel.PackagingLarge, Mode=TwoWay}" />
+          </Grid>
+          <Button Content="Save refurb rules" Command="{x:Bind ViewModel.SaveRefurbRulesCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
           <TextBlock Text="Repair terms" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="{x:Bind ViewModel.TermsStatus, Mode=OneWay}"
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />

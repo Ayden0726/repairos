@@ -529,6 +529,58 @@ public sealed class ApiClient
     public Task RecordPickupContactAsync(string jobId, string kind, string? note = null) =>
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/pickup-contact", new { kind, note });
 
+    public Task OwnerCollectionDecisionAsync(string jobId, string decision) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/collection/owner-decision", new { decision });
+
+    public Task<IntakeNoticesDto> GetIntakeNoticesAsync(bool includeRefurbished = true) =>
+        GetAsync<IntakeNoticesDto>($"/api/intake/notices?refurbished={(includeRefurbished ? "1" : "0")}");
+
+    public Task DeliverJobNoticesAsync(string jobId, string method = "shown", IEnumerable<string>? keys = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/notices/deliver", new { method, keys });
+
+    public Task QuoteVersionApproveAsync(string jobId, string method = "in_person", string? customerName = null) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/quote/version-approve", new { method, customerName });
+
+    public Task EnqueueNoticesPdfAsync(string jobId) =>
+        EnqueuePrintAsync("invoice", $"/api/jobs/{Uri.EscapeDataString(jobId)}/notices.pdf", "Intake notices", jobId);
+
+    public Task<RefurbListDto> GetRefurbishedAsync(string? status = null)
+    {
+        var path = "/api/refurbished" + (string.IsNullOrWhiteSpace(status) ? "" : $"?status={Uri.EscapeDataString(status)}");
+        return GetAsync<RefurbListDto>(path);
+    }
+
+    public Task<object> GetRefurbishedUnitAsync(string id) =>
+        GetAsync<object>($"/api/refurbished/{Uri.EscapeDataString(id)}");
+
+    public Task<object> CreateRefurbishedAsync(object body) =>
+        PostAsync<object>("/api/refurbished", body);
+
+    public Task<object> PatchRefurbishedAsync(string id, object body) =>
+        PostAsync<object>($"/api/refurbished/{Uri.EscapeDataString(id)}", body);
+
+    public Task<object> ListRefurbishedForSaleAsync(string id) =>
+        PostAsync<object>($"/api/refurbished/{Uri.EscapeDataString(id)}/list-for-sale", new { });
+
+    public Task<object> ReturnRefurbishedAsync(string id, string reason, string? faultNotes = null, long? refundCents = null) =>
+        PostAsync<object>($"/api/refurbished/{Uri.EscapeDataString(id)}/return", new { reason, faultNotes, refundCents });
+
+    public Task EnqueueDeviceCardAsync(string id) =>
+        EnqueuePrintAsync("invoice", $"/api/refurbished/{Uri.EscapeDataString(id)}/card.pdf", "Device card", id);
+
+    public Task<RefurbDashboardDto> GetRefurbDashboardAsync() =>
+        GetAsync<RefurbDashboardDto>("/api/refurb/dashboard");
+
+    public Task<object> GetNoticeTemplatesAsync() => GetAsync<object>("/api/settings/notice-templates");
+
+    public Task<object> SaveNoticeTemplatesAsync(object body) =>
+        PutAsync<object>("/api/settings/notice-templates", body);
+
+    public Task<object> GetRefurbRulesAsync() => GetAsync<object>("/api/settings/refurb-rules");
+
+    public Task<object> SaveRefurbRulesAsync(object body) =>
+        PutAsync<object>("/api/settings/refurb-rules", body);
+
     public Task<WarrantyInfoDto> GetWarrantyAsync(string jobId) =>
         GetAsync<WarrantyInfoDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/warranty");
 

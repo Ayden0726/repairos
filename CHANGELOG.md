@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — TechBench NQ (2026-12-03)
+
+- **Intake:** powers-on / unable-to-test, access instructions (no PINs), written notice delivery with saved wording, printable notices PDF.
+- **Quotes:** version approval ledger; fresh approval when price/scope changes; labour after parts unchanged.
+- **Collection:** Ready for Collection queue with ready date, attempts, next follow-up; owner review notes; never auto-dispose.
+- **Refurb stock:** individual units, IMEI uniqueness, seller PII scrubbing, holds, QC checklist, packaging inserts, device cards, listing text.
+- **POS:** sell exact unit via linked barcode; idempotent sold marking; returns to review before re-list.
+- **Profit:** acquisition/parts/labour/packaging/fees; owner dashboard (AUD, Australia/Brisbane, GST-aware).
+- **Settings:** notice templates + refurb holding rules (owner setup markers).
+- **Permissions:** `refurb.seller.view`, `notices.manage`.
+- API / client version `2.1.0`.
+
 ## 2.0.23 — Print Path (2026-12-02)
 
 - **Printing:** PDF jobs try SumatraPDF → Adobe Reader → shell `print`/`printto`; clear error + open PDF if all fail (Edge alone often marks done but never prints).

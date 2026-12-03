@@ -488,6 +488,12 @@ export async function reissueQuote(db: Db, actor: Actor, jobId: string) {
     );
     await tx.query(`UPDATE quotes SET status = 'superseded' WHERE id = $1 AND status IN ('draft','issued')`, [str(old.id)]);
     await audit(tx, actor.id, "quote.reissue", "quote", quoteId, { from: str(old.id), version });
+    try {
+      const { markApprovalRequiredIfChanged } = await import("./techbench-nq.js");
+      await markApprovalRequiredIfChanged(tx, str(job.id), quoteId);
+    } catch {
+      /* optional on older schemas */
+    }
     return { id: quoteId, version, totalCents: total, expiresOn: expires, lines: refreshed };
   });
 }

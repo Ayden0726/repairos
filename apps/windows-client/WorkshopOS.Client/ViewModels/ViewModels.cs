@@ -1031,6 +1031,12 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string? selectedLeadSource;
     [ObservableProperty] private string? selectedShopId;
     [ObservableProperty] private string expressHint = "Tap Screen / Battery / Liquid to pre-fill fault and tests.";
+    [ObservableProperty] private string powersOn = "yes";
+    [ObservableProperty] private string unableToTestReason = "";
+    [ObservableProperty] private string accessInstructions = "";
+    [ObservableProperty] private bool noticesAcknowledged;
+    [ObservableProperty] private string noticesPreview = "Notices load after catalog…";
+    public ObservableCollection<IntakeNoticeDto> IntakeNotices { get; } = new();
 
     [RelayCommand]
     private async Task LoadCatalogAsync()
@@ -1085,6 +1091,7 @@ public partial class NewJobViewModel : ObservableObject
             }
         }
         await LoadBenchPackAsync();
+        await LoadIntakeNoticesAsync();
     }
 
     private async Task LoadBenchPackAsync()
@@ -1200,6 +1207,23 @@ public partial class NewJobViewModel : ObservableObject
             t.IsPass = false;
             t.IsFail = false;
             t.IsNa = false;
+            t.IsUnable = false;
+            t.Reason = "";
+        }
+    }
+
+    private async Task LoadIntakeNoticesAsync()
+    {
+        try
+        {
+            var pack = await _api.GetIntakeNoticesAsync(true);
+            IntakeNotices.Clear();
+            foreach (var n in pack.Notices) IntakeNotices.Add(n);
+            NoticesPreview = string.Join("\n\n", pack.Notices.Select(n => $"{n.Title}\n{n.Body}"));
+        }
+        catch (Exception ex)
+        {
+            NoticesPreview = $"Could not load notice templates: {ex.Message}";
         }
     }
 
@@ -1371,7 +1395,23 @@ public partial class NewJobViewModel : ObservableObject
             if (missingPhotos.Count > 0)
                 throw new InvalidOperationException($"Photos required: {string.Join(", ", missingPhotos)}.");
             if (!IntakeTests.Any(t => t.Result is not null))
-                throw new InvalidOperationException("Run the pre-repair function tests (OK / Fail / N/A) before check-in.");
+                throw new InvalidOperationException("Run the pre-repair function tests (OK / Fail / N/A / Unable) before check-in.");
+            foreach (var t in IntakeTests.Where(t => t.Result is "fail" or "unable"))
+            {
+                if (string.IsNullOrWhiteSpace(t.Reason))
+                    throw new InvalidOperationException($"Add a reason for “{t.Label}” ({t.Result}).");
+            }
+            if (PowersOn == "unable" && string.IsNullOrWhiteSpace(UnableToTestReason))
+                throw new InvalidOperationException("Say why intake testing could not be completed.");
+            if (!NoticesAcknowledged)
+                throw new InvalidOperationException("Show the written repair notices and tick that they were provided before check-in.");
+            if (!string.IsNullOrWhiteSpace(AccessInstructions) &&
+                (AccessInstructions.Contains("pin", StringComparison.OrdinalIgnoreCase) ||
+                 AccessInstructions.Contains("password", StringComparison.OrdinalIgnoreCase) ||
+                 AccessInstructions.Contains("passcode", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("Do not store customer PINs or account passwords. Record only unlock instructions staff need (e.g. customer unlocks at the counter).");
+            }
 
             await CheckPromiseAsync();
             if (!string.IsNullOrWhiteSpace(PromiseWarning) && PromiseWarning.Contains("overload", StringComparison.OrdinalIgnoreCase))
@@ -1390,7 +1430,7 @@ public partial class NewJobViewModel : ObservableObject
 
             var intakeChecks = IntakeTests
                 .Where(t => t.Result is not null)
-                .Select(t => new { label = t.Label, result = t.Result })
+                .Select(t => new { label = t.Label, result = t.Result, reason = string.IsNullOrWhiteSpace(t.Reason) ? null : t.Reason.Trim() })
                 .ToList();
 
             var job = await _api.CreateJobAsync(new
@@ -1411,6 +1451,9 @@ public partial class NewJobViewModel : ObservableObject
                 shopId = string.IsNullOrWhiteSpace(SelectedShopId) ? null : SelectedShopId.Trim(),
                 expressLane = string.IsNullOrWhiteSpace(SelectedExpressLaneId) ? null : SelectedExpressLaneId.Trim(),
                 intakeChecks,
+                powersOn = PowersOn is "no" or "unable" ? PowersOn : "yes",
+                unableToTestReason = string.IsNullOrWhiteSpace(UnableToTestReason) ? null : UnableToTestReason.Trim(),
+                accessInstructions = string.IsNullOrWhiteSpace(AccessInstructions) ? null : AccessInstructions.Trim(),
             });
 
             if (!string.IsNullOrWhiteSpace(SelectedExpressLaneId))
@@ -1435,6 +1478,11 @@ public partial class NewJobViewModel : ObservableObject
                 await _api.UploadJobPhotoAsync(job.Id, slot.Path!, slot.Kind);
             }
 
+            try
+            {
+                await _api.DeliverJobNoticesAsync(job.Id, "shown");
+            }
+            catch { /* notices optional if server older */ }
             try
             {
                 await _api.CheckInPackAsync(job.Id, SendCheckInSms, DeliverTermsAfter);
@@ -1913,8 +1961,9 @@ public partial class JobDetailViewModel : ObservableObject
         try
         {
             await _api.RecordQuoteAcceptanceAsync(JobId, new { method = "staff", customerName = CustomerName });
+            try { await _api.QuoteVersionApproveAsync(JobId, "staff", CustomerName); } catch { /* older servers */ }
             await _api.ApproveQuoteAsync(JobId);
-            Info = "Quote approved and stock reserved.";
+            Info = "Quote approved (version logged) and stock reserved.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -3269,6 +3318,19 @@ public partial class PickupViewModel : ObservableObject
         }
         catch (Exception ex) { Error = ex.Message; }
     }
+
+    public async Task OwnerDecisionAsync(string jobId, string decision)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(decision))
+                throw new InvalidOperationException("Enter the owner review note. Devices are never auto-sold, stripped, or recycled.");
+            await _api.OwnerCollectionDecisionAsync(jobId, decision.Trim());
+            Info = "Owner review note saved (no automatic ownership transfer).";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
 }
 
 public partial class HomeViewModel : ObservableObject
@@ -3529,6 +3591,19 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string termsBody = "";
     [ObservableProperty] private string termsStatus = "No published terms yet.";
     [ObservableProperty] private bool legalReviewConfirmed;
+    [ObservableProperty] private string dataLossNotice = "";
+    [ObservableProperty] private string refurbishedPartsNotice = "";
+    [ObservableProperty] private string warrantyText = "";
+    [ObservableProperty] private string aclWarrantyNote = "";
+    [ObservableProperty] private string acquisitionHoldDays = "0";
+    [ObservableProperty] private bool requireOwnershipEvidence = true;
+    [ObservableProperty] private bool requireImeiCheck = true;
+    [ObservableProperty] private bool requireAccountUnlockClear = true;
+    [ObservableProperty] private bool requireWipeVerified = true;
+    [ObservableProperty] private bool blockSaleUntilQcPass = true;
+    [ObservableProperty] private string packagingStandard = "5.00";
+    [ObservableProperty] private string packagingLarge = "9.00";
+    [ObservableProperty] private string refurbOwnerSetupNotes = "OWNER SETUP REQUIRED.";
     [ObservableProperty] private int themeIndex;
     [ObservableProperty] private string pinStatus = "Loading PIN status…";
     [ObservableProperty] private string pin = "";
@@ -3624,10 +3699,12 @@ public partial class SettingsViewModel : ObservableObject
             }
             await LoadSmsTemplatesAsync();
             await LoadPinStatusAsync();
+            await LoadNoticeTemplatesAsync();
             if (CanManagePricing)
             {
                 await LoadFaultChipsAsync();
                 await LoadCatalogueAsync();
+                await LoadRefurbRulesAsync();
             }
             if (CanManagePeople) await LoadPeopleAsync();
             if (CanManageSquare) await LoadSquareAsync();
@@ -3929,6 +4006,88 @@ public partial class SettingsViewModel : ObservableObject
             await _api.PublishTermsAsync(true);
             Info = "Terms published.";
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadNoticeTemplatesAsync()
+    {
+        try
+        {
+            var raw = await _api.GetNoticeTemplatesAsync();
+            var json = System.Text.Json.JsonSerializer.Serialize(raw);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("dataLossNotice", out var d)) DataLossNotice = d.GetString() ?? "";
+            if (root.TryGetProperty("refurbishedPartsNotice", out var r)) RefurbishedPartsNotice = r.GetString() ?? "";
+            if (root.TryGetProperty("warrantyText", out var w)) WarrantyText = w.GetString() ?? "";
+            if (root.TryGetProperty("aclWarrantyNote", out var a)) AclWarrantyNote = a.GetString() ?? "";
+        }
+        catch { /* optional on older servers */ }
+    }
+
+    private async Task LoadRefurbRulesAsync()
+    {
+        try
+        {
+            var raw = await _api.GetRefurbRulesAsync();
+            var json = System.Text.Json.JsonSerializer.Serialize(raw);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("acquisitionHoldDays", out var h)) AcquisitionHoldDays = h.GetInt32().ToString();
+            if (root.TryGetProperty("requireOwnershipEvidence", out var o)) RequireOwnershipEvidence = o.GetBoolean();
+            if (root.TryGetProperty("requireImeiCheck", out var i)) RequireImeiCheck = i.GetBoolean();
+            if (root.TryGetProperty("requireAccountUnlockClear", out var u)) RequireAccountUnlockClear = u.GetBoolean();
+            if (root.TryGetProperty("requireWipeVerified", out var v)) RequireWipeVerified = v.GetBoolean();
+            if (root.TryGetProperty("blockSaleUntilQcPass", out var b)) BlockSaleUntilQcPass = b.GetBoolean();
+            if (root.TryGetProperty("packagingStandardCents", out var ps)) PackagingStandard = (ps.GetInt64() / 100.0).ToString("0.00");
+            if (root.TryGetProperty("packagingLargeCents", out var pl)) PackagingLarge = (pl.GetInt64() / 100.0).ToString("0.00");
+            if (root.TryGetProperty("ownerSetupNotes", out var n)) RefurbOwnerSetupNotes = n.GetString() ?? "";
+        }
+        catch { /* optional */ }
+    }
+
+    [RelayCommand]
+    private async Task SaveNoticeTemplatesAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            await _api.SaveNoticeTemplatesAsync(new
+            {
+                dataLossNotice = DataLossNotice,
+                refurbishedPartsNotice = RefurbishedPartsNotice,
+                warrantyText = WarrantyText,
+                aclWarrantyNote = AclWarrantyNote,
+            });
+            Info = "Notice templates saved.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveRefurbRulesAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (!int.TryParse(AcquisitionHoldDays.Trim(), out var days) || days < 0)
+                throw new InvalidOperationException("Enter acquisition hold days as 0 or a positive whole number.");
+            if (!decimal.TryParse(PackagingStandard, out var std) || !decimal.TryParse(PackagingLarge, out var large))
+                throw new InvalidOperationException("Enter packaging costs in dollars.");
+            await _api.SaveRefurbRulesAsync(new
+            {
+                acquisitionHoldDays = days,
+                requireOwnershipEvidence = RequireOwnershipEvidence,
+                requireImeiCheck = RequireImeiCheck,
+                requireAccountUnlockClear = RequireAccountUnlockClear,
+                requireWipeVerified = RequireWipeVerified,
+                blockSaleUntilQcPass = BlockSaleUntilQcPass,
+                packagingStandardCents = (long)Math.Round(std * 100m),
+                packagingLargeCents = (long)Math.Round(large * 100m),
+            });
+            Info = "Refurb rules saved.";
+            await LoadRefurbRulesAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5338,6 +5497,253 @@ public partial class PartsEtaViewModel : ObservableObject
                     : $"{digest.Count} order(s) due today or overdue — print PO from the supplier order on the ticket";
             }
             catch { DigestHeader = ""; }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class RefurbViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    public RefurbViewModel(ApiClient api) => _api = api;
+
+    public ObservableCollection<RefurbUnitDto> Units { get; } = new();
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+    [ObservableProperty] private string dashboardLine = "";
+    [ObservableProperty] private string ownerSetupNotes = "";
+    [ObservableProperty] private string filterStatus = "";
+    [ObservableProperty] private string newBrand = "Apple";
+    [ObservableProperty] private string newModel = "";
+    [ObservableProperty] private string newStorage = "128GB";
+    [ObservableProperty] private string newColour = "";
+    [ObservableProperty] private string newCondition = "Used";
+    [ObservableProperty] private string newImei = "";
+    [ObservableProperty] private string newPurchase = "0";
+    [ObservableProperty] private string newSource = "";
+    [ObservableProperty] private string newSellerName = "";
+    [ObservableProperty] private string newSellerPhone = "";
+    [ObservableProperty] private string selectedUnitId = "";
+    [ObservableProperty] private string selectedDetail = "Select a unit.";
+    [ObservableProperty] private string ownershipEvidence = "";
+    [ObservableProperty] private string imeiCheckResult = "";
+    [ObservableProperty] private string accountLockStatus = "clear";
+    [ObservableProperty] private string listPrice = "";
+    [ObservableProperty] private string packagingInsert = "standard";
+    [ObservableProperty] private string partDescription = "";
+    [ObservableProperty] private string partCost = "0";
+    [ObservableProperty] private string partId = "";
+    [ObservableProperty] private string returnReason = "";
+    [ObservableProperty] private string qcKey = "display_touch";
+    [ObservableProperty] private string qcResult = "pass";
+    [ObservableProperty] private string qcReason = "";
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        try
+        {
+            var list = await _api.GetRefurbishedAsync(string.IsNullOrWhiteSpace(FilterStatus) ? null : FilterStatus.Trim());
+            Units.Clear();
+            foreach (var u in list.Units) Units.Add(u);
+            Info = Units.Count == 0 ? "No refurbished stock yet." : $"{Units.Count} unit(s).";
+            try
+            {
+                var dash = await _api.GetRefurbDashboardAsync();
+                DashboardLine = dash.SummaryLine;
+                OwnerSetupNotes = dash.OwnerSetupNotes ?? "";
+            }
+            catch
+            {
+                DashboardLine = "Dashboard requires owner reports permission.";
+            }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AcquireAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(NewModel)) throw new InvalidOperationException("Enter the model.");
+            if (!decimal.TryParse(NewPurchase, out var dollars)) throw new InvalidOperationException("Enter purchase cost in dollars.");
+            var created = await _api.CreateRefurbishedAsync(new
+            {
+                brand = NewBrand.Trim(),
+                model = NewModel.Trim(),
+                storage = NewStorage.Trim(),
+                colour = NewColour.Trim(),
+                condition = NewCondition.Trim(),
+                purchaseCents = (long)Math.Round(dollars * 100m),
+                imei = string.IsNullOrWhiteSpace(NewImei) ? null : NewImei.Trim(),
+                acquisitionSource = string.IsNullOrWhiteSpace(NewSource) ? null : NewSource.Trim(),
+                sellerName = string.IsNullOrWhiteSpace(NewSellerName) ? null : NewSellerName.Trim(),
+                sellerPhone = string.IsNullOrWhiteSpace(NewSellerPhone) ? null : NewSellerPhone.Trim(),
+            });
+            Info = "Acquired into refurb stock.";
+            SelectedUnitId = created.ToString() ?? "";
+            // Prefer parsing id from JSON object
+            try
+            {
+                var json = System.Text.Json.JsonSerializer.Serialize(created);
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("id", out var idEl))
+                    SelectedUnitId = idEl.GetString() ?? SelectedUnitId;
+            }
+            catch { /* ignore */ }
+            await LoadAsync();
+            if (!string.IsNullOrWhiteSpace(SelectedUnitId))
+                await SelectUnitAsync(SelectedUnitId);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SelectUnitAsync(string unitId)
+    {
+        SelectedUnitId = unitId;
+        try
+        {
+            var detail = await _api.GetRefurbishedUnitAsync(unitId);
+            var json = System.Text.Json.JsonSerializer.Serialize(detail);
+            SelectedDetail = json.Length > 1800 ? json[..1800] + "…" : json;
+        }
+        catch (Exception ex)
+        {
+            SelectedDetail = ex.Message;
+            Error = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveChecksAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            await _api.PatchRefurbishedAsync(SelectedUnitId, new
+            {
+                ownershipEvidence = OwnershipEvidence.Trim(),
+                imeiCheckResult = ImeiCheckResult.Trim(),
+                accountLockStatus = AccountLockStatus.Trim(),
+                wipeVerified = true,
+                packagingInsert = PackagingInsert.Trim(),
+                listCents = decimal.TryParse(ListPrice, out var list) ? (long)Math.Round(list * 100m) : null,
+                status = "checks_hold",
+                statusNote = "Checks recorded",
+            });
+            Info = "Checks / hold updated.";
+            await SelectUnitAsync(SelectedUnitId);
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveQcAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            await _api.PatchRefurbishedAsync(SelectedUnitId, new
+            {
+                qc = new { key = QcKey.Trim(), result = QcResult.Trim(), reason = string.IsNullOrWhiteSpace(QcReason) ? null : QcReason.Trim() },
+                status = "quality_check",
+                statusNote = "QC update",
+            });
+            Info = "QC item saved.";
+            await SelectUnitAsync(SelectedUnitId);
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ConsumePartAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            if (string.IsNullOrWhiteSpace(PartDescription)) throw new InvalidOperationException("Describe the part used.");
+            if (!decimal.TryParse(PartCost, out var dollars)) throw new InvalidOperationException("Enter part cost.");
+            await _api.PatchRefurbishedAsync(SelectedUnitId, new
+            {
+                part = new
+                {
+                    description = PartDescription.Trim(),
+                    costCents = (long)Math.Round(dollars * 100m),
+                    partId = string.IsNullOrWhiteSpace(PartId) ? null : PartId.Trim(),
+                    consume = !string.IsNullOrWhiteSpace(PartId),
+                },
+                status = "repairing",
+                statusNote = "Part consumed",
+            });
+            Info = "Part recorded on refurb unit.";
+            await SelectUnitAsync(SelectedUnitId);
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ListForSaleAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            await _api.ListRefurbishedForSaleAsync(SelectedUnitId);
+            Info = "Ready for sale — POS barcode linked. Scan the unit barcode on POS.";
+            await SelectUnitAsync(SelectedUnitId);
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task PrintCardAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            await _api.EnqueueDeviceCardAsync(SelectedUnitId);
+            Info = "Device card queued for A4 print.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ProcessReturnAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            if (string.IsNullOrWhiteSpace(ReturnReason)) throw new InvalidOperationException("Enter the return reason.");
+            await _api.ReturnRefurbishedAsync(SelectedUnitId, ReturnReason.Trim());
+            Info = "Return logged — unit in review queue (not Ready for Sale).";
+            await SelectUnitAsync(SelectedUnitId);
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task GenerateListingAsync()
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            await _api.PatchRefurbishedAsync(SelectedUnitId, new { generateListing = true });
+            Info = "Listing text generated (editable on the unit record).";
+            await SelectUnitAsync(SelectedUnitId);
         }
         catch (Exception ex) { Error = ex.Message; }
     }

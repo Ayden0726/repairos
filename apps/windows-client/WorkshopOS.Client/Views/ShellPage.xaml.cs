@@ -63,6 +63,7 @@ public sealed partial class ShellPage : Page
             case "bays": ContentFrame.Navigate(typeof(BayMapPage)); break;
             case "tech": ContentFrame.Navigate(typeof(TechBoardPage)); break;
             case "inventory": ContentFrame.Navigate(typeof(InventoryPage)); break;
+            case "refurb": ContentFrame.Navigate(typeof(RefurbPage)); break;
             case "pos": ContentFrame.Navigate(typeof(PosPage)); break;
             case "board": ContentFrame.Navigate(typeof(BoardPage)); break;
             case "print": ContentFrame.Navigate(typeof(PrintPage)); break;

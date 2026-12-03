@@ -128,7 +128,7 @@ describe("counter hub 2.0.12", () => {
       intakeMode: "assessment",
       intakeChecks: [
         { label: "Powers on", result: "pass" },
-        { label: "Touch / digitizer", result: "fail" },
+        { label: "Touch / digitizer", result: "fail", reason: "Dead zones on glass" },
       ],
     });
     expect(booked.status).toBe(200);

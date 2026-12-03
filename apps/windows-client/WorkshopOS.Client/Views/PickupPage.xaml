@@ -11,8 +11,8 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4">
-          <TextBlock Text="Pickup queue" FontSize="24" FontWeight="SemiBold" />
-          <TextBlock Text="Ready devices waiting for collection. Log SMS, call, or voicemail so nothing sits silently on the shelf."
+          <TextBlock Text="Ready for collection" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Text="Ready date, contact attempts, and next follow-up (Australia/Brisbane). Flagged after 14 days for owner review — never auto-sold, stripped, or recycled."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <Button Grid.Column="1" Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
@@ -65,6 +65,8 @@
                   <Button Content="SMS nudge" Tag="{x:Bind Id}" Click="Sms_Click" Padding="10,4" />
                   <Button Content="Called" Tag="{x:Bind Id}" Click="Call_Click" Padding="10,4" />
                   <Button Content="Voicemail" Tag="{x:Bind Id}" Click="Vm_Click" Padding="10,4" />
+                  <Button Content="In person" Tag="{x:Bind Id}" Click="InPerson_Click" Padding="10,4" />
+                  <Button Content="Owner note" Tag="{x:Bind Id}" Click="Owner_Click" Padding="10,4" />
                 </StackPanel>
               </Grid>
             </Border>

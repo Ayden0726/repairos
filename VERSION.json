@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.0.23",
-  "codename": "Print Path",
-  "released": "2026-12-02",
-  "notes": "Reliable PDF print via Sumatra/Adobe/shell; invoice/receipt printer kinds; Prefer dialogue fix."
+  "version": "2.1.0",
+  "codename": "TechBench NQ",
+  "released": "2026-12-03",
+  "notes": "TechBench NQ phases 1–3: guided intake notices, quote version approval, collection queue, refurb stock/QC/POS/returns/profit (AUD, Australia/Brisbane)."
 }

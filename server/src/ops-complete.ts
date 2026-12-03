@@ -900,7 +900,7 @@ export async function seedDemoShop(db: Db, actor: Actor) {
       expressLane: i === 0 ? "screen" : i === 1 ? "battery" : "liquid",
       intakeChecks: [
         { label: "Powers on", result: "pass" },
-        { label: "Display", result: i === 0 ? "fail" : "pass" },
+        { label: "Display", result: i === 0 ? "fail" : "pass", reason: i === 0 ? "Cracked glass at intake" : undefined },
       ],
       promisedOn: addDays(brisbaneToday(), i + 1),
     });

@@ -20,6 +20,10 @@ export const PERMISSIONS = {
   "handover.record": ["owner", "admin", "counter"],
   "inventory.view": ["owner", "admin", "counter", "technician"],
   "quotes.edit": ["owner", "admin", "counter", "technician"],
+  /** Seller / acquisition PII on refurbished stock — owner & admin only. */
+  "refurb.seller.view": ["owner", "admin"],
+  /** Regulated notice templates and ACL/warranty copy. */
+  "notices.manage": ["owner"],
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -34,8 +38,8 @@ export function permissionsForRole(role: Role): Permission[] {
 
 /** Short counter-facing blurbs for the People settings screen. */
 export const ROLE_SUMMARY: Record<Role, string> = {
-  owner: "Full access: pricing, people, Square, backups, reports, terms.",
-  admin: "Run the shop: people, pricing, Square, refunds, labour overrides. No backups/reports ownership.",
-  counter: "Tickets, quotes, payments, POS, stock, handover. No pricing or Square keys.",
-  technician: "Tickets, quotes, inventory view, bench work. No till or people settings.",
+  owner: "Full access: pricing, people, Square, backups, reports, terms, notices, refurb seller details.",
+  admin: "Run the shop: people, pricing, Square, refunds, labour overrides, refurb seller details. No backups/reports ownership.",
+  counter: "Tickets, quotes, payments, POS, stock, handover. No pricing, Square keys, or seller PII.",
+  technician: "Tickets, quotes, inventory view, bench work. No till, people settings, or seller PII.",
 };

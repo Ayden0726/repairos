@@ -19,6 +19,7 @@
           <Button Content="New Ticket" Click="NewTicket_Click" Style="{StaticResource AccentButtonStyle}" />
           <Button Content="New quote" Click="NewQuote_Click" />
           <Button Content="Pickup" Click="Pickup_Click" />
+          <Button Content="Refurb" Click="Refurb_Click" />
           <Button Content="Walk-in" Click="WalkIn_Click" />
           <Button Content="Calendar" Click="Calendar_Click" />
           <Button Content="Tour" Command="{x:Bind ViewModel.StartTourCommand}" />

@@ -36,6 +36,7 @@ public partial class App : Application
         sc.AddTransient<NewJobViewModel>();
         sc.AddTransient<CustomersViewModel>();
         sc.AddTransient<InventoryViewModel>();
+        sc.AddTransient<RefurbViewModel>();
         sc.AddTransient<PosViewModel>();
         sc.AddTransient<SettingsViewModel>();
         sc.AddTransient<QueueViewModel>();
@@ -59,6 +60,7 @@ public partial class App : Application
         sc.AddTransient<NewJobPage>();
         sc.AddTransient<CustomersPage>();
         sc.AddTransient<InventoryPage>();
+        sc.AddTransient<RefurbPage>();
         sc.AddTransient<PosPage>();
         sc.AddTransient<SettingsPage>();
         sc.AddTransient<QueuePage>();

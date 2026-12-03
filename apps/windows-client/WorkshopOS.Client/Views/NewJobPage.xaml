@@ -181,31 +181,61 @@
           <TextBlock Text="5 · Pre-repair function tests" FontWeight="SemiBold" />
           <TextBlock Text="Tick what’s working / not working before the repair. Failed items are saved on the ticket."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-          <ListView ItemsSource="{x:Bind ViewModel.IntakeTests, Mode=OneWay}" SelectionMode="None" MaxHeight="360">
+          <ComboBox Header="Device powers on?" SelectedValue="{x:Bind ViewModel.PowersOn, Mode=TwoWay}" SelectedValuePath="Tag" Width="280">
+            <ComboBoxItem Content="Yes" Tag="yes" IsSelected="True" />
+            <ComboBoxItem Content="No" Tag="no" />
+            <ComboBoxItem Content="Unable to test" Tag="unable" />
+          </ComboBox>
+          <TextBox Header="Unable to test — reason" Text="{x:Bind ViewModel.UnableToTestReason, Mode=TwoWay}"
+                   PlaceholderText="Required when powers-on or a check is Unable" />
+          <ListView ItemsSource="{x:Bind ViewModel.IntakeTests, Mode=OneWay}" SelectionMode="None" MaxHeight="420">
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="models:IntakeTestItem">
-                <Grid ColumnSpacing="8" Padding="0,4">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <ToggleButton Grid.Column="1" Content="OK" IsChecked="{x:Bind IsPass, Mode=TwoWay}"
-                                Margin="0,0,4,0" Padding="10,2" MinWidth="48" />
-                  <ToggleButton Grid.Column="2" Content="Fail" IsChecked="{x:Bind IsFail, Mode=TwoWay}"
-                                Margin="0,0,4,0" Padding="10,2" MinWidth="48" />
-                  <ToggleButton Grid.Column="3" Content="N/A" IsChecked="{x:Bind IsNa, Mode=TwoWay}"
-                                Padding="10,2" MinWidth="48" />
-                </Grid>
+                <StackPanel Spacing="4" Padding="0,4">
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <ToggleButton Grid.Column="1" Content="OK" IsChecked="{x:Bind IsPass, Mode=TwoWay}"
+                                  Margin="0,0,4,0" Padding="10,2" MinWidth="48" />
+                    <ToggleButton Grid.Column="2" Content="Fail" IsChecked="{x:Bind IsFail, Mode=TwoWay}"
+                                  Margin="0,0,4,0" Padding="10,2" MinWidth="48" />
+                    <ToggleButton Grid.Column="3" Content="N/A" IsChecked="{x:Bind IsNa, Mode=TwoWay}"
+                                  Margin="0,0,4,0" Padding="10,2" MinWidth="48" />
+                    <ToggleButton Grid.Column="4" Content="Unable" IsChecked="{x:Bind IsUnable, Mode=TwoWay}"
+                                  Padding="10,2" MinWidth="64" />
+                  </Grid>
+                  <TextBox Header="Reason (fail / unable)" Text="{x:Bind Reason, Mode=TwoWay}" FontSize="12" />
+                </StackPanel>
               </DataTemplate>
             </ListView.ItemTemplate>
           </ListView>
+          <TextBox Header="Unlock / access instructions (never store PIN or password)"
+                   Text="{x:Bind ViewModel.AccessInstructions, Mode=TwoWay}"
+                   PlaceholderText="e.g. Customer unlocks at counter for testing; Face ID enrolled"
+                   TextWrapping="Wrap" AcceptsReturn="True" Height="56" />
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Mark all OK" Click="MarkAllOk_Click" />
             <Button Content="Clear tests" Click="ClearTests_Click" />
           </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="5b · Written repair notices" FontWeight="SemiBold" />
+          <TextBlock Text="Show these before accepting the job. Exact wording is saved with delivery method and time. Do not write PINs on printed copies."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.NoticesPreview, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" MaxHeight="220"
+                     TextTrimming="CharacterEllipsis" />
+          <CheckBox Content="Notices shown / provided to customer"
+                    IsChecked="{x:Bind ViewModel.NoticesAcknowledged, Mode=TwoWay}" />
         </StackPanel>
       </Border>
 

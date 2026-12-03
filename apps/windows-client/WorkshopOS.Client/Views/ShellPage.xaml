@@ -30,6 +30,7 @@
         <NavigationViewItem Content="Bay map" Tag="bays" Icon="Map" />
         <NavigationViewItem Content="Tech board" Tag="tech" Icon="Contact" />
         <NavigationViewItem Content="Inventory" Tag="inventory" Icon="Shop" />
+        <NavigationViewItem Content="Refurb stock" Tag="refurb" Icon="CellPhone" />
         <NavigationViewItem Content="POS" Tag="pos" Icon="Shop" />
         <NavigationViewItem Content="Waiting board" Tag="board" Icon="View" />
         <NavigationViewItem Content="Print" Tag="print" Icon="Print" />

@@ -284,5 +284,11 @@ describe("roles and permissions", () => {
     expect(can("counter", "users.manage")).toBe(false);
     expect(permissionsForRole("technician")).toContain("quotes.edit");
     expect(permissionsForRole("technician")).not.toContain("payments.take");
+    expect(can("owner", "refurb.seller.view")).toBe(true);
+    expect(can("admin", "refurb.seller.view")).toBe(true);
+    expect(can("counter", "refurb.seller.view")).toBe(false);
+    expect(can("technician", "refurb.seller.view")).toBe(false);
+    expect(can("owner", "notices.manage")).toBe(true);
+    expect(can("admin", "notices.manage")).toBe(false);
   });
 });

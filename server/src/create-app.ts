@@ -681,6 +681,98 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return { ok: true };
   });
 
+  app.get("/api/settings/notice-templates", async (request) => {
+    await actor(request);
+    const { getNoticeTemplates } = await import("./techbench-nq.js");
+    return getNoticeTemplates(db);
+  });
+
+  app.put("/api/settings/notice-templates", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        dataLossNotice: z.string().optional(),
+        refurbishedPartsNotice: z.string().optional(),
+        warrantyText: z.string().optional(),
+        aclWarrantyNote: z.string().optional(),
+        intakeExtraNotices: z
+          .array(z.object({ id: z.string(), title: z.string(), body: z.string(), enabled: z.boolean() }))
+          .optional(),
+      })
+      .parse(request.body ?? {});
+    const { saveNoticeTemplates } = await import("./techbench-nq.js");
+    return saveNoticeTemplates(db, user, body);
+  });
+
+  app.get("/api/settings/refurb-rules", async (request) => {
+    const user = await actor(request);
+    if (!can(user.role, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    const { getRefurbRules } = await import("./techbench-nq.js");
+    return getRefurbRules(db);
+  });
+
+  app.put("/api/settings/refurb-rules", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        acquisitionHoldDays: z.number().int().nonnegative().optional(),
+        requireOwnershipEvidence: z.boolean().optional(),
+        requireImeiCheck: z.boolean().optional(),
+        requireAccountUnlockClear: z.boolean().optional(),
+        requireWipeVerified: z.boolean().optional(),
+        blockSaleUntilQcPass: z.boolean().optional(),
+        packagingStandardCents: z.number().int().nonnegative().optional(),
+        packagingLargeCents: z.number().int().nonnegative().optional(),
+        defaultLabourCostCentsPerHour: z.number().int().nonnegative().optional(),
+        ownerSetupNotes: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    const { saveRefurbRules } = await import("./techbench-nq.js");
+    return saveRefurbRules(db, user, body);
+  });
+
+  app.get("/api/intake/notices", async (request) => {
+    await actor(request);
+    const q = z.object({ refurbished: z.string().optional() }).parse(request.query);
+    const { intakeNoticesForJob } = await import("./techbench-nq.js");
+    return intakeNoticesForJob(db, q.refurbished !== "0" && q.refurbished !== "false");
+  });
+
+  app.post("/api/jobs/:id/notices/deliver", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        method: z.enum(["print", "email", "in_person", "shown"]),
+        keys: z.array(z.string()).optional(),
+      })
+      .parse(request.body ?? {});
+    const { recordNoticeDeliveries } = await import("./techbench-nq.js");
+    return recordNoticeDeliveries(db, user, params.id, body.method, body.keys);
+  });
+
+  app.get("/api/jobs/:id/notices.pdf", async (request, reply) => {
+    await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const { noticeDeliveryPdf } = await import("./techbench-nq.js");
+    const bytes = await noticeDeliveryPdf(db, params.id);
+    return sendPdf(reply, bytes, `notices-${params.id}.pdf`);
+  });
+
+  app.post("/api/jobs/:id/quote/version-approve", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        method: z.enum(["in_person", "phone", "sms", "email", "portal", "staff"]).default("in_person"),
+        customerName: z.string().optional(),
+        quoteId: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    const { recordQuoteVersionApproval } = await import("./techbench-nq.js");
+    return recordQuoteVersionApproval(db, user, params.id, body);
+  });
+
   app.put("/api/terms/draft", async (request) => {
     const user = await actor(request);
     const body = z.object({ body: z.string().min(1) }).parse(request.body);
@@ -871,13 +963,26 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
           .array(
             z.object({
               label: z.string(),
-              result: z.enum(["pass", "fail", "na"]).nullable().optional(),
+              result: z.enum(["pass", "fail", "na", "unable"]).nullable().optional(),
+              reason: z.string().nullish(),
             }),
           )
           .optional(),
+        powersOn: z.enum(["yes", "no", "unable"]).optional(),
+        unableToTestReason: z.string().nullish(),
+        accessInstructions: z.string().nullish(),
       })
       .parse(request.body);
-    return createJob(db, user, body);
+    return createJob(db, user, {
+      ...body,
+      unableToTestReason: body.unableToTestReason ?? undefined,
+      accessInstructions: body.accessInstructions ?? undefined,
+      intakeChecks: body.intakeChecks?.map((c) => ({
+        label: c.label,
+        result: c.result ?? null,
+        reason: c.reason ?? undefined,
+      })),
+    });
   });
 
   app.get("/api/device-catalog", async (request) => {
@@ -1299,16 +1404,50 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/pickup-queue", async (request) => {
     await actor(request);
-    return pickupQueue(db);
+    try {
+      const { collectionQueue } = await import("./techbench-nq.js");
+      const queue = await collectionQueue(db);
+      return {
+        ...queue,
+        jobs: queue.jobs.map((j) => ({
+          ...j,
+          daysWaiting: j.ageDays,
+          tray: null as string | null,
+          readyAt: j.readyOn,
+        })),
+      };
+    } catch {
+      return pickupQueue(db);
+    }
+  });
+
+  app.get("/api/collection-queue", async (request) => {
+    await actor(request);
+    const { collectionQueue } = await import("./techbench-nq.js");
+    return collectionQueue(db);
+  });
+
+  app.post("/api/jobs/:id/collection/owner-decision", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ decision: z.string().min(1) }).parse(request.body);
+    const { ownerCollectionDecision } = await import("./techbench-nq.js");
+    return ownerCollectionDecision(db, user, params.id, body.decision);
   });
 
   app.post("/api/jobs/:id/pickup-contact", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ kind: z.enum(["sms", "call", "voicemail", "other"]), note: z.string().nullish() })
+      .object({ kind: z.enum(["sms", "call", "voicemail", "email", "in_person", "other"]), note: z.string().nullish() })
       .parse(request.body);
-    return recordPickupContact(db, user, params.id, body.kind, body.note);
+    const nq = await import("./techbench-nq.js");
+    if (body.kind === "sms" || body.kind === "call" || body.kind === "voicemail") {
+      const result = await recordPickupContact(db, user, params.id, body.kind, body.note);
+      const follow = await nq.syncCollectionContactMeta(db, params.id, body.kind);
+      return { ...result, ...follow, ok: true };
+    }
+    return nq.recordCollectionContact(db, user, params.id, body.kind, body.note ?? undefined);
   });
 
   app.get("/api/jobs/:id/warranty", async (request) => {
@@ -2224,55 +2363,97 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/refurbished", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
-    const body = z.object({ model: z.string(), storage: z.string().nullish(), condition: z.string().nullish(), purchaseCents: z.number().int().nonnegative() }).parse(request.body);
-    const unitId = id();
-    await db.query(`INSERT INTO refurbished_units(id, model, storage, condition, purchase_cents, status, created_at) VALUES ($1,$2,$3,$4,$5,'purchased',$6)`, [
-      unitId,
-      body.model,
-      body.storage ?? "",
-      body.condition ?? "",
-      body.purchaseCents,
-      nowIso(),
-    ]);
-    await audit(db, user.id, "refurb.create", "refurbished", unitId, {});
-    return { id: unitId };
+    const nq = await import("./techbench-nq.js");
+    const body = z
+      .object({
+        brand: z.string().nullish(),
+        model: z.string(),
+        storage: z.string().nullish(),
+        colour: z.string().nullish(),
+        condition: z.string().nullish(),
+        purchaseCents: z.number().int().nonnegative(),
+        imei: z.string().nullish(),
+        serialNumber: z.string().nullish(),
+        acquisitionSource: z.string().nullish(),
+        acquiredOn: z.string().nullish(),
+        proofOfPurchase: z.string().nullish(),
+        sellerName: z.string().nullish(),
+        sellerPhone: z.string().nullish(),
+        sellerNotes: z.string().nullish(),
+      })
+      .parse(request.body);
+    return nq.createRefurbUnit(db, user, {
+      brand: body.brand ?? undefined,
+      model: body.model,
+      storage: body.storage ?? undefined,
+      colour: body.colour ?? undefined,
+      condition: body.condition ?? undefined,
+      purchaseCents: body.purchaseCents,
+      imei: body.imei ?? undefined,
+      serialNumber: body.serialNumber ?? undefined,
+      acquisitionSource: body.acquisitionSource ?? undefined,
+      acquiredOn: body.acquiredOn ?? undefined,
+      proofOfPurchase: body.proofOfPurchase ?? undefined,
+      sellerName: body.sellerName ?? undefined,
+      sellerPhone: body.sellerPhone ?? undefined,
+      sellerNotes: body.sellerNotes ?? undefined,
+    });
   });
 
   app.get("/api/refurbished", async (request) => {
-    await actor(request);
-    const units = await many(db, `SELECT * FROM refurbished_units ORDER BY created_at DESC`);
-    const result = [];
-    for (const unit of units) {
-      const parts = await many(db, `SELECT * FROM refurb_parts WHERE unit_id = $1`, [str(unit.id)]);
-      const tests = await many(db, `SELECT * FROM refurb_tests WHERE unit_id = $1`, [str(unit.id)]);
-      const partCost = parts.reduce((sum, row) => sum + num(row.cost_cents), 0);
-      const profit = unit.sale_cents == null ? null : num(unit.sale_cents) - num(unit.purchase_cents) - partCost;
-      result.push({ ...unit, parts, tests, partCostCents: partCost, realisedProfitCents: profit });
-    }
-    return { units: result };
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
+    const q = z.object({ status: z.string().optional() }).parse(request.query);
+    return nq.listRefurbUnits(db, user, q.status);
+  });
+
+  app.get("/api/refurbished/:id", async (request) => {
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return nq.getRefurbUnit(db, user, params.id);
   });
 
   app.post("/api/refurbished/:id", async (request) => {
-    await actor(request);
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z
-      .object({
-        status: z.enum(["purchased", "repairing", "testing", "listed", "sold"]).optional(),
-        listCents: z.number().int().nonnegative().optional(),
-        saleCents: z.number().int().nonnegative().optional(),
-        warrantyDays: z.number().int().nonnegative().optional(),
-        part: z.object({ description: z.string(), costCents: z.number().int().nonnegative(), partId: z.string().nullish() }).optional(),
-        test: z.object({ label: z.string(), result: z.string(), notes: z.string().nullish() }).optional(),
-      })
-      .parse(request.body);
-    if (body.status) await db.query(`UPDATE refurbished_units SET status = $2, sold_at = CASE WHEN $2 = 'sold' THEN $3 ELSE sold_at END WHERE id = $1`, [params.id, body.status, nowIso()]);
-    if (body.listCents != null) await db.query(`UPDATE refurbished_units SET list_cents = $2 WHERE id = $1`, [params.id, body.listCents]);
-    if (body.saleCents != null) await db.query(`UPDATE refurbished_units SET sale_cents = $2 WHERE id = $1`, [params.id, body.saleCents]);
-    if (body.warrantyDays != null) await db.query(`UPDATE refurbished_units SET warranty_days = $2 WHERE id = $1`, [params.id, body.warrantyDays]);
-    if (body.part) await db.query(`INSERT INTO refurb_parts(id, unit_id, part_id, description, cost_cents) VALUES ($1,$2,$3,$4,$5)`, [id(), params.id, body.part.partId ?? null, body.part.description, body.part.costCents]);
-    if (body.test) await db.query(`INSERT INTO refurb_tests(id, unit_id, label, result, notes, at) VALUES ($1,$2,$3,$4,$5,$6)`, [id(), params.id, body.test.label, body.test.result, body.test.notes ?? "", nowIso()]);
-    return { ok: true };
+    const body = z.record(z.unknown()).parse(request.body ?? {});
+    return nq.patchRefurbUnit(db, user, params.id, body);
+  });
+
+  app.post("/api/refurbished/:id/list-for-sale", async (request) => {
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    await nq.transitionRefurbStatus(db, user, params.id, "ready_for_sale", "Listed for sale");
+    return nq.ensureRefurbPartForSale(db, user, params.id);
+  });
+
+  app.post("/api/refurbished/:id/return", async (request) => {
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ reason: z.string(), faultNotes: z.string().nullish(), refundCents: z.number().int().nonnegative().optional() }).parse(request.body);
+    return nq.createRefurbReturn(db, user, params.id, {
+      reason: body.reason,
+      faultNotes: body.faultNotes ?? undefined,
+      refundCents: body.refundCents,
+    });
+  });
+
+  app.get("/api/refurbished/:id/card.pdf", async (request, reply) => {
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const bytes = await nq.deviceCardPdf(db, user, params.id);
+    return sendPdf(reply, bytes, `device-card-${params.id}.pdf`);
+  });
+
+  app.get("/api/refurb/dashboard", async (request) => {
+    const user = await actor(request);
+    const nq = await import("./techbench-nq.js");
+    return nq.refurbDashboard(db, user);
   });
 
   app.post("/api/admin/backup", async (request) => {
@@ -2498,10 +2679,21 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.get("/api/refurbished/:id/label.pdf", async (request, reply) => {
     await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const unit = await one(db, `SELECT * FROM refurbished_units WHERE id = $1`, [params.id]);
-    if (!unit) throw new HttpError(404, "Handset not found.");
-    const bytes = await labelPdf({ ...LABEL_REFURB, title: str(unit.model), code: str(unit.id).slice(0, 12), lines: [str(unit.storage), str(unit.condition)] });
-    return sendPdf(reply, bytes, `refurb.pdf`);
+    try {
+      const { refurbLabelPdf } = await import("./techbench-nq.js");
+      const bytes = await refurbLabelPdf(db, params.id);
+      return sendPdf(reply, bytes, `refurb.pdf`);
+    } catch {
+      const unit = await one(db, `SELECT * FROM refurbished_units WHERE id = $1`, [params.id]);
+      if (!unit) throw new HttpError(404, "Handset not found.");
+      const bytes = await labelPdf({
+        ...LABEL_REFURB,
+        title: str(unit.model),
+        code: str(unit.stock_code || unit.id).slice(0, 12),
+        lines: [str(unit.storage), str(unit.condition)],
+      });
+      return sendPdf(reply, bytes, `refurb.pdf`);
+    }
   });
 
   app.get("/board", async (request, reply) => {
