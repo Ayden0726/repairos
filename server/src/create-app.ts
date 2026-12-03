@@ -14,6 +14,7 @@ import {
   formatAud,
   isJobBarcode,
   jobBarcodePayload,
+  delegatablePermissions,
   permissionsForRole,
   ROLE_SUMMARY,
   suggestedNextAction,
@@ -1214,13 +1215,71 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   });
 
   app.get("/api/roles", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const roles = (Object.keys(ROLE_SUMMARY) as Role[]).map((role) => ({
       role,
       summary: ROLE_SUMMARY[role],
       permissions: permissionsForRole(role),
+      builtin: true,
+      editable: false,
     }));
-    return { roles };
+    const canManage = can(user.role, "users.manage") || user.role === "owner";
+    if (!canManage) return { roles, customRoles: [], delegatablePermissions: [] as string[] };
+    const custom = await import("./custom-roles.js");
+    const { customRoles } = await custom.listCustomRoles(db, user);
+    return {
+      roles,
+      customRoles,
+      delegatablePermissions: delegatablePermissions(user.role),
+      permissionCatalogue: custom.allPermissionCatalogue(),
+    };
+  });
+
+  app.post("/api/roles/custom", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        name: z.string().min(2),
+        summary: z.string().optional(),
+        baseRole: z.enum(["admin", "manager", "counter", "technician", "inventory", "accounts", "trainee"]),
+        grants: z.array(z.string()).optional(),
+        denies: z.array(z.string()).optional(),
+        financialLimits: z.record(z.unknown()).optional(),
+      })
+      .parse(request.body ?? {});
+    const custom = await import("./custom-roles.js");
+    return custom.createCustomRole(db, user, body);
+  });
+
+  app.put("/api/roles/custom/:id", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        name: z.string().min(2).optional(),
+        summary: z.string().optional(),
+        baseRole: z.enum(["admin", "manager", "counter", "technician", "inventory", "accounts", "trainee"]).optional(),
+        grants: z.array(z.string()).optional(),
+        denies: z.array(z.string()).optional(),
+        financialLimits: z.record(z.unknown()).optional(),
+      })
+      .parse(request.body ?? {});
+    const custom = await import("./custom-roles.js");
+    return custom.updateCustomRole(db, user, params.id, body);
+  });
+
+  app.post("/api/roles/custom/:id/duplicate", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const custom = await import("./custom-roles.js");
+    return custom.duplicateCustomRole(db, user, params.id);
+  });
+
+  app.delete("/api/roles/custom/:id", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const custom = await import("./custom-roles.js");
+    return custom.deleteCustomRole(db, user, params.id);
   });
 
   app.get("/api/users", async (request) => {

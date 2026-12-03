@@ -320,6 +320,18 @@ public sealed class ApiClient
 
     public Task<RolesCatalogueDto> GetRolesAsync() => GetAsync<RolesCatalogueDto>("/api/roles");
 
+    public Task<CustomRoleDto> CreateCustomRoleAsync(object body) =>
+        PostAsync<CustomRoleDto>("/api/roles/custom", body);
+
+    public Task<CustomRoleDto> UpdateCustomRoleAsync(string id, object body) =>
+        PutAsync<CustomRoleDto>($"/api/roles/custom/{Uri.EscapeDataString(id)}", body);
+
+    public Task<CustomRoleDto> DuplicateCustomRoleAsync(string id) =>
+        PostAsync<CustomRoleDto>($"/api/roles/custom/{Uri.EscapeDataString(id)}/duplicate", new { });
+
+    public Task DeleteCustomRoleAsync(string id) =>
+        DeleteAsync($"/api/roles/custom/{Uri.EscapeDataString(id)}");
+
     public Task<QuotesDeckDto> GetQuotesDeckAsync(string status = "active", int limit = 200, int offset = 0) =>
         GetAsync<QuotesDeckDto>(
             $"/api/quotes?status={Uri.EscapeDataString(status)}&limit={limit}&offset={offset}");

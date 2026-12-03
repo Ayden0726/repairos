@@ -39,6 +39,9 @@ public interface IAppSettingsStore
     DailyHomeDashboardLayout GetHomeDashboardLayout(string? employeeId);
     void SaveHomeDashboardLayout(string? employeeId, DailyHomeDashboardLayout layout);
     void ResetHomeDashboardLayout(string? employeeId);
+    string? GetShortcutOverride(string actionId);
+    void SetShortcutOverride(string actionId, string? binding);
+    void ResetShortcutOverrides();
 }
 
 public sealed class DailyHomeDashboardLayout
@@ -83,6 +86,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public List<PinnedNavDto> PinnedNav { get; set; } = new();
         public List<OpenRecordDto> OpenRecords { get; set; } = new();
         public Dictionary<string, HomeDashboardLayoutDto> HomeDashboardByEmployee { get; set; } = new();
+        public Dictionary<string, string> ShortcutOverrides { get; set; } = new();
     }
 
     private sealed class HomeDashboardLayoutDto
@@ -416,6 +420,39 @@ public sealed class AppSettingsStore : IAppSettingsStore
         }
     }
 
+    public string? GetShortcutOverride(string actionId)
+    {
+        actionId = (actionId ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(actionId)) return null;
+        lock (Gate)
+            return _data.ShortcutOverrides.TryGetValue(actionId, out var binding) && !string.IsNullOrWhiteSpace(binding)
+                ? binding.Trim()
+                : null;
+    }
+
+    public void SetShortcutOverride(string actionId, string? binding)
+    {
+        actionId = (actionId ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(actionId)) return;
+        lock (Gate)
+        {
+            if (string.IsNullOrWhiteSpace(binding))
+                _data.ShortcutOverrides.Remove(actionId);
+            else
+                _data.ShortcutOverrides[actionId] = binding.Trim();
+            Save();
+        }
+    }
+
+    public void ResetShortcutOverrides()
+    {
+        lock (Gate)
+        {
+            _data.ShortcutOverrides.Clear();
+            Save();
+        }
+    }
+
     private static string NormalizeEmployeeKey(string? employeeId) =>
         string.IsNullOrWhiteSpace(employeeId) ? "_default" : employeeId.Trim();
 
@@ -485,6 +522,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var pinned = _data.PinnedNav;
             var openRecords = _data.OpenRecords;
             var homeDashboard = _data.HomeDashboardByEmployee;
+            var shortcutOverrides = _data.ShortcutOverrides;
             var theme = _data.ThemeMode;
             var accent = _data.AccentColor;
             var density = _data.InterfaceDensity;
@@ -521,6 +559,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 PinnedNav = pinned,
                 OpenRecords = openRecords,
                 HomeDashboardByEmployee = homeDashboard,
+                ShortcutOverrides = shortcutOverrides,
             };
             Save();
         }

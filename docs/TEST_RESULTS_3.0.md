@@ -2,7 +2,7 @@
 
 Environment: Linux cloud agent (PGlite in-memory). Windows client compile not available here.
 
-Last full server run: **27 files / 73 tests passed** (`npm test` in `server/`).
+Last full server run: **28 files / 75 tests passed** (`npm test` in `server/`).
 
 ## Passing suites
 
@@ -10,6 +10,7 @@ Last full server run: **27 files / 73 tests passed** (`npm test` in `server/`).
 | --- | --- |
 | `acceptance.test.ts` | pass |
 | `employees-v3.test.ts` | pass |
+| `custom-roles.test.ts` | pass |
 | `mfa-login.test.ts` | pass |
 | `mfa-optional.test.ts` | pass |
 | `portal-deposit-security.test.ts` | pass |

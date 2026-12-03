@@ -266,7 +266,8 @@ export async function createEmployee(db: Db, actor: Actor, input: CreateEmployee
   const employeeNumber = str(input.employeeNumber).trim() || (await nextEmployeeNumber(db));
   const phone = str(input.phone).trim();
   const locationIds = input.locationIds ?? [];
-  const permissionOverrides = input.permissionOverrides ?? {};
+  const { validateEmployeePermissionOverrides } = await import("./custom-roles.js");
+  const permissionOverrides = validateEmployeePermissionOverrides(actor, role, input.permissionOverrides);
   const financialLimits = input.financialLimits ?? {};
   const pinEnabled = input.pinEnabled !== false ? 1 : 0;
   const photoPath = input.photoPath ? str(input.photoPath).trim() : null;
@@ -455,6 +456,13 @@ export async function updateEmployeeV3(db: Db, actor: Actor, userId: string, pat
   const existing = await one(db, `SELECT * FROM users WHERE id = $1`, [userId]);
   if (!existing) throw new HttpError(404, "Employee not found.");
 
+  const targetIsOwner = str(existing.role) === "owner";
+  if (patch.permissionOverrides !== undefined) {
+    const { validateEmployeePermissionOverrides } = await import("./custom-roles.js");
+    const previewRole = patch.role !== undefined ? (patch.role as Role) : (str(existing.role) as Role);
+    validateEmployeePermissionOverrides(actor, previewRole, patch.permissionOverrides, { targetIsOwner });
+  }
+
   const firstName = patch.firstName !== undefined ? str(patch.firstName).trim() : str(existing.first_name);
   const lastName = patch.lastName !== undefined ? str(patch.lastName).trim() : str(existing.last_name);
   if (!firstName || !lastName) throw new HttpError(400, "Enter first and last name.");
@@ -496,7 +504,11 @@ export async function updateEmployeeV3(db: Db, actor: Actor, userId: string, pat
   }
 
   const locationIds = patch.locationIds ?? parseJsonArray(existing.location_ids_json);
-  const permissionOverrides = patch.permissionOverrides ?? parseJsonObject(existing.permission_overrides_json);
+  const { validateEmployeePermissionOverrides } = await import("./custom-roles.js");
+  const permissionOverrides =
+    patch.permissionOverrides !== undefined
+      ? validateEmployeePermissionOverrides(actor, role, patch.permissionOverrides, { targetIsOwner })
+      : parseJsonObject(existing.permission_overrides_json);
   const financialLimits = patch.financialLimits ?? parseJsonObject(existing.financial_limits_json);
   const pinEnabled =
     patch.pinEnabled !== undefined ? (patch.pinEnabled ? 1 : 0) : num(existing.pin_enabled ?? 1) === 1 ? 1 : 0;

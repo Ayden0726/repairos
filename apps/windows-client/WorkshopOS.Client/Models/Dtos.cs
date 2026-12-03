@@ -1100,12 +1100,28 @@ public sealed class QuoteDeckItemDto
 public sealed class RolesCatalogueDto
 {
     [JsonPropertyName("roles")] public List<RoleInfoDto> Roles { get; set; } = new();
+    [JsonPropertyName("customRoles")] public List<CustomRoleDto> CustomRoles { get; set; } = new();
+    [JsonPropertyName("delegatablePermissions")] public List<string> DelegatablePermissions { get; set; } = new();
+    [JsonPropertyName("permissionCatalogue")] public List<string> PermissionCatalogue { get; set; } = new();
 }
 
 public sealed class RoleInfoDto
 {
     [JsonPropertyName("role")] public string Role { get; set; } = "";
     [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+    [JsonPropertyName("permissions")] public List<string> Permissions { get; set; } = new();
+    [JsonPropertyName("builtin")] public bool Builtin { get; set; } = true;
+    [JsonPropertyName("editable")] public bool Editable { get; set; }
+}
+
+public sealed class CustomRoleDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+    [JsonPropertyName("baseRole")] public string BaseRole { get; set; } = "";
+    [JsonPropertyName("grants")] public List<string> Grants { get; set; } = new();
+    [JsonPropertyName("denies")] public List<string> Denies { get; set; } = new();
     [JsonPropertyName("permissions")] public List<string> Permissions { get; set; } = new();
 }
 

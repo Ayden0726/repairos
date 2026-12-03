@@ -22,8 +22,8 @@ Items below are intentionally not marked complete on the master checklist. They 
 
 - Full page-by-page layout modernisation vs every mockup screen
 - Further ApiClient / create-app modularisation of very large files
-- Custom roles UI beyond schema fields
-- Shortcut customisation beyond the default Help guide map
+- Runtime enforcement of per-employee permission grant/deny overrides on every API call (templates + validation shipped; domain `can()` still role-based)
+- Remapping Ctrl+K command palette (fixed accelerator; F-key subset customisable)
 - Intake wizard step 6 still uses signing link rather than in-app pad (pickup/ticket pad shipped)
 - Multi-location full data model (flag + settings exist)
 - Payroll-grade shift/roster compliance (basic roster only)

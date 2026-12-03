@@ -45,7 +45,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Mandatory first-login setup screen (client AccountSetupPage)
 - [x] Owner reset password UI (EmployeesPage) + session revoke on server
 - [x] Expanded roles (manager, inventory, accounts, trainee) in domain
-- [~] Custom roles + overrides + financial limits (schema fields present)
+- [x] Custom roles + overrides + financial limits (custom_roles table, Settings → Roles editor, delegation checks; builtin owner fixed; enforcement remains role-based server-side with override payload validation)
 - [x] Employee management dashboard (EmployeesPage)
 - [~] Manager approval workflow (approval_requests API)
 - [x] My Profile page (password/PIN/theme/lock/switch) + `/api/auth/me/password`
@@ -57,7 +57,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 15–17. Search, shortcuts, barcode
 - [x] Ctrl+K command palette (Shell overlay + /api/search)
 - [x] Global search API (customers/jobs/quotes/parts)
-- [x] Shortcut guide in Help + shell F1–F4/F6/F8/F9/F12 handlers (customisation still open)
+- [x] Shortcut guide in Help + shell F1–F4/F6/F8/F9/F12 handlers; F1–F8 overrides in client-settings.json (F9/F12 locked; Help search + Settings editor)
 - [~] Central barcode wedge service (BarcodeWedge)
 
 ## 18–26. Catalogue, quotes, pricing, diagnostics, docs

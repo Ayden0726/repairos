@@ -4531,6 +4531,40 @@ public partial class PersonRow : ObservableObject
     };
 }
 
+public partial class PermissionEditRow : ObservableObject
+{
+  [ObservableProperty] private string permission = "";
+    [ObservableProperty] private bool grantExtra;
+    [ObservableProperty] private bool denyBase;
+    [ObservableProperty] private bool canEdit = true;
+}
+
+public partial class ShortcutBindingRow : ObservableObject
+{
+    public ShortcutAction Action { get; init; }
+    public string Label { get; init; } = "";
+    public bool Rebindable { get; init; } = true;
+    [ObservableProperty] private string effectiveBinding = "";
+    [ObservableProperty] private int keyIndex;
+
+    public Visibility EditorVisibility => Rebindable ? Visibility.Visible : Visibility.Collapsed;
+
+    private static readonly string[] Keys = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8"];
+
+    public static int IndexForBinding(string binding)
+    {
+        var key = binding.Trim();
+        for (var i = 0; i < Keys.Length; i++)
+        {
+            if (string.Equals(Keys[i], key, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return 0;
+    }
+
+    public static string BindingForIndex(int index) =>
+        index >= 0 && index < Keys.Length ? Keys[index] : Keys[0];
+}
+
 public partial class QuotesViewModel : ObservableObject
 {
     private readonly ApiClient _api;
@@ -6026,17 +6060,20 @@ public partial class SettingsViewModel : ObservableObject
     private readonly AuthSession _session;
     private readonly IThemeService _theme;
     private readonly IUiPreferencesService _ui;
+    private readonly IKeyboardShortcutsService _shortcuts;
     private string _shopAddress = "";
     private string _shopEmail = "";
     private string _shopAbn = "";
+    private List<string> _delegatablePermissions = new();
 
-    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session, IThemeService theme, IUiPreferencesService ui)
+    public SettingsViewModel(ApiClient api, IAppSettingsStore settings, AuthSession session, IThemeService theme, IUiPreferencesService ui, IKeyboardShortcutsService shortcuts)
     {
         _api = api;
         _settings = settings;
         _session = session;
         _theme = theme;
         _ui = ui;
+        _shortcuts = shortcuts;
         IsOwner = string.Equals(session.User?.Role, "owner", StringComparison.OrdinalIgnoreCase);
         CanManagePeople = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
         CanManagePricing = IsOwner || string.Equals(session.User?.Role, "admin", StringComparison.OrdinalIgnoreCase);
@@ -6066,6 +6103,9 @@ public partial class SettingsViewModel : ObservableObject
     public ObservableCollection<LabourOverrideDto> CatalogueOverrides { get; } = new();
     public ObservableCollection<SquareDeviceDto> SquareDevices { get; } = new();
     public ObservableCollection<RoleInfoDto> RoleGuide { get; } = new();
+    public ObservableCollection<CustomRoleDto> CustomRoles { get; } = new();
+    public ObservableCollection<PermissionEditRow> PermissionEdits { get; } = new();
+    public ObservableCollection<ShortcutBindingRow> ShortcutBindings { get; } = new();
 
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private bool canManagePeople;
@@ -6119,6 +6159,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int newRoleIndex;
     [ObservableProperty] private string rolesHelp =
         "Owner · full shop. Admin · people/pricing/Square. Manager · floor + reports. Counter · till. Technician · bench. Inventory · parts. Accounts · money. Trainee · restricted.";
+    [ObservableProperty] private string? selectedCustomRoleId;
+    [ObservableProperty] private string editCustomRoleName = "";
+    [ObservableProperty] private string editCustomRoleSummary = "";
+    [ObservableProperty] private int editCustomRoleBaseIndex;
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private string systemHealthSummary = "Loading system health…";
@@ -6251,7 +6295,9 @@ public partial class SettingsViewModel : ObservableObject
             {
                 await LoadBusinessModeAsync();
                 await LoadPeopleAsync();
+                await LoadRolesCatalogueAsync();
             }
+            LoadShortcutBindings();
             if (CanManagePricing)
             {
                 await LoadFaultChipsAsync();
@@ -6750,19 +6796,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             try
             {
-                var roles = await _api.GetRolesAsync();
-                RoleGuide.Clear();
-                foreach (var role in roles.Roles)
-                {
-                    if (role.Role is "admin" or "manager" or "counter" or "technician"
-                        or "inventory" or "accounts" or "trainee" or "owner")
-                        RoleGuide.Add(role);
-                }
-                if (RoleGuide.Count > 0)
-                {
-                    RolesHelp = string.Join("\n", RoleGuide.Select(r =>
-                        $"{char.ToUpper(r.Role[0])}{r.Role[1..]} — {r.Summary}"));
-                }
+                await LoadRolesCatalogueAsync();
             }
             catch { /* role guide is optional */ }
 
@@ -7877,6 +7911,185 @@ public partial class SettingsViewModel : ObservableObject
                 : "New integration token created — copy it now; it will not be shown again.";
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadRolesCatalogueAsync()
+    {
+        var roles = await _api.GetRolesAsync();
+        RoleGuide.Clear();
+        foreach (var role in roles.Roles)
+        {
+            if (role.Role is "admin" or "manager" or "counter" or "technician"
+                or "inventory" or "accounts" or "trainee" or "owner")
+                RoleGuide.Add(role);
+        }
+        if (RoleGuide.Count > 0)
+        {
+            RolesHelp = string.Join("\n", RoleGuide.Select(r =>
+                $"{char.ToUpper(r.Role[0])}{r.Role[1..]} — {r.Summary}"));
+        }
+        _delegatablePermissions = roles.DelegatablePermissions?.ToList() ?? new List<string>();
+        CustomRoles.Clear();
+        foreach (var custom in roles.CustomRoles) CustomRoles.Add(custom);
+        RebuildPermissionEdits(roles.PermissionCatalogue);
+        if (!string.IsNullOrWhiteSpace(SelectedCustomRoleId))
+        {
+            var selected = CustomRoles.FirstOrDefault(r => r.Id == SelectedCustomRoleId);
+            if (selected is not null) ApplyCustomRoleEditor(selected);
+        }
+    }
+
+    private void RebuildPermissionEdits(IReadOnlyList<string>? catalogue)
+    {
+        var perms = (catalogue is { Count: > 0 } ? catalogue : _delegatablePermissions).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        PermissionEdits.Clear();
+        foreach (var permission in perms.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            var canEdit = _delegatablePermissions.Count == 0 ||
+                          _delegatablePermissions.Contains(permission, StringComparer.OrdinalIgnoreCase);
+            PermissionEdits.Add(new PermissionEditRow
+            {
+                Permission = permission,
+                CanEdit = canEdit,
+            });
+        }
+    }
+
+    private void ApplyCustomRoleEditor(CustomRoleDto role)
+    {
+        SelectedCustomRoleId = role.Id;
+        EditCustomRoleName = role.Name;
+        EditCustomRoleSummary = role.Summary;
+        EditCustomRoleBaseIndex = PersonRow.IndexForRole(role.BaseRole);
+        foreach (var row in PermissionEdits)
+        {
+            row.GrantExtra = role.Grants.Contains(row.Permission, StringComparer.OrdinalIgnoreCase);
+            row.DenyBase = role.Denies.Contains(row.Permission, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    [RelayCommand]
+    private void BeginNewCustomRole()
+    {
+        SelectedCustomRoleId = null;
+        EditCustomRoleName = "";
+        EditCustomRoleSummary = "";
+        EditCustomRoleBaseIndex = 0;
+        foreach (var row in PermissionEdits)
+        {
+            row.GrantExtra = false;
+            row.DenyBase = false;
+        }
+        Info = "New custom role — pick a base role, then grant extra permissions or deny base ones.";
+    }
+
+    [RelayCommand]
+    private async Task SaveCustomRoleAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(EditCustomRoleName)) throw new InvalidOperationException("Enter a role name.");
+            var baseRole = PersonRow.RoleForIndex(EditCustomRoleBaseIndex);
+            var grants = PermissionEdits.Where(p => p.GrantExtra).Select(p => p.Permission).ToList();
+            var denies = PermissionEdits.Where(p => p.DenyBase).Select(p => p.Permission).ToList();
+            var body = new
+            {
+                name = EditCustomRoleName.Trim(),
+                summary = EditCustomRoleSummary.Trim(),
+                baseRole,
+                grants,
+                denies,
+            };
+            CustomRoleDto saved;
+            if (string.IsNullOrWhiteSpace(SelectedCustomRoleId))
+                saved = await _api.CreateCustomRoleAsync(body);
+            else
+                saved = await _api.UpdateCustomRoleAsync(SelectedCustomRoleId, body);
+            Info = $"Saved custom role {saved.Name}.";
+            await LoadRolesCatalogueAsync();
+            ApplyCustomRoleEditor(saved);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DuplicateCustomRoleAsync(CustomRoleDto? role)
+    {
+        if (role is null) return;
+        Info = null; Error = null;
+        try
+        {
+            var copy = await _api.DuplicateCustomRoleAsync(role.Id);
+            Info = $"Duplicated as {copy.Name}.";
+            await LoadRolesCatalogueAsync();
+            ApplyCustomRoleEditor(copy);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteCustomRoleAsync(CustomRoleDto? role)
+    {
+        if (role is null) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.DeleteCustomRoleAsync(role.Id);
+            if (SelectedCustomRoleId == role.Id) BeginNewCustomRole();
+            Info = $"Deleted {role.Name}.";
+            await LoadRolesCatalogueAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private void SelectCustomRole(CustomRoleDto? role)
+    {
+        if (role is null) return;
+        ApplyCustomRoleEditor(role);
+    }
+
+    private void LoadShortcutBindings()
+    {
+        ShortcutBindings.Clear();
+        foreach (var def in _shortcuts.Definitions)
+        {
+            ShortcutBindings.Add(new ShortcutBindingRow
+            {
+                Action = def.Action,
+                Label = def.Label,
+                Rebindable = def.Rebindable,
+                EffectiveBinding = _shortcuts.DisplayBinding(def.Action),
+                KeyIndex = ShortcutBindingRow.IndexForBinding(_shortcuts.EffectiveBinding(def.Action)),
+            });
+        }
+    }
+
+    [RelayCommand]
+    private void SaveShortcutBindings()
+    {
+        Info = null; Error = null;
+        try
+        {
+            foreach (var row in ShortcutBindings)
+            {
+                if (!row.Rebindable) continue;
+                var binding = ShortcutBindingRow.BindingForIndex(row.KeyIndex);
+                _shortcuts.SetOverride(row.Action, binding);
+            }
+            LoadShortcutBindings();
+            Info = "Keyboard shortcuts saved on this PC.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private void ResetShortcutBindings()
+    {
+        _shortcuts.ResetAll();
+        LoadShortcutBindings();
+        Info = "Keyboard shortcuts reset to defaults on this PC.";
     }
 
     private static string CentsToDollars(long cents) => (cents / 100m).ToString("0.00");
@@ -9380,11 +9593,13 @@ public partial class HelpViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly AuthSession _session;
+    private readonly IKeyboardShortcutsService _shortcuts;
 
-    public HelpViewModel(ApiClient api, AuthSession session, IAppSettingsStore settings)
+    public HelpViewModel(ApiClient api, AuthSession session, IAppSettingsStore settings, IKeyboardShortcutsService shortcuts)
     {
         _api = api;
         _session = session;
+        _shortcuts = shortcuts;
         ClientVersionLabel = ClientBrand.VersionLabel;
         ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
         ReleaseNotesPath = ClientBrand.ReleaseNotesRelativePath;
@@ -9411,6 +9626,9 @@ public partial class HelpViewModel : ObservableObject
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool canExport;
+    [ObservableProperty] private string shortcutFilter = "";
+
+    public ObservableCollection<ShortcutGuideRow> ShortcutRows { get; } = new();
 
     public Visibility ExportVisibility => CanExport ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UpdateDownloadVisibility =>
@@ -9419,12 +9637,22 @@ public partial class HelpViewModel : ObservableObject
     partial void OnCanExportChanged(bool value) => OnPropertyChanged(nameof(ExportVisibility));
     partial void OnClientUpdateUrlChanged(string value) => OnPropertyChanged(nameof(UpdateDownloadVisibility));
 
+    partial void OnShortcutFilterChanged(string value) => RefreshShortcutRows();
+
+    private void RefreshShortcutRows()
+    {
+        ShortcutRows.Clear();
+        foreach (var row in _shortcuts.GuideRows(ShortcutFilter))
+            ShortcutRows.Add(row);
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
         Error = null;
         var role = _session.User?.Role ?? "";
         CanExport = role is "owner" or "admin";
+        RefreshShortcutRows();
         try
         {
             if (!_api.IsOnline)

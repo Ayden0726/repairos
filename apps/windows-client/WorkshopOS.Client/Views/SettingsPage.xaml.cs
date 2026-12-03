@@ -38,6 +38,13 @@ public sealed partial class SettingsPage : Page
             return;
         }
 
+        if (string.Equals(_navSection, "roles", StringComparison.OrdinalIgnoreCase))
+        {
+            if (RolesSection.Visibility == Visibility.Visible)
+                RolesSection.StartBringIntoView();
+            return;
+        }
+
         if (string.Equals(_navSection, "backup", StringComparison.OrdinalIgnoreCase))
         {
             if (BackupRecoverySection.Visibility == Visibility.Visible)
@@ -120,5 +127,23 @@ public sealed partial class SettingsPage : Page
     {
         if (sender is Button { Tag: PersonRow person })
             await ViewModel.ActivatePersonCommand.ExecuteAsync(person);
+    }
+
+    private void SelectCustomRole_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: CustomRoleDto role })
+            ViewModel.SelectCustomRoleCommand.Execute(role);
+    }
+
+    private async void DuplicateCustomRole_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: CustomRoleDto role })
+            await ViewModel.DuplicateCustomRoleCommand.ExecuteAsync(role);
+    }
+
+    private async void DeleteCustomRole_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: CustomRoleDto role })
+            await ViewModel.DeleteCustomRoleCommand.ExecuteAsync(role);
     }
 }

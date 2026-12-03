@@ -406,6 +406,120 @@
         </StackPanel>
       </Border>
 
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Keyboard shortcuts" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap"
+                     Text="Remap function keys on this PC. Checkout (F9) and lock (F12) stay fixed so the till and shared counter behaviour cannot conflict." />
+          <ListView ItemsSource="{x:Bind ViewModel.ShortcutBindings, Mode=OneWay}" SelectionMode="None">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="vm:ShortcutBindingRow" xmlns:vm="using:WorkshopOS.Client.ViewModels">
+                <Grid ColumnSpacing="12" Padding="0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="140" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" SelectedIndex="{x:Bind KeyIndex, Mode=TwoWay}"
+                            Visibility="{x:Bind EditorVisibility}" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="F1" />
+                    <ComboBoxItem Content="F2" />
+                    <ComboBoxItem Content="F3" />
+                    <ComboBoxItem Content="F4" />
+                    <ComboBoxItem Content="F5" />
+                    <ComboBoxItem Content="F6" />
+                    <ComboBoxItem Content="F7" />
+                    <ComboBoxItem Content="F8" />
+                  </ComboBox>
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save shortcuts" Command="{x:Bind ViewModel.SaveShortcutBindingsCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Reset to defaults" Command="{x:Bind ViewModel.ResetShortcutBindingsCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="RolesSection"
+              Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.PeopleVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Roles &amp; permissions" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap"
+                     Text="Built-in roles are fixed. Create custom templates from a base role with extra grants or denials — you can only delegate permissions your account already has. The owner role cannot be edited." />
+          <TextBlock Text="Built-in roles" FontWeight="SemiBold" />
+          <ListView ItemsSource="{x:Bind ViewModel.RoleGuide, Mode=OneWay}" SelectionMode="None" MaxHeight="160">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:RoleInfoDto" xmlns:models="using:WorkshopOS.Client.Models">
+                <TextBlock TextWrapping="Wrap" Margin="0,4">
+                  <Run Text="{x:Bind Role}" FontWeight="SemiBold" />
+                  <Run Text=" — " />
+                  <Run Text="{x:Bind Summary}" />
+                </TextBlock>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <TextBlock Text="Custom role templates" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <ListView ItemsSource="{x:Bind ViewModel.CustomRoles, Mode=OneWay}" SelectionMode="None" MaxHeight="180">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:CustomRoleDto" xmlns:models="using:WorkshopOS.Client.Models">
+                <StackPanel Orientation="Horizontal" Spacing="8" Padding="0,4">
+                  <Button Content="{x:Bind Name}" Tag="{x:Bind}" Click="SelectCustomRole_Click"
+                          HorizontalContentAlignment="Left" BorderThickness="0" Background="Transparent" Padding="0" />
+                  <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                             Text="{x:Bind BaseRole}" />
+                  <Button Content="Duplicate" Tag="{x:Bind}" Click="DuplicateCustomRole_Click" Padding="8,2" />
+                  <Button Content="Delete" Tag="{x:Bind}" Click="DeleteCustomRole_Click" Padding="8,2" />
+                </StackPanel>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="New custom role" Command="{x:Bind ViewModel.BeginNewCustomRoleCommand}" />
+          </StackPanel>
+          <TextBox Header="Role name" Text="{x:Bind ViewModel.EditCustomRoleName, Mode=TwoWay}" />
+          <TextBox Header="Summary" Text="{x:Bind ViewModel.EditCustomRoleSummary, Mode=TwoWay}" TextWrapping="Wrap" />
+          <ComboBox Header="Base role" SelectedIndex="{x:Bind ViewModel.EditCustomRoleBaseIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="Counter" />
+            <ComboBoxItem Content="Technician" />
+            <ComboBoxItem Content="Admin" />
+            <ComboBoxItem Content="Manager" />
+            <ComboBoxItem Content="Inventory" />
+            <ComboBoxItem Content="Accounts" />
+            <ComboBoxItem Content="Trainee" />
+          </ComboBox>
+          <TextBlock Text="Extra grants / base denies" FontWeight="SemiBold" />
+          <ListView ItemsSource="{x:Bind ViewModel.PermissionEdits, Mode=OneWay}" SelectionMode="None" MaxHeight="220">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="vm:PermissionEditRow" xmlns:vm="using:WorkshopOS.Client.ViewModels">
+                <Grid ColumnSpacing="8" Padding="0,2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind Permission}" VerticalAlignment="Center" />
+                  <CheckBox Grid.Column="1" Content="Grant" IsChecked="{x:Bind GrantExtra, Mode=TwoWay}"
+                            IsEnabled="{x:Bind CanEdit}" />
+                  <CheckBox Grid.Column="2" Content="Deny" IsChecked="{x:Bind DenyBase, Mode=TwoWay}"
+                            IsEnabled="{x:Bind CanEdit}" />
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <Button Content="Save custom role" Command="{x:Bind ViewModel.SaveCustomRoleCommand}"
+                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
       <Border x:Name="PeopleSection"
               Background="{ThemeResource WorkshopSurfaceBrush}"
               BorderBrush="{ThemeResource WorkshopBorderBrush}"

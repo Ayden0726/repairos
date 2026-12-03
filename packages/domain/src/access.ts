@@ -44,6 +44,87 @@ export function permissionsForRole(role: Role): Permission[] {
   return (Object.keys(PERMISSIONS) as Permission[]).filter((permission) => can(role, permission));
 }
 
+export type PermissionOverrides = { grant: Permission[]; deny: Permission[] };
+
+const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+
+function uniquePermissions(values: Permission[]): Permission[] {
+  const seen = new Set<Permission>();
+  const out: Permission[] = [];
+  for (const value of values) {
+    if (!ALL_PERMISSIONS.includes(value) || seen.has(value)) continue;
+    seen.add(value);
+    out.push(value);
+  }
+  return out;
+}
+
+/** Parse employee-level override payload stored as `{ grant?, deny? }`. */
+export function parsePermissionOverrides(raw: unknown): PermissionOverrides {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { grant: [], deny: [] };
+  const grant = uniquePermissions(
+    Array.isArray((raw as { grant?: unknown }).grant)
+      ? ((raw as { grant: unknown[] }).grant.map((p) => String(p)) as Permission[])
+      : [],
+  );
+  const deny = uniquePermissions(
+    Array.isArray((raw as { deny?: unknown }).deny)
+      ? ((raw as { deny: unknown[] }).deny.map((p) => String(p)) as Permission[])
+      : [],
+  );
+  return { grant, deny };
+}
+
+/** Permissions the actor may delegate when editing roles or employee overrides. */
+export function delegatablePermissions(actorRole: Role): Permission[] {
+  if (actorRole === "owner") return ALL_PERMISSIONS;
+  return permissionsForRole(actorRole);
+}
+
+/** Effective permissions after applying explicit grant/deny on top of a base role. */
+export function effectivePermissions(baseRole: Role, overrides?: PermissionOverrides): Permission[] {
+  const base = new Set(permissionsForRole(baseRole));
+  for (const permission of overrides?.grant ?? []) base.add(permission);
+  for (const permission of overrides?.deny ?? []) base.delete(permission);
+  return ALL_PERMISSIONS.filter((permission) => base.has(permission));
+}
+
+/**
+ * Ensure an editor cannot grant permissions outside their authority or strip owner essentials.
+ * Managers and other roles without users.manage never reach this — callers enforce that first.
+ */
+export function assertPermissionOverridesAllowed(
+  actorRole: Role,
+  targetBaseRole: Role,
+  overrides: PermissionOverrides,
+  opts?: { targetIsOwner?: boolean },
+): void {
+  if (opts?.targetIsOwner) {
+    throw new Error("The owner account cannot use permission overrides.");
+  }
+  if (targetBaseRole === "owner") {
+    throw new Error("The owner role cannot be customised.");
+  }
+  const allowed = new Set(delegatablePermissions(actorRole));
+  for (const permission of overrides.grant) {
+    if (!allowed.has(permission)) {
+      throw new Error(`You cannot grant ${permission}.`);
+    }
+    if (can(targetBaseRole, permission)) {
+      throw new Error(`${permission} is already included in ${targetBaseRole}.`);
+    }
+  }
+  for (const permission of overrides.deny) {
+    if (!can(targetBaseRole, permission)) {
+      throw new Error(`${permission} is not part of ${targetBaseRole}.`);
+    }
+  }
+  const overlap = overrides.grant.filter((p) => overrides.deny.includes(p));
+  if (overlap.length > 0) {
+    throw new Error("A permission cannot be both granted and denied.");
+  }
+}
+
 /** Short counter-facing blurbs for the People settings screen. */
 export const ROLE_SUMMARY: Record<Role, string> = {
   owner: "Full access: pricing, people, Square, backups, reports, terms, notices, refurb seller details.",

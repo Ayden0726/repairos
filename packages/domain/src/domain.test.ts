@@ -10,6 +10,9 @@ import {
   applyMarkup,
   benchSeconds,
   can,
+  assertPermissionOverridesAllowed,
+  delegatablePermissions,
+  effectivePermissions,
   permissionsForRole,
   ROLE_SUMMARY,
   computeJobMoney,
@@ -318,5 +321,15 @@ describe("roles and permissions", () => {
     expect(can("owner", "notices.manage")).toBe(true);
     expect(can("admin", "notices.manage")).toBe(false);
     expect(can("manager", "notices.manage")).toBe(false);
+  });
+
+  it("applies grant/deny overrides within delegatable authority", () => {
+    expect(delegatablePermissions("admin")).not.toContain("backup.manage");
+    expect(() =>
+      assertPermissionOverridesAllowed("admin", "counter", { grant: ["backup.manage"], deny: [] }),
+    ).toThrow(/cannot grant/);
+    const effective = effectivePermissions("counter", { grant: ["reports.view"], deny: ["payments.take"] });
+    expect(effective).toContain("reports.view");
+    expect(effective).not.toContain("payments.take");
   });
 });

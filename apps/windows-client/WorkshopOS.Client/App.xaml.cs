@@ -18,6 +18,7 @@ public partial class App : Application
         sc.AddSingleton<IAppSettingsStore, AppSettingsStore>();
         sc.AddSingleton<IThemeService, ThemeService>();
         sc.AddSingleton<IUiPreferencesService, UiPreferencesService>();
+        sc.AddSingleton<IKeyboardShortcutsService, KeyboardShortcutsService>();
         sc.AddSingleton<OfflineQueueStore>();
         sc.AddSingleton<AuthSession>();
         sc.AddSingleton<NotificationCenter>();

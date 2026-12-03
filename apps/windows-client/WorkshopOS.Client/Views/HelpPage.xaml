@@ -70,25 +70,27 @@
       <Border Style="{StaticResource WorkshopCard}">
         <StackPanel Spacing="8">
           <TextBlock Text="Keyboard shortcuts" Style="{StaticResource WorkshopSectionTitle}" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Enter — Submit active form or sign in" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Escape — Close dialog or command palette" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+K — Global search / command palette" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+N — Create new record (context)" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+S — Save" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+P — Print" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+W — Close active record tab" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Ctrl+Tab — Switch record tabs" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F1 — Help" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F2 — Quick estimate" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F3 — New repair" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F4 — Point of Sale" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F6 — Inventory lookup" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F8 — Device pickup (desk lookup, payment, signature, handover)" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="Technicians — home / tech board open the bench job sheet; use Full ticket for quotes and payments." />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F9 — Checkout" />
-          <TextBlock Style="{StaticResource WorkshopBody}" Text="F12 — Lock workstation" />
+          <TextBox Header="Search shortcuts"
+                   PlaceholderText="e.g. pickup, POS, lock…"
+                   Text="{x:Bind ViewModel.ShortcutFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+          <ListView ItemsSource="{x:Bind ViewModel.ShortcutRows, Mode=OneWay}" SelectionMode="None" MaxHeight="320">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="services:ShortcutGuideRow"
+                            xmlns:services="using:WorkshopOS.Client.Services">
+                <StackPanel Spacing="2" Padding="0,4">
+                  <TextBlock>
+                    <Run Text="{x:Bind Binding}" FontWeight="SemiBold" />
+                    <Run Text=" — " />
+                    <Run Text="{x:Bind Label}" />
+                  </TextBlock>
+                  <TextBlock Text="{x:Bind Detail}" FontSize="12"
+                             Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
           <TextBlock Style="{StaticResource WorkshopCaption}"
-                     Text="Shortcuts respect permissions. Financial actions still require server authorisation." />
+                     Text="Overrides are per PC under Settings → Keyboard shortcuts. F9 checkout and F12 lock cannot move. Server authorisation still applies." />
         </StackPanel>
       </Border>
     </StackPanel>

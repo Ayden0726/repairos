@@ -16,6 +16,7 @@ public sealed partial class ShellPage : Page
     public ShellViewModel ViewModel { get; }
     private readonly BarcodeWedge _wedge = new();
     private readonly ApiClient _api;
+    private readonly IKeyboardShortcutsService _shortcuts;
     private CancellationTokenSource? _paletteSearchCts;
     private readonly List<GlobalSearchHitDto> _paletteHits = new();
 
@@ -23,6 +24,7 @@ public sealed partial class ShellPage : Page
     {
         ViewModel = App.Services.GetRequiredService<ShellViewModel>();
         _api = App.Services.GetRequiredService<ApiClient>();
+        _shortcuts = App.Services.GetRequiredService<IKeyboardShortcutsService>();
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += (_, _) => ViewModel.Stop();
@@ -374,39 +376,38 @@ public sealed partial class ShellPage : Page
             return;
         }
 
-        switch (e.Key)
+        if (_shortcuts.TryGetActionForKey(e.Key, out var action))
         {
-            case VirtualKey.F1:
+            RunShortcut(action);
+            e.Handled = true;
+        }
+    }
+
+    private void RunShortcut(ShortcutAction action)
+    {
+        switch (action)
+        {
+            case ShortcutAction.Help:
                 NavigateTag("help");
-                e.Handled = true;
                 break;
-            case VirtualKey.F2:
+            case ShortcutAction.QuickEstimate:
                 ContentFrame.Navigate(typeof(QuotesPage), "quick");
-                e.Handled = true;
                 break;
-            case VirtualKey.F3:
+            case ShortcutAction.NewRepair:
                 NavigateTag("new");
-                e.Handled = true;
                 break;
-            case VirtualKey.F4:
+            case ShortcutAction.PointOfSale:
+            case ShortcutAction.Checkout:
                 NavigateTag("pos");
-                e.Handled = true;
                 break;
-            case VirtualKey.F6:
+            case ShortcutAction.InventoryLookup:
                 NavigateTag("inventory");
-                e.Handled = true;
                 break;
-            case VirtualKey.F8:
+            case ShortcutAction.PickupDesk:
                 NavigateTag("pickup");
-                e.Handled = true;
                 break;
-            case VirtualKey.F9:
-                NavigateTag("pos");
-                e.Handled = true;
-                break;
-            case VirtualKey.F12:
+            case ShortcutAction.LockWorkstation:
                 ShowLockOverlay();
-                e.Handled = true;
                 break;
         }
     }
