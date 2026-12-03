@@ -675,15 +675,56 @@ export async function sendQuoteEmail(
     link,
   });
   const subject = `${shop.name} quote ${str(job.number)}`;
-  // No SMTP provider wired yet — record as simulated (same pattern as SMS without keys).
+  const { sendConfiguredEmail } = await import("./email-integration.js");
+  const delivery = await sendConfiguredEmail(db, {
+    to: str(customer.email),
+    subject,
+    text: body,
+  });
+  const status =
+    delivery.status === "sent"
+      ? "sent"
+      : delivery.status === "failed"
+        ? "failed"
+        : delivery.status === "queued"
+          ? "queued"
+          : "simulated";
   const messageId = id();
   await db.query(
     `INSERT INTO quote_messages(id, job_id, quote_id, channel, template_key, to_address, subject, body, status, provider_id, created_at, actor_id)
-     VALUES ($1,$2,$3,'email',$4,$5,$6,$7,'simulated',NULL,$8,$9)`,
-    [messageId, str(job.id), quote ? str(quote.id) : null, templateKey, str(customer.email), subject, body, nowIso(), actor.id],
+     VALUES ($1,$2,$3,'email',$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [
+      messageId,
+      str(job.id),
+      quote ? str(quote.id) : null,
+      templateKey,
+      str(customer.email),
+      subject,
+      body,
+      status,
+      delivery.providerId ?? null,
+      nowIso(),
+      actor.id,
+    ],
   );
-  await audit(db, actor.id, "quote.email", "job", str(job.id), { templateKey, to: str(customer.email), status: "simulated" });
-  return { id: messageId, status: "simulated", subject, body, to: str(customer.email) };
+  await audit(db, actor.id, "quote.email", "job", str(job.id), {
+    templateKey,
+    to: str(customer.email),
+    status,
+    reason: delivery.reason ?? null,
+  });
+  if (status === "failed") {
+    throw new HttpError(502, delivery.reason || "Email delivery failed.");
+  }
+  return {
+    id: messageId,
+    status,
+    subject,
+    body,
+    to: str(customer.email),
+    reason: delivery.reason ?? null,
+    providerId: delivery.providerId ?? null,
+  };
 }
 
 export async function createPublicEnquiry(

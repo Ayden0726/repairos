@@ -1059,6 +1059,14 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         gstRegistered: z.boolean(),
         gstRateBps: z.number().int().nonnegative(),
         defaultLabourCents: z.number().int().nonnegative(),
+        discountStacking: z
+          .object({
+            allowPercentWithFixed: z.boolean(),
+            allowPercentWithPromo: z.boolean(),
+            allowFixedWithPromo: z.boolean(),
+            maxDiscountLines: z.number().int().positive().max(20),
+          })
+          .optional(),
       })
       .parse(request.body);
     await updatePricing(db, user, body);
@@ -2147,8 +2155,14 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
   app.post("/api/jobs/:id/quote/discount", async (request) => {
     const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    const body = z.object({ description: z.string(), amountCents: z.number().int().positive() }).parse(request.body);
-    return addDiscount(db, user, params.id, body.description, body.amountCents);
+    const body = z
+      .object({
+        description: z.string(),
+        amountCents: z.number().int().positive(),
+        discountType: z.enum(["fixed", "percent", "promo"]).optional(),
+      })
+      .parse(request.body);
+    return addDiscount(db, user, params.id, body.description, body.amountCents, body.discountType);
   });
 
   app.delete("/api/jobs/:id/quote/lines/:lineId", async (request) => {

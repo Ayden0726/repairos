@@ -235,6 +235,7 @@ describe("iPhone 13 soft OLED acceptance", () => {
     for (const item of paid.json.checks.filter((item: { phase: string }) => item.phase === "post")) {
       expect((await api("POST", `/api/jobs/${job.json.id}/checks`, owner, { itemId: item.id, result: "pass" })).status).toBe(200);
     }
+    expect((await api("POST", `/api/jobs/${job.json.id}/status`, owner, { status: "testing" })).status).toBe(200);
     expect((await api("POST", `/api/jobs/${job.json.id}/ready`, owner, {})).status).toBe(200);
     const sms = await api("POST", `/api/jobs/${job.json.id}/messages`, owner, { template: "ready" });
     expect(sms.json.status).toBe("simulated");

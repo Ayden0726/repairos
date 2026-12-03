@@ -13,6 +13,8 @@ Environment: Linux cloud agent (PGlite in-memory). Windows client compile not av
 | `inventory-locations.test.ts` | pass |
 | `break-even.test.ts` | pass |
 | `public-api.test.ts` | pass |
+| `qc-gate-discounts.test.ts` | pass |
+| `acceptance.test.ts` (ready QC status) | pass |
 
 ## Coverage highlights
 
@@ -23,6 +25,8 @@ Environment: Linux cloud agent (PGlite in-memory). Windows client compile not av
 - Storage location seed + assign
 - Public website estimate/contact with integration token
 - Break-even math unit test
+- QC gate: post checks, testing status, authorised exception, handover guard
+- Discount stacking settings + employee financial limits; store credit audit + non-negative redeem
 
 ## Not verified here
 

@@ -100,39 +100,160 @@ export type OutboundEmail = {
   html?: string;
 };
 
+export type EmailSendResult = {
+  status: "sent" | "queued" | "simulated" | "failed";
+  reason?: string;
+  providerId?: string | null;
+  to?: string;
+  subject?: string;
+};
+
+function fromHeader(cfg: Stored) {
+  const email = cfg.fromEmail.trim();
+  const name = (cfg.fromName || "").trim();
+  return name ? `${name} <${email}>` : email;
+}
+
+async function sendViaResend(cfg: Stored, message: OutboundEmail): Promise<EmailSendResult> {
+  if (!cfg.apiKey) throw new HttpError(409, "API key required for Resend.");
+  if (!cfg.fromEmail) throw new HttpError(409, "From email is required for Resend.");
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${cfg.apiKey}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      from: fromHeader(cfg),
+      to: [message.to],
+      subject: message.subject,
+      text: message.text,
+      html: message.html ?? undefined,
+    }),
+  });
+  const text = await res.text();
+  let json: { id?: string; message?: string } = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    /* non-JSON */
+  }
+  if (!res.ok) {
+    return {
+      status: "failed",
+      reason: json.message || `Resend HTTP ${res.status}`,
+      to: message.to,
+      subject: message.subject,
+    };
+  }
+  return {
+    status: "sent",
+    providerId: json.id ?? null,
+    to: message.to,
+    subject: message.subject,
+  };
+}
+
+async function sendViaSendgrid(cfg: Stored, message: OutboundEmail): Promise<EmailSendResult> {
+  if (!cfg.apiKey) throw new HttpError(409, "API key required for SendGrid.");
+  if (!cfg.fromEmail) throw new HttpError(409, "From email is required for SendGrid.");
+  const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${cfg.apiKey}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      personalizations: [{ to: [{ email: message.to }] }],
+      from: { email: cfg.fromEmail, name: cfg.fromName || undefined },
+      subject: message.subject,
+      content: [
+        { type: "text/plain", value: message.text },
+        ...(message.html ? [{ type: "text/html", value: message.html }] : []),
+      ],
+    }),
+  });
+  if (res.status >= 200 && res.status < 300) {
+    return {
+      status: "sent",
+      providerId: res.headers.get("x-message-id"),
+      to: message.to,
+      subject: message.subject,
+    };
+  }
+  const errText = await res.text();
+  return {
+    status: "failed",
+    reason: errText.slice(0, 240) || `SendGrid HTTP ${res.status}`,
+    to: message.to,
+    subject: message.subject,
+  };
+}
+
+async function sendViaSmtp(cfg: Stored, message: OutboundEmail): Promise<EmailSendResult> {
+  if (!cfg.smtpHost || !cfg.fromEmail) {
+    throw new HttpError(409, "SMTP host and from address are required.");
+  }
+  try {
+    // Optional dependency — workshops that need SMTP should install nodemailer.
+    const nodemailer = await import("nodemailer").catch(() => null);
+    if (!nodemailer) {
+      return {
+        status: "queued",
+        reason:
+          "SMTP is configured but the nodemailer package is not installed on this server. Install nodemailer or use Resend/SendGrid.",
+        to: message.to,
+        subject: message.subject,
+      };
+    }
+    const transporter = nodemailer.createTransport({
+      host: cfg.smtpHost,
+      port: Number(cfg.smtpPort || 587),
+      secure: Number(cfg.smtpPort || 587) === 465,
+      auth: cfg.smtpUser
+        ? {
+            user: cfg.smtpUser,
+            pass: cfg.smtpPassword || "",
+          }
+        : undefined,
+    });
+    const info = await transporter.sendMail({
+      from: fromHeader(cfg),
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+    return {
+      status: "sent",
+      providerId: String(info.messageId || ""),
+      to: message.to,
+      subject: message.subject,
+    };
+  } catch (err) {
+    return {
+      status: "failed",
+      reason: err instanceof Error ? err.message : "SMTP send failed",
+      to: message.to,
+      subject: message.subject,
+    };
+  }
+}
+
 /** Attempt real delivery when configured; otherwise record simulated status. */
-export async function sendConfiguredEmail(db: Db, message: OutboundEmail) {
+export async function sendConfiguredEmail(db: Db, message: OutboundEmail): Promise<EmailSendResult> {
   await assertNotTrainingBlocked(db, "email");
   const cfg = await setting<Stored>(db, "email_provider", DEFAULTS);
   if (!cfg.enabled || cfg.provider === "none") {
     if (!cfg.simulateWhenUnconfigured) {
       throw new HttpError(409, "Email is not configured. Set a provider in Settings → Communications.");
     }
-    return { status: "simulated" as const, reason: "Email provider not configured" };
+    return { status: "simulated", reason: "Email provider not configured", to: message.to, subject: message.subject };
   }
 
-  if (cfg.provider === "smtp") {
-    // Nodemailer may not be a dependency — document verification requirement.
-    if (!cfg.smtpHost || !cfg.fromEmail) {
-      throw new HttpError(409, "SMTP host and from address are required.");
-    }
-    return {
-      status: "queued" as const,
-      reason: "SMTP delivery adapter is configured but requires nodemailer/runtime verification on the workshop server.",
-      to: message.to,
-      subject: message.subject,
-    };
-  }
+  if (cfg.provider === "resend") return sendViaResend(cfg, message);
+  if (cfg.provider === "sendgrid") return sendViaSendgrid(cfg, message);
+  if (cfg.provider === "smtp") return sendViaSmtp(cfg, message);
 
-  if (cfg.provider === "resend" || cfg.provider === "sendgrid") {
-    if (!cfg.apiKey) throw new HttpError(409, "API key required for this email provider.");
-    return {
-      status: "queued" as const,
-      reason: `${cfg.provider} adapter configured — live send requires network egress and provider verification.`,
-      to: message.to,
-      subject: message.subject,
-    };
-  }
-
-  return { status: "simulated" as const, reason: "Unknown provider" };
+  return { status: "simulated", reason: "Unknown provider", to: message.to, subject: message.subject };
 }

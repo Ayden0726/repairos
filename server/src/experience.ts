@@ -222,25 +222,116 @@ export async function takeDeposit(
   return { paymentId, amountCents, method: method || "cash" };
 }
 
+/** Normalise AU-ish phones for duplicate matching (digits only; drop leading 61 → 0). */
+export function normalizeCustomerPhone(raw: string): string {
+  let digits = String(raw || "").replace(/\D+/g, "");
+  if (digits.startsWith("61") && digits.length >= 11) digits = `0${digits.slice(2)}`;
+  if (digits.startsWith("0") && digits.length === 10) return digits;
+  return digits;
+}
+
+export function normalizeCustomerEmail(raw: string): string {
+  return String(raw || "").trim().toLowerCase();
+}
+
+/**
+ * Suggest possible duplicate customers using normalised phone / email.
+ * Does not auto-merge — staff must confirm keep/merge ids.
+ */
+export async function findDuplicateCustomers(db: Db, actor: Actor, customerId?: string) {
+  assertCan(actor, "jobs.edit");
+  const rows = await many(db, `SELECT id, name, phone, email, created_at FROM customers ORDER BY name LIMIT 2000`);
+  const byPhone = new Map<string, typeof rows>();
+  const byEmail = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const phone = normalizeCustomerPhone(str(row.phone));
+    const email = normalizeCustomerEmail(str(row.email));
+    if (phone.length >= 8) {
+      const list = byPhone.get(phone) ?? [];
+      list.push(row);
+      byPhone.set(phone, list);
+    }
+    if (email.includes("@")) {
+      const list = byEmail.get(email) ?? [];
+      list.push(row);
+      byEmail.set(email, list);
+    }
+  }
+
+  const groups: {
+    key: string;
+    reason: "phone" | "email";
+    customers: { id: string; name: string; phone: string; email: string; createdAt: string }[];
+  }[] = [];
+
+  const pushGroup = (key: string, reason: "phone" | "email", list: typeof rows) => {
+    if (list.length < 2) return;
+    if (customerId && !list.some((r) => str(r.id) === customerId)) return;
+    groups.push({
+      key: `${reason}:${key}`,
+      reason,
+      customers: list.map((r) => ({
+        id: str(r.id),
+        name: str(r.name),
+        phone: str(r.phone),
+        email: str(r.email),
+        createdAt: str(r.created_at),
+      })),
+    });
+  };
+
+  for (const [key, list] of byPhone) pushGroup(key, "phone", list);
+  for (const [key, list] of byEmail) pushGroup(key, "email", list);
+
+  return { groups, count: groups.length };
+}
+
 export async function mergeCustomers(db: Db, actor: Actor, keepId: string, mergeId: string) {
   assertCan(actor, "users.manage");
   if (keepId === mergeId) throw new HttpError(400, "Pick two different customers.");
   const keep = await one(db, `SELECT * FROM customers WHERE id = $1`, [keepId]);
   const merge = await one(db, `SELECT * FROM customers WHERE id = $1`, [mergeId]);
   if (!keep || !merge) throw new HttpError(404, "Customer not found.");
+
+  // Soft safeguard: require at least one matching normalised contact field, or identical names.
+  const keepPhone = normalizeCustomerPhone(str(keep.phone));
+  const mergePhone = normalizeCustomerPhone(str(merge.phone));
+  const keepEmail = normalizeCustomerEmail(str(keep.email));
+  const mergeEmail = normalizeCustomerEmail(str(merge.email));
+  const phoneMatch = keepPhone && mergePhone && keepPhone === mergePhone;
+  const emailMatch = keepEmail.includes("@") && keepEmail === mergeEmail;
+  const nameMatch =
+    str(keep.name).trim().toLowerCase() === str(merge.name).trim().toLowerCase() &&
+    str(keep.name).trim().length >= 3;
+  if (!phoneMatch && !emailMatch && !nameMatch) {
+    throw new HttpError(
+      409,
+      "Those customers do not share a matching phone, email, or name. Confirm they are the same person before merging.",
+    );
+  }
+
   await db.tx(async (tx) => {
     await tx.query(`UPDATE jobs SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]);
     await tx.query(`UPDATE payments SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]);
-    await tx.query(`UPDATE appointments SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]);
+    await tx.query(`UPDATE appointments SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
     await tx.query(`UPDATE store_credit SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
+    await tx.query(`UPDATE pos_sales SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
+    await tx.query(`UPDATE invoices SET customer_id = $2 WHERE customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
+    await tx.query(`UPDATE refurbished_devices SET seller_customer_id = $2 WHERE seller_customer_id = $1`, [mergeId, keepId]).catch(() => undefined);
     const phone = str(keep.phone) || str(merge.phone);
     const email = str(keep.email) || str(merge.email);
-    const notes = [str(keep.notes), str(merge.notes), `Merged from ${str(merge.name)}`].filter(Boolean).join("\n");
+    const notes = [str(keep.notes), str(merge.notes), `Merged from ${str(merge.name)} (${mergeId})`].filter(Boolean).join("\n");
     await tx.query(`UPDATE customers SET phone = $2, email = $3, notes = $4 WHERE id = $1`, [keepId, phone, email, notes]);
     await tx.query(`DELETE FROM customers WHERE id = $1`, [mergeId]);
   });
-  await audit(db, actor.id, "customer.merge", "customer", keepId, { merged: mergeId, name: str(merge.name) });
-  return { id: keepId };
+  await audit(db, actor.id, "customer.merge", "customer", keepId, {
+    merged: mergeId,
+    name: str(merge.name),
+    phoneMatch,
+    emailMatch,
+    nameMatch,
+  });
+  return { id: keepId, mergedId: mergeId };
 }
 
 export async function accountingExport(db: Db, actor: Actor, fromDay?: string, toDay?: string) {

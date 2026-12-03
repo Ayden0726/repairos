@@ -751,14 +751,18 @@ export async function updatePricing(
     gstRateBps: number;
     defaultLabourCents: number;
     defaultMarkupBps?: number;
+    discountStacking?: import("./util.js").DiscountStackingRules;
   },
 ) {
   assertCan(actor, "pricing.manage");
   if (input.defaultLabourCents < 0) throw new HttpError(400, "Labour cannot be negative.");
+  const current = await setting(db, "pricing", DEFAULT_PRICING);
   const saved = {
+    ...current,
     ...input,
     defaultMarkupBps: input.defaultMarkupBps ?? input.shopMarkupBps,
     shopMarkupBps: input.shopMarkupBps,
+    discountStacking: input.discountStacking ?? current.discountStacking,
   };
   await putSetting(db, "pricing", saved);
   await audit(db, actor.id, "pricing.update", "settings", "pricing", saved);
@@ -900,20 +904,35 @@ export async function scanQuotePart(
   });
 }
 
-export async function addDiscount(db: Db, actor: Actor, jobId: string, description: string, amountCents: number) {
-  if (!Number.isInteger(amountCents) || amountCents <= 0) throw new HttpError(400, "Enter the discount in cents.");
+export async function addDiscount(
+  db: Db,
+  actor: Actor,
+  jobId: string,
+  description: string,
+  amountCents: number,
+  discountType?: "fixed" | "percent" | "promo",
+) {
+  const { assertDiscountAllowed, formatDiscountDescription } = await import("./discount-rules.js");
   return db.tx(async (tx) => {
     const job = await lockJob(tx, jobId);
     const quote = await ensureDraft(tx, str(job.id));
+    const kind = discountType ?? "fixed";
+    await assertDiscountAllowed(tx, actor, str(quote.id), amountCents, kind);
+    const labelled = formatDiscountDescription(kind, description);
     await tx.query(
       `INSERT INTO quote_lines(id, quote_id, kind, description, qty, unit_cents, gst_treatment, position)
        VALUES ($1,$2,'discount',$3,1,$4,'inclusive',0)`,
-      [id(), str(quote.id), description.trim() || "Discount", -amountCents],
+      [id(), str(quote.id), labelled, -amountCents],
     );
     const lines = await resequence(tx, str(quote.id));
     const pricing = await setting(tx, "pricing", DEFAULT_PRICING);
-    const totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
-    await audit(tx, actor.id, "quote.discount", "quote", str(quote.id), { amountCents });
+    let totals;
+    try {
+      totals = quoteTotals(lines, pricing.gstRegistered, pricing.gstRateBps);
+    } catch {
+      throw new HttpError(409, "That discount would exceed the quote total.");
+    }
+    await audit(tx, actor.id, "quote.discount", "quote", str(quote.id), { amountCents, kind });
     return totals;
   });
 }
@@ -1668,28 +1687,42 @@ export async function posPay(db: Db, actor: Actor, saleId: string, method: strin
 
 export async function issueStoreCredit(db: Db, actor: Actor, customerId: string, amountCents: number, note: string, key: string | undefined) {
   assertCan(actor, "refunds.manage");
+  if (!Number.isInteger(amountCents) || amountCents <= 0) throw new HttpError(400, "Issue a positive credit amount.");
   return withKey(db, key, async (tx) => {
     await one(tx, `SELECT id FROM customers WHERE id = $1 FOR UPDATE`, [customerId]);
     const creditId = id();
+    const at = nowIso();
     await tx.query(
       `INSERT INTO store_credit(id, customer_id, amount_cents, note, idempotency_key, actor_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [creditId, customerId, amountCents, note, key, actor.id, nowIso()],
+      [creditId, customerId, amountCents, note, key, actor.id, at],
     );
+    await audit(tx, actor.id, "store_credit.issue", "customer", customerId, { creditId, amountCents, note });
     return { id: creditId };
   });
 }
 
 export async function redeemStoreCredit(db: Db, actor: Actor, customerId: string, amountCents: number, invoiceId: string | null, key: string | undefined) {
   assertCan(actor, "payments.take");
+  if (!Number.isInteger(amountCents) || amountCents <= 0) throw new HttpError(400, "Enter a positive redeem amount.");
   return withKey(db, key, async (tx) => {
     await one(tx, `SELECT id FROM customers WHERE id = $1 FOR UPDATE`, [customerId]);
     const balance = await one<{ amount: number }>(tx, `SELECT COALESCE(SUM(amount_cents),0)::int AS amount FROM store_credit WHERE customer_id = $1`, [customerId]);
-    if (amountCents <= 0 || amountCents > num(balance?.amount)) throw new HttpError(409, "That is more store credit than the customer has.");
+    const available = num(balance?.amount);
+    if (amountCents > available) throw new HttpError(409, "That is more store credit than the customer has.");
+    const rowId = id();
+    const at = nowIso();
     await tx.query(
       `INSERT INTO store_credit(id, customer_id, amount_cents, note, idempotency_key, invoice_id, actor_id, created_at) VALUES ($1,$2,$3,'Redeemed',$4,$5,$6,$7)`,
-      [id(), customerId, -amountCents, key, invoiceId, actor.id, nowIso()],
+      [rowId, customerId, -amountCents, key, invoiceId, actor.id, at],
     );
-    return { redeemed: amountCents, balanceCents: num(balance?.amount) - amountCents };
+    await audit(tx, actor.id, "store_credit.redeem", "customer", customerId, {
+      amountCents,
+      balanceBefore: available,
+      balanceAfter: available - amountCents,
+      invoiceId,
+      rowId,
+    });
+    return { redeemed: amountCents, balanceCents: available - amountCents };
   });
 }
 
@@ -1975,13 +2008,16 @@ export async function markReady(db: Db, actor: Actor, jobId: string, exceptionRe
   }
   return db.tx(async (tx) => {
     const job = await lockJob(tx, jobId);
+    const status = str(job.status);
+    if (status !== "testing" && !exceptionReason?.trim()) {
+      throw new HttpError(409, "Move the job to QC / testing before marking ready, or record an authorised exception.");
+    }
     const items = await many(tx, `SELECT * FROM checklist_items WHERE job_id = $1 AND phase = 'post'`, [str(job.id)]);
-    const blocked = items.filter((item) => item.result !== "pass" && item.result !== "na");
-    if (blocked.length > 0 || items.length === 0) {
-      if (!exceptionReason?.trim()) throw new HttpError(409, "Finish the post-repair checks, or record an authorised exception.");
-      assertCan(actor, "checklist.exception");
-      await tx.query(`UPDATE jobs SET ready_exception = $2 WHERE id = $1`, [str(job.id), exceptionReason.trim()]);
-      await audit(tx, actor.id, "checklist.exception", "job", str(job.id), { exceptionReason });
+    const { assertPostQcAllowsProgress, auditQcException, summarisePostQc } = await import("./qc-gate.js");
+    assertPostQcAllowsProgress(items, exceptionReason, actor, "ready");
+    const summary = summarisePostQc(items);
+    if (exceptionReason?.trim()) {
+      await auditQcException(tx, actor, str(job.id), exceptionReason.trim(), "ready", summary);
     }
     const at = nowIso();
     await tx.query(`UPDATE jobs SET status = 'ready_for_pickup', next_action = $2, updated_at = $3 WHERE id = $1`, [
@@ -2062,6 +2098,12 @@ export async function handover(db: Db, actor: Actor, jobId: string, input: { col
   return db.tx(async (tx) => {
     const job = await lockJob(tx, jobId);
     if (str(job.status) !== "ready_for_pickup") throw new HttpError(409, "The device is not ready for pickup.");
+    const exception = job.ready_exception ? str(job.ready_exception) : "";
+    if (!exception) {
+      const items = await many(tx, `SELECT * FROM checklist_items WHERE job_id = $1 AND phase = 'post'`, [str(job.id)]);
+      const { assertPostQcAllowsProgress } = await import("./qc-gate.js");
+      assertPostQcAllowsProgress(items, undefined, actor, "collected");
+    }
     const { jobMoney } = await import("./readmodel.js");
     const finance = await jobMoney(tx, job);
     const due = finance.money.repairDueCents + finance.money.diagnosticDueCents;

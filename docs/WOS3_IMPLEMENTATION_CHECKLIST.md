@@ -35,8 +35,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Breadcrumbs (section › page › detail in header chrome)
 
 ## 4. Operating modes
-- [~] Settings: home / small / retail / multi-location + module toggles
-- [~] Enforce module visibility in nav without overriding permissions (Shell `ModuleNav` + `RoleAccess`; settings save → refresh pending)
+- [x] Settings: home / small / retail / multi-location + module toggles
+- [x] Enforce module visibility in nav without overriding permissions (Shell `ModuleNav`; RBAC unchanged server-side)
 
 ## 5–13. Employees, login, RBAC, approvals, profile
 - [x] Personal employee schema + create/reset/setup APIs
@@ -74,7 +74,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Kanban repair board (JobsPage board/table toggle; allowed transitions only)
 - [x] Intake wizard redesign (7-step New Ticket: customer → device → fault → condition → quote/fee → terms → create)
 - [ ] Technician full-screen job sheet
-- [ ] QC gate enforcement polish
+- [x] QC gate enforcement polish
 - [ ] Pickup streamlining
 
 ## 33–36. POS, Square, portal payments, cash
@@ -102,8 +102,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 53–57. Expenses, finance, goals, ops reports, credit/promos
 - [~] Owner hub / expenses exist
 - [x] Break-even calculator API + Settings UI (owner-only; estimates labelled)
-- [ ] Store credit audit polish
-- [ ] Discount stacking rules
+- [x] Store credit audit polish
+- [x] Discount stacking rules
 
 ## 58–62. Hardware, workstations, settings, setup wizard, AU config
 - [~] Print centre / printers exist
@@ -134,6 +134,6 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Update UX
 - [ ] UX timing validation on Windows
 - [ ] Visual QA screenshots
-- [~] Expanded automated tests (employees, portal deposit)
+- [~] Expanded automated tests (employees, portal deposit, QC gate, discount stacking)
 - [x] Migration guide for personal accounts (`docs/PERSONAL_ACCOUNT_MIGRATION.md`)
 - [ ] Final delivery package
