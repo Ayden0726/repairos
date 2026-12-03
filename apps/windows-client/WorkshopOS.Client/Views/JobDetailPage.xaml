@@ -85,6 +85,13 @@
                 </StackPanel>
                 <TextBox IsReadOnly="True" Header="Customer portal URL" Text="{x:Bind ViewModel.PortalUrl, Mode=OneWay}"
                          PlaceholderText="Approve quote + confirm deposit on their phone" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Open customer display" Command="{x:Bind ViewModel.CustomerDisplayCommand}"
+                          ToolTipService.ToolTip="Counter tablet: quote, totals, payment, terms — short-lived" />
+                  <Button Content="Clear display" Command="{x:Bind ViewModel.ClearCustomerDisplayCommand}" />
+                </StackPanel>
+                <TextBox IsReadOnly="True" Header="Customer display URL" Text="{x:Bind ViewModel.CustomerDisplayUrl, Mode=OneWay}"
+                         PlaceholderText="Restricted customer-facing session" />
                 <TextBox IsReadOnly="True" Header="Public wait page (QR / SMS)" Text="{x:Bind ViewModel.WaitPageUrl, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind ViewModel.OfflineHint, Mode=OneWay}" FontSize="12"
                            Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
@@ -415,6 +422,14 @@
                     BorderThickness="1" CornerRadius="10" Padding="12">
               <StackPanel Spacing="8">
                 <TextBlock Text="Payments / handover" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Open customer display" Command="{x:Bind ViewModel.CustomerDisplayCommand}"
+                          Style="{StaticResource AccentButtonStyle}"
+                          ToolTipService.ToolTip="Show quote totals and payment status on the customer screen" />
+                  <Button Content="Clear display" Command="{x:Bind ViewModel.ClearCustomerDisplayCommand}" />
+                </StackPanel>
+                <TextBox IsReadOnly="True" Header="Customer display URL" Text="{x:Bind ViewModel.CustomerDisplayUrl, Mode=OneWay}"
+                         PlaceholderText="Restricted customer-facing session" />
                 <Button Content="Take diagnostic fee" Command="{x:Bind ViewModel.DiagnosticPayCommand}"
                         ToolTipService.ToolTip="Uses the diagnostic fee configured in Settings → Pricing" />
                 <StackPanel Orientation="Horizontal" Spacing="8">

@@ -840,6 +840,10 @@ public sealed class ApiClient
         GetAsync<WeeklyReportDto>($"/api/reports/weekly?days={days}");
     public Task<CustomerPortalDto> CreateCustomerPortalAsync(string jobId) =>
         PostAsync<CustomerPortalDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/customer-portal", new { });
+    public Task<CustomerDisplayDto> CreateCustomerDisplayAsync(string jobId) =>
+        PostAsync<CustomerDisplayDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/customer-display", new { });
+    public Task ClearCustomerDisplayAsync(string jobId) =>
+        PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/customer-display/clear", new { });
     public Task<BackupListDto> GetBackupsAsync() => GetAsync<BackupListDto>("/api/backups");
     public Task<BackupScheduleDto> GetBackupScheduleAsync() => GetAsync<BackupScheduleDto>("/api/backup/schedule");
     public Task SaveBackupScheduleAsync(bool enabled, int everyHours, string copyToPath) =>

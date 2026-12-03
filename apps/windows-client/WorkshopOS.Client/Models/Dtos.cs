@@ -2216,6 +2216,16 @@ public sealed class CustomerPortalDto
     [JsonPropertyName("expiresAt")] public string ExpiresAt { get; set; } = "";
 }
 
+public sealed class CustomerDisplayDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("token")] public string Token { get; set; } = "";
+    [JsonPropertyName("expiresAt")] public string ExpiresAt { get; set; } = "";
+    [JsonPropertyName("ttlSeconds")] public int TtlSeconds { get; set; }
+    [JsonPropertyName("qrDataUrl")] public string? QrDataUrl { get; set; }
+}
+
 public sealed class BackupListDto
 {
     [JsonPropertyName("backups")] public List<BackupRowDto> Backups { get; set; } = new();

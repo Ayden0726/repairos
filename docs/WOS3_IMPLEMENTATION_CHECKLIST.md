@@ -93,7 +93,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Duplicate merge
 - [ ] Signature capture redesign
 - [x] Customer display mode (`/d/:token` short-lived tablet sessions)
-- [ ] Real email provider wiring
+- [~] Real email provider wiring (SMTP/Resend/Sendgrid settings API; live adapter verification pending)
 - [~] Notification centre read/unread + mark-all API
 - [x] Website integration settings API + public estimate/contact/refurb endpoints + contract doc
 
@@ -106,7 +106,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 58–62. Hardware, workstations, settings, setup wizard, AU config
 - [~] Print centre / printers exist
 - [~] Workstation profiles API (owner/front_counter/bench/inventory/kiosk)
-- [ ] Searchable settings categories
+- [x] Searchable settings categories (filter box on Settings page)
 - [ ] First-run wizard refresh
 - [~] AUD / Brisbane / ABN / GST settings exist
 - [x] Hardware setup guide documented (verification pending on real devices)

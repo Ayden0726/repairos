@@ -38,6 +38,33 @@ public sealed partial class SettingsPage : Page
         PeopleSection.StartBringIntoView();
     }
 
+    private void SettingsSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var q = (SettingsSearchBox.Text ?? "").Trim();
+        if (SettingsScroller.Content is not Panel root) return;
+        foreach (var child in root.Children)
+        {
+            if (child is not Border border) continue;
+            if (border.Child is not Panel inner) continue;
+            var title = inner.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? "";
+            var hay = $"{title} {CollectText(inner)}".ToLowerInvariant();
+            border.Visibility = string.IsNullOrWhiteSpace(q) || hay.Contains(q.ToLowerInvariant())
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private static string CollectText(Panel panel)
+    {
+        var bits = new List<string>();
+        foreach (var child in panel.Children)
+        {
+            if (child is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text)) bits.Add(tb.Text);
+            else if (child is Panel nested) bits.Add(CollectText(nested));
+        }
+        return string.Join(' ', bits);
+    }
+
     private void Pin_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.Pin = PinBox.Password;
     private void PinConfirm_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.PinConfirm = PinConfirmBox.Password;
     private void NewPassword_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.NewPassword = NewPasswordBox.Password;

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.Services;
 using WorkshopOS.Client.Views;
@@ -2300,6 +2301,7 @@ public partial class JobDetailViewModel : ObservableObject
     public ObservableCollection<string> SmsLines { get; } = new();
     [ObservableProperty] private string photoCompareHeader = "";
     [ObservableProperty] private string portalUrl = "";
+    [ObservableProperty] private string customerDisplayUrl = "";
     [ObservableProperty] private string smsStatusHint = "";
     [ObservableProperty] private string timerText = "No bench timer on this ticket.";
     [ObservableProperty] private string familyVisitText = "";
@@ -3187,6 +3189,35 @@ public partial class JobDetailViewModel : ObservableObject
             var portal = await _api.CreateCustomerPortalAsync(JobId);
             PortalUrl = portal.Url;
             Info = "Customer portal ready — approve quote + confirm deposit on their phone.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CustomerDisplayAsync()
+    {
+        try
+        {
+            var display = await _api.CreateCustomerDisplayAsync(JobId);
+            CustomerDisplayUrl = display.Url;
+            Info = $"Customer display open · expires in ~{Math.Max(1, display.TtlSeconds / 60)} min (quote, totals, payment, terms).";
+            if (Uri.TryCreate(display.Url, UriKind.Absolute, out var uri))
+            {
+                try { await Launcher.LaunchUriAsync(uri); }
+                catch { /* URL still shown for tablet QR / copy */ }
+            }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ClearCustomerDisplayAsync()
+    {
+        try
+        {
+            await _api.ClearCustomerDisplayAsync(JobId);
+            CustomerDisplayUrl = "";
+            Info = "Customer display cleared.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

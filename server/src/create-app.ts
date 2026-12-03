@@ -4172,6 +4172,32 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return web.saveWebsiteIntegration(db, user, body);
   });
 
+  app.get("/api/email-settings", async (request) => {
+    await actor(request);
+    const email = await import("./email-integration.js");
+    return email.getEmailSettings(db);
+  });
+
+  app.put("/api/email-settings", async (request) => {
+    const user = await actor(request);
+    const email = await import("./email-integration.js");
+    const body = z
+      .object({
+        enabled: z.boolean().optional(),
+        provider: z.enum(["smtp", "resend", "sendgrid", "none"]).optional(),
+        fromName: z.string().optional(),
+        fromEmail: z.string().optional(),
+        smtpHost: z.string().optional(),
+        smtpPort: z.number().int().optional(),
+        smtpUser: z.string().optional(),
+        smtpPassword: z.string().optional(),
+        apiKey: z.string().optional(),
+        simulateWhenUnconfigured: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return email.saveEmailSettings(db, user, body);
+  });
+
   app.get("/api/workstations", async (request) => {
     await actor(request);
     const ws = await import("./workstations.js");

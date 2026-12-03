@@ -77,6 +77,8 @@ Staff app is the **WinUI 3 Windows client**. Jobs, stock, and money live on the 
 
 - **Signing** `/c/:token` — Intake / quote / pickup; sign or approve/decline; single-use.
 - **Status** `/s/:token` — Status, next step, ETA, photos — never prices.
+- **Portal** `/p/:token` — Phone link for quote approve + deposit confirmation (longer lived).
+- **Customer display** `/d/:token` — Counter tablet / secondary screen for one job: quote review, totals, payment status, terms + signature. Short-lived (~15 min); staff open/clear from Quote builder or ticket Payments. No staff UI, wholesale costs, other customers, or admin controls. Cleared when signed or when staff finishes.
 - Prefer HTTPS for SMS links (`CUSTOMER_HOST` can lock customer routes to that host).
 
 ## Notifications and ops

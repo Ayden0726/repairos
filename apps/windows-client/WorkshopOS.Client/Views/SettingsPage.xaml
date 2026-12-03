@@ -10,6 +10,10 @@
                    Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
       </StackPanel>
 
+      <TextBox x:Name="SettingsSearchBox" Header="Search settings"
+               PlaceholderText="e.g. Square, training, printers, employees…"
+               TextChanged="SettingsSearch_TextChanged" />
+
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopSuccessBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
 

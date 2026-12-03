@@ -8,6 +8,7 @@
 - **Employees v3:** personal accounts, temporary passwords, forced setup, reset password/PIN APIs + tests.
 - **Security:** portal deposits no longer auto-confirm; pending staff confirmation; DPAPI-protected access tokens; login Enter-to-submit + busy guard.
 - **Quotes:** dedicated `QuoteBuilderViewModel`; diagnostic fee from settings (not hardcoded A$30).
+- **Customer display:** short-lived `/d/:token` counter tablet view (quote, totals, payment status, terms/sign); staff open/clear from Quote builder and Payments; no wholesale or staff UI.
 - **Operating modes:** `/api/business-mode` for home / small / retail / multi-location module toggles.
 
 ## 2.4.0 — Quote Desk (2026-12-03)

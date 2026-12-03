@@ -238,6 +238,17 @@
               <Button Content="Reissue" Command="{x:Bind ViewModel.ReissueQuoteCommand}" HorizontalAlignment="Stretch" />
             </StackPanel>
 
+            <TextBlock Text="Customer display" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <StackPanel Spacing="6">
+              <Button Content="Open customer display" Command="{x:Bind ViewModel.CustomerDisplayCommand}"
+                      Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
+                      ToolTipService.ToolTip="Short-lived tablet view: quote, totals, payment status, terms — no staff UI" />
+              <Button Content="Clear customer display" Command="{x:Bind ViewModel.ClearCustomerDisplayCommand}"
+                      HorizontalAlignment="Stretch" />
+              <TextBox IsReadOnly="True" Header="Display URL" Text="{x:Bind ViewModel.CustomerDisplayUrl, Mode=OneWay}"
+                       PlaceholderText="Opens on the customer screen" />
+            </StackPanel>
+
             <TextBlock Text="Payments" FontWeight="SemiBold" Margin="0,4,0,0" />
             <StackPanel Spacing="8">
               <TextBox Header="Deposit $" Text="{x:Bind ViewModel.DepositAmount, Mode=TwoWay}" />

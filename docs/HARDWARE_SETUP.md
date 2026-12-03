@@ -11,7 +11,7 @@ Workshop OS supports common workshop peripherals. **Support is not claimed as ve
 | Label printer | Repair labels, inventory / bin labels | Barcode payloads use Workshop job/part formats |
 | USB barcode scanner | Keyboard-wedge | Client `BarcodeWedge` distinguishes rapid scan bursts |
 | Square Terminal | Card payments | Pair per workstation; never simulate confirmed payments in production |
-| Customer display / tablet | Quote review, signature | Restricted customer-facing session — no staff UI |
+| Customer display / tablet | Quote review, signature | Staff: **Open customer display** on Quote builder or Payments → `/d/:token` (≈15 min). Clear when done. No staff UI |
 | Signature tablet / touchscreen | Terms acceptance | Stored with terms version |
 
 ## Workstation profiles
