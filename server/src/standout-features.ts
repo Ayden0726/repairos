@@ -440,11 +440,13 @@ export async function reissueQuote(db: Db, actor: Actor, jobId: string) {
   if (!old) throw new HttpError(409, "There is no quote to reissue.");
   const oldLines = await many(db, `SELECT * FROM quote_lines WHERE quote_id = $1 ORDER BY position`, [str(old.id)]);
   const pricing = await setting(db, "pricing", DEFAULT_PRICING);
+  const document = await setting(db, "quote_document", { validityDays: 14 });
+  const validityDays = Math.max(1, Math.min(90, Number(document.validityDays) || 14));
   return db.tx(async (tx) => {
     const version = num(old.version) + 1;
     const quoteId = id();
     const at = nowIso();
-    const expires = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    const expires = new Date(Date.now() + validityDays * 86400000).toISOString().slice(0, 10);
     let position = 0;
     let total = 0;
     const refreshed = [];

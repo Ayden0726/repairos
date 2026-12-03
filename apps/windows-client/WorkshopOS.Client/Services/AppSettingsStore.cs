@@ -11,6 +11,7 @@ public interface IAppSettingsStore
     bool RememberEmail { get; set; }
     string? LastShopName { get; set; }
     string? ThemeMode { get; set; }
+    string? AccentColor { get; set; }
     string? LastPinUserId { get; set; }
     bool PreferPinLogin { get; set; }
     bool FirstRunComplete { get; set; }
@@ -45,6 +46,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public bool RememberEmail { get; set; } = true;
         public string? LastShopName { get; set; }
         public string? ThemeMode { get; set; } = "System";
+        public string? AccentColor { get; set; } = "#C45C26";
         public string? LastPinUserId { get; set; }
         public bool PreferPinLogin { get; set; }
         public bool FirstRunComplete { get; set; }
@@ -100,6 +102,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         get { lock (Gate) return _data.ThemeMode ?? "System"; }
         set { lock (Gate) { _data.ThemeMode = string.IsNullOrWhiteSpace(value) ? "System" : value.Trim(); Save(); } }
+    }
+
+    public string? AccentColor
+    {
+        get { lock (Gate) return string.IsNullOrWhiteSpace(_data.AccentColor) ? "#C45C26" : _data.AccentColor; }
+        set { lock (Gate) { _data.AccentColor = string.IsNullOrWhiteSpace(value) ? "#C45C26" : value.Trim(); Save(); } }
     }
 
     public string? LastPinUserId
@@ -214,6 +222,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var remember = _data.RememberEmail;
             var recent = _data.RecentServers;
             var theme = _data.ThemeMode;
+            var accent = _data.AccentColor;
             var preferPin = _data.PreferPinLogin;
             var firstRun = _data.FirstRunComplete;
             var quotePrinter = _data.QuotePrinter;
@@ -228,6 +237,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 RememberEmail = remember,
                 RecentServers = recent,
                 ThemeMode = theme,
+                AccentColor = accent,
                 PreferPinLogin = preferPin,
                 FirstRunComplete = firstRun,
                 QuotePrinter = quotePrinter,

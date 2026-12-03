@@ -125,6 +125,7 @@ import {
   listNotifications,
   listPresets,
   listQuotesDeck,
+  duplicateQuote,
   listTradeIns,
   listWalkIns,
   markWalkInConverted,
@@ -1072,6 +1073,12 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     await actor(request);
     const status = str((request.query as { status?: string }).status ?? "active");
     return listQuotesDeck(db, status);
+  });
+
+  app.post("/api/quotes/:id/duplicate", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return duplicateQuote(db, user, params.id);
   });
 
   app.get("/api/customers", async (request) => {

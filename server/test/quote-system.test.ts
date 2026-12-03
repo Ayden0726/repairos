@@ -134,4 +134,29 @@ describe("repair catalogue APIs", () => {
     expect(body.services.length).toBeGreaterThan(0);
     expect(JSON.stringify(body)).not.toMatch(/costCents|supplier|markup/i);
   });
+
+  it("soft quote appears on deck and can be duplicated", async () => {
+    const created = await api("POST", "/api/quotes/soft", {
+      customer: { name: "Desk Test", phone: "0400111222" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "iPhone 14",
+      fault: "Screen cracked",
+      expiresInDays: 14,
+    });
+    expect(created.status).toBe(200);
+    expect(created.json.quoteId).toBeTruthy();
+
+    const deck = await api("GET", "/api/quotes?status=draft");
+    expect(deck.status).toBe(200);
+    expect(deck.json.quotes.some((q: { jobId: string }) => q.jobId === created.json.id)).toBe(true);
+    const row = deck.json.quotes.find((q: { jobId: string }) => q.jobId === created.json.id);
+    expect(row.fault).toMatch(/Screen/i);
+    expect(row.createdAt).toBeTruthy();
+
+    const dup = await api("POST", `/api/quotes/${created.json.id}/duplicate`, {});
+    expect(dup.status).toBe(200);
+    expect(dup.json.id).not.toBe(created.json.id);
+    expect(dup.json.quoteId).toBeTruthy();
+  });
 });

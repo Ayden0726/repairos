@@ -898,11 +898,14 @@ public sealed class QuoteDeckItemDto
     [JsonPropertyName("customerName")] public string CustomerName { get; set; } = "";
     [JsonPropertyName("customerPhone")] public string CustomerPhone { get; set; } = "";
     [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("fault")] public string Fault { get; set; } = "";
     [JsonPropertyName("quoteId")] public string? QuoteId { get; set; }
     [JsonPropertyName("quoteStatus")] public string QuoteStatus { get; set; } = "none";
     [JsonPropertyName("version")] public int? Version { get; set; }
     [JsonPropertyName("totalCents")] public long? TotalCents { get; set; }
     [JsonPropertyName("expiresOn")] public string? ExpiresOn { get; set; }
+    [JsonPropertyName("createdAt")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("issuedAt")] public string? IssuedAt { get; set; }
     [JsonPropertyName("promisedOn")] public string? PromisedOn { get; set; }
     [JsonPropertyName("partsEta")] public string? PartsEta { get; set; }
     [JsonPropertyName("nextAction")] public string NextAction { get; set; } = "";
@@ -911,6 +914,20 @@ public sealed class QuoteDeckItemDto
         string.IsNullOrWhiteSpace(Device)
             ? $"{Number} · {CustomerName}"
             : $"{Number} · {CustomerName} · {Device}";
+
+    public string RepairLine =>
+        string.IsNullOrWhiteSpace(Fault) ? NextAction : Fault;
+
+    public string CreatedLabel
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(CreatedAt)) return "—";
+            return DateTime.TryParse(CreatedAt, out var dt) ? dt.ToLocalTime().ToString("dd MMM yyyy") : CreatedAt;
+        }
+    }
+
+    public string ExpiryLabel => string.IsNullOrWhiteSpace(ExpiresOn) ? "—" : ExpiresOn;
 
     public string MetaLine
     {
@@ -927,6 +944,19 @@ public sealed class QuoteDeckItemDto
 
     public string TotalLabel => TotalCents is null ? "—" : Services.Money.Aud(TotalCents.Value);
 
+    public string StatusBadge => QuoteStatus switch
+    {
+        "draft" => "Draft",
+        "issued" => "Awaiting approval",
+        "approved" => "Accepted",
+        "accepted" => "Accepted",
+        "declined" => "Declined",
+        "expired" => "Expired",
+        "cancelled" => "Cancelled",
+        "none" => "No quote",
+        _ => QuoteStatus,
+    };
+
     public string StatusLine
     {
         get
@@ -934,9 +964,10 @@ public sealed class QuoteDeckItemDto
             var label = QuoteStatus switch
             {
                 "draft" => Version is null ? "Draft quote" : $"Draft quote v{Version}",
-                "issued" => Version is null ? "Issued" : $"Issued v{Version}",
-                "approved" => Version is null ? "Approved" : $"Approved v{Version}",
+                "issued" => Version is null ? "Awaiting approval" : $"Awaiting approval v{Version}",
+                "approved" => Version is null ? "Accepted" : $"Accepted v{Version}",
                 "declined" => "Declined",
+                "expired" => "Expired",
                 "none" => "No quote yet",
                 _ => QuoteStatus,
             };

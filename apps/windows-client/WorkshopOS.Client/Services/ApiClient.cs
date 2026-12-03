@@ -605,6 +605,9 @@ public sealed class ApiClient
     public Task<SoftQuoteResponseDto> CreateSoftQuoteAsync(object body) =>
         PostAsync<SoftQuoteResponseDto>("/api/quotes/soft", body);
 
+    public Task<SoftQuoteResponseDto> DuplicateQuoteAsync(string jobId) =>
+        PostAsync<SoftQuoteResponseDto>($"/api/quotes/{Uri.EscapeDataString(jobId)}/duplicate", new { });
+
     public Task<QuoteStatsDto> GetQuoteStatsAsync() => GetAsync<QuoteStatsDto>("/api/quotes/stats");
 
     public Task<RepairCatalogueDto> GetRepairCatalogueAsync() => GetAsync<RepairCatalogueDto>("/api/repair-catalogue");

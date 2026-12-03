@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.3.0",
-  "codename": "Counter Pack",
+  "version": "2.4.0",
+  "codename": "Quote Desk",
   "released": "2026-12-03",
-  "notes": "Tray audit, loyalty/credit, staff roster, marketplace drafts, PO batch labels, quote expiry chase, buy-back grading wizard."
+  "notes": "Quote system redesign: dashboard filters/stats, dedicated two-column quote builder, quick estimate convert, duplicate quotes, configurable accent, ticket quote builder entry."
 }

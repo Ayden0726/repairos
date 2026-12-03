@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.0 — Quote Desk (2026-12-03)
+
+- **Quote desk:** dashboard-first Quotes page with KPI filters, search, and per-quote actions (open builder, issue, print, SMS, email, duplicate, archive).
+- **Quote builder:** dedicated two-column builder (parts/labour left, sticky summary + Issue / Approve / communications / payments right).
+- **Quick estimate:** anonymous pricing with quality alternatives; convert to formal draft without re-entering device/repair.
+- **Duplicate quote:** `POST /api/quotes/:id/duplicate` copies customer, device, and lines into a new draft.
+- **Accent colour:** configurable in Settings (this PC + quote PDF document accent).
+- **Deck data:** quotes list includes fault, created/issued timestamps, and expired status when past expiry.
+
 ## 2.3.0 — Counter Pack (2026-12-03)
 
 - **Tray audit:** start/scan/finish on Bay map; missing trays listed.

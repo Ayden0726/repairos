@@ -1,0 +1,265 @@
+<Page x:Class="WorkshopOS.Client.Views.QuoteBuilderPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:models="using:WorkshopOS.Client.Models"
+      Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <Grid Padding="16" RowSpacing="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Top bar -->
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <Button Content="Back" Click="Back_Click" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind ViewModel.QuoteStatusText, Mode=OneWay}" TextWrapping="Wrap"
+                   Foreground="{ThemeResource WorkshopAccentBrush}" />
+      </StackPanel>
+      <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                 Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap"
+                 VerticalAlignment="Center" MaxWidth="220" />
+    </Grid>
+
+    <!-- Two-column body -->
+    <Grid Grid.Row="1" ColumnSpacing="14">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="1.6*" />
+        <ColumnDefinition Width="0.9*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- LEFT: scrollable builder cards -->
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12">
+
+          <!-- Customer & device -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Customer &amp; device" FontWeight="SemiBold" />
+              <TextBlock Text="{x:Bind ViewModel.CustomerName, Mode=OneWay}" />
+              <TextBlock Text="{x:Bind ViewModel.CustomerPhone, Mode=OneWay}"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Text="{x:Bind ViewModel.DeviceSummary, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" />
+              <TextBlock Text="{x:Bind ViewModel.FaultText, Mode=OneWay}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <!-- Repair presets & templates -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Repair" FontWeight="SemiBold" />
+              <ComboBox Header="Labour / fault preset" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
+                        SelectedValuePath="Id" DisplayMemberPath="RepairType"
+                        SelectedValue="{x:Bind ViewModel.SelectedPresetId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+              <Button Content="Apply labour preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" HorizontalAlignment="Left" />
+              <ComboBox Header="Quote template (brand/model/fault)" ItemsSource="{x:Bind ViewModel.QuoteTemplates, Mode=OneWay}"
+                        SelectedValuePath="Id" DisplayMemberPath="DisplayLine"
+                        SelectedValue="{x:Bind ViewModel.SelectedQuoteTemplateId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+              <Button Content="Apply quote template" Command="{x:Bind ViewModel.ApplyQuoteTemplateCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <!-- Find part -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Find part" FontWeight="SemiBold" />
+              <TextBox Header="Find part (name / SKU / model)" Text="{x:Bind ViewModel.PartSearchQuery, Mode=TwoWay}"
+                       PlaceholderText="Type to find prices" />
+              <Button Content="Search prices" Command="{x:Bind ViewModel.SearchPartsCommand}"
+                      Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+              <ListView ItemsSource="{x:Bind ViewModel.PartSearchResults, Mode=OneWay}" MaxHeight="140" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:InventoryPartDto">
+                    <Grid ColumnSpacing="8" Padding="0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{x:Bind PriceSearchLine}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="Add" Tag="{x:Bind}" Click="PartSearchAdd_Click" Padding="8,2" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+
+          <!-- Scan barcode -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Scan barcode" FontWeight="SemiBold" />
+              <TextBox Header="Barcode / SKU" Text="{x:Bind ViewModel.ScanBarcode, Mode=TwoWay}"
+                       PlaceholderText="Barcode / SKU from inventory" />
+              <Button Content="Attach scanned part" Command="{x:Bind ViewModel.ScanPartCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <!-- Labour chooser -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12"
+                  Visibility="{x:Bind ViewModel.LabourChooserVisibility, Mode=OneWay}">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Choose the repair service" FontWeight="SemiBold" />
+              <TextBlock Text="Labour is added once for the service you pick. Scanning does not deduct stock."
+                         TextWrapping="Wrap" FontSize="12"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <ItemsControl ItemsSource="{x:Bind ViewModel.LabourChoices, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:LabourChoiceDto">
+                    <Button Content="{x:Bind DisplayLabel}" Tag="{x:Bind}" Margin="0,0,0,6"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Click="LabourChoice_Click" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBox Header="Authorised labour (dollars)" Text="{x:Bind ViewModel.AuthorisedLabourAmount, Mode=TwoWay}"
+                       PlaceholderText="e.g. 85.00" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Use this labour" Command="{x:Bind ViewModel.UseAuthorisedLabourCommand}"
+                        Style="{StaticResource AccentButtonStyle}" />
+                <Button Content="Cancel" Command="{x:Bind ViewModel.CancelLabourChooserCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Quality options -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Quality options" FontWeight="SemiBold" />
+              <TextBlock Text="Seed Soft/Hard OLED style alternatives from the catalogue, then select one before Issue / Approve."
+                         FontSize="12" TextWrapping="Wrap"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Seed quality options" Command="{x:Bind ViewModel.SeedQuoteOptionsCommand}" />
+                <Button Content="Refresh options" Command="{x:Bind ViewModel.LoadQuoteOptionsCommand}" />
+              </StackPanel>
+              <ListView ItemsSource="{x:Bind ViewModel.QuoteOptions, Mode=OneWay}" MaxHeight="140" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:QuoteOptionDto">
+                    <Grid ColumnSpacing="8" Padding="0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="Select" Tag="{x:Bind}" Click="QuoteOptionSelect_Click" Padding="8,2"
+                              Style="{StaticResource AccentButtonStyle}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+
+          <!-- Quote lines -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Quote lines" FontWeight="SemiBold" />
+              <ListView ItemsSource="{x:Bind ViewModel.QuoteLines, Mode=OneWay}" MaxHeight="220" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:QuoteLineDto">
+                    <Grid ColumnSpacing="6" Padding="0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+                      <Button Grid.Column="1" Content="+1" Tag="{x:Bind}" Click="QuoteQty_Click" Padding="8,2"
+                              ToolTipService.ToolTip="Increase quantity" />
+                      <Button Grid.Column="2" Content="Remove" Tag="{x:Bind}" Click="QuoteRemove_Click" Padding="8,2" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+
+          <!-- Discount -->
+          <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Discount" FontWeight="SemiBold" />
+              <TextBox Header="Discount description" Text="{x:Bind ViewModel.DiscountDescription, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBox Header="Discount $" Text="{x:Bind ViewModel.DiscountAmount, Mode=TwoWay}" Width="120" PlaceholderText="20.00" />
+                <Button Content="Add discount" Command="{x:Bind ViewModel.AddDiscountCommand}" VerticalAlignment="Bottom" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- RIGHT: sticky quote summary -->
+      <Border Grid.Column="1" Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
+              CornerRadius="10" Padding="14" VerticalAlignment="Stretch">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Quote summary" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.QuoteSummaryText, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.QuotePaymentSummaryText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <TextBlock Text="{x:Bind ViewModel.QuotePolicyText, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <TextBlock Text="{x:Bind ViewModel.MarginText, Mode=OneWay}" TextWrapping="Wrap"
+                       Foreground="{ThemeResource WorkshopAccentBrush}" />
+
+            <Button Content="Issue quote" Command="{x:Bind ViewModel.IssueQuoteCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+
+            <StackPanel Spacing="6">
+              <Button Content="Approve" Command="{x:Bind ViewModel.ApproveQuoteCommand}" HorizontalAlignment="Stretch" />
+              <Button Content="Decline" Command="{x:Bind ViewModel.DeclineQuoteCommand}" HorizontalAlignment="Stretch" />
+              <Button Content="Record verbal accept" Command="{x:Bind ViewModel.RecordVerbalAcceptCommand}"
+                      HorizontalAlignment="Stretch" />
+            </StackPanel>
+
+            <TextBlock Text="Communications" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <StackPanel Spacing="6">
+              <Button Content="Quote PDF" Command="{x:Bind ViewModel.QuotePdfCommand}" HorizontalAlignment="Stretch" />
+              <Button Content="Quote SMS" Command="{x:Bind ViewModel.SmsQuoteCommand}" HorizontalAlignment="Stretch" />
+              <Button Content="Quote email" Command="{x:Bind ViewModel.QuoteEmailCommand}" HorizontalAlignment="Stretch" />
+              <Button Content="Customer approve link" Command="{x:Bind ViewModel.QuoteApproveLinkCommand}"
+                      HorizontalAlignment="Stretch" />
+              <Button Content="Reissue" Command="{x:Bind ViewModel.ReissueQuoteCommand}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+
+            <TextBlock Text="Payments" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <StackPanel Spacing="8">
+              <TextBox Header="Deposit $" Text="{x:Bind ViewModel.DepositAmount, Mode=TwoWay}" />
+              <ComboBox Header="Method" SelectedValue="{x:Bind ViewModel.DepositMethod, Mode=TwoWay}"
+                        SelectedValuePath="Tag" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="Cash" Tag="cash" IsSelected="True" />
+                <ComboBoxItem Content="Card" Tag="card" />
+                <ComboBoxItem Content="Transfer" Tag="transfer" />
+              </ComboBox>
+              <Button Content="Take deposit" Command="{x:Bind ViewModel.TakeDepositCommand}"
+                      Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+              <Button Content="Pay on Square Terminal" Command="{x:Bind ViewModel.SquarePayCommand}"
+                      Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
+              <Button Content="Take diagnostic A$30" Command="{x:Bind ViewModel.DiagnosticPayCommand}"
+                      HorizontalAlignment="Stretch" />
+            </StackPanel>
+
+            <Button Content="Open full ticket" Click="OpenFullTicket_Click" Margin="0,8,0,0"
+                    HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</Page>

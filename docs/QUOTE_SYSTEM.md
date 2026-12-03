@@ -1,6 +1,14 @@
-# Quote System (2.0.23 — Print Path)
+# Quote System (2.4.0 — Quote Desk)
 
-Stages 1–6 of the Workshop OS quote redesign.
+Stages 1–6 of the Workshop OS quote redesign, plus the Quote Desk UI pass.
+
+## 2.4.0 — Quote Desk UI
+
+- Quotes nav opens a **dashboard** (not a permanent create form): KPI cards filter the table; ⋯ menu for open / issue / print / SMS / email / duplicate / archive.
+- **New quote** and **Quick estimate** are modal panels on the desk; create opens the dedicated **Quote builder** page (two columns).
+- Quick estimate converts to a formal draft (optional name) without re-entering brand/model/repair.
+- `POST /api/quotes/:id/duplicate` copies lines into a new draft ticket.
+- Settings → accent colour (workstation + quote PDF).
 
 ## Stage 1 — Catalogue & pricing engine
 

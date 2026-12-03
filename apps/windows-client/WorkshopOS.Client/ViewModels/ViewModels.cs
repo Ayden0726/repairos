@@ -3238,26 +3238,48 @@ public partial class QuotesViewModel : ObservableObject
     [ObservableProperty] private string quickBreakdown = "Select device, repair and quality, then calculate.";
     [ObservableProperty] private string quickStockLine = "";
     [ObservableProperty] private string quickResultLine = "";
+    [ObservableProperty] private string? lastCreatedJobId;
+    [ObservableProperty] private string convertCustomerName = "";
+    [ObservableProperty] private string convertCustomerPhone = "";
 
     public Visibility QuickQuoteVisibility => Mode == "quick" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NewQuoteVisibility => Mode == "new" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DashboardTableVisibility => Mode == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BackToDeskVisibility => Mode != "dashboard" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ConvertPanelVisibility =>
+        Mode == "quick" && _lastQuick is not null ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnModeChanged(string value)
     {
         OnPropertyChanged(nameof(QuickQuoteVisibility));
         OnPropertyChanged(nameof(NewQuoteVisibility));
+        OnPropertyChanged(nameof(DashboardTableVisibility));
+        OnPropertyChanged(nameof(BackToDeskVisibility));
+        OnPropertyChanged(nameof(ConvertPanelVisibility));
     }
 
     public void ShowQuickQuote()
     {
-        Mode = Mode == "quick" ? "dashboard" : "quick";
-        Info = Mode == "quick" ? "Quick quote — no customer record is created until you convert to a formal quote." : null;
+        Mode = "quick";
+        Info = "Quick estimate — no customer, reservation, or ticket until you convert.";
     }
 
     public void ShowNewQuote()
     {
-        Mode = Mode == "new" ? "dashboard" : "new";
-        Info = Mode == "new" ? "Create a formal quote ticket for a named customer." : null;
+        Mode = "new";
+        Info = "New quote — customer, device, then open the builder to add parts and issue.";
+    }
+
+    public void ShowDashboard()
+    {
+        Mode = "dashboard";
+        Info = null;
+    }
+
+    public async Task ApplyStatusFilterAsync(string filter)
+    {
+        StatusFilter = filter;
+        await LoadAsync();
     }
 
     [RelayCommand]
@@ -3351,7 +3373,7 @@ public partial class QuotesViewModel : ObservableObject
         {
             if (q.Length > 0)
             {
-                var hay = $"{row.Number} {row.CustomerName} {row.CustomerPhone} {row.Device} {row.NextAction}";
+                var hay = $"{row.Number} {row.CustomerName} {row.CustomerPhone} {row.Device} {row.Fault} {row.NextAction}";
                 if (hay.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
             }
             Quotes.Add(row);
@@ -3362,6 +3384,7 @@ public partial class QuotesViewModel : ObservableObject
     private async Task CreateSoftQuoteAsync()
     {
         Error = null;
+        LastCreatedJobId = null;
         try
         {
             if (string.IsNullOrWhiteSpace(NewName)) throw new InvalidOperationException("Enter the customer name.");
@@ -3382,10 +3405,19 @@ public partial class QuotesViewModel : ObservableObject
                 fault,
                 expiresInDays = days,
             });
-            Info = $"Quote {created.Number} created — open it to search/scan parts, add labour, Issue, and print."
+            if (SelectedService is not null && !string.IsNullOrWhiteSpace(SelectedBrand) && !string.IsNullOrWhiteSpace(SelectedModel))
+            {
+                try
+                {
+                    await _api.SeedQuoteOptionsAsync(created.Id, SelectedService.Id, SelectedBrand!, SelectedModel!);
+                }
+                catch { /* optional until catalogue seeded */ }
+            }
+            Info = $"Draft {created.Number} saved — opening quote builder."
                 + (created.ExpiresOn is null ? "" : $" Expires {created.ExpiresOn}.");
             NewName = NewPhone = NewFault = "";
             Mode = "dashboard";
+            LastCreatedJobId = created.Id;
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -3409,7 +3441,7 @@ public partial class QuotesViewModel : ObservableObject
                 qualityId = SelectedQuality?.Id,
             });
             ApplyQuickResult(result);
-            Info = "Estimate calculated — no customer, stock reservation, or ticket was created.";
+            Info = "Estimate ready — convert below without re-entering the device or repair.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3430,6 +3462,7 @@ public partial class QuotesViewModel : ObservableObject
             + (result.Quality is null ? "" : $" · {result.Quality.Name}");
         QuickAlternatives.Clear();
         foreach (var alt in result.Alternatives) QuickAlternatives.Add(alt);
+        OnPropertyChanged(nameof(ConvertPanelVisibility));
     }
 
     public async Task SelectAlternativeAsync(QuickQuoteAltDto alt)
@@ -3490,15 +3523,41 @@ public partial class QuotesViewModel : ObservableObject
     private async Task ConvertQuickToFormalAsync()
     {
         Error = null;
+        LastCreatedJobId = null;
         try
         {
             if (_lastQuick is null) throw new InvalidOperationException("Calculate a quick estimate first.");
-            Mode = "new";
-            NewFault = _lastQuick.ServiceName
+            var name = string.IsNullOrWhiteSpace(ConvertCustomerName)
+                ? (string.IsNullOrWhiteSpace(NewName) ? "Walk-in estimate" : NewName.Trim())
+                : ConvertCustomerName.Trim();
+            var phone = string.IsNullOrWhiteSpace(ConvertCustomerPhone) ? NewPhone.Trim() : ConvertCustomerPhone.Trim();
+            int? days = int.TryParse(ExpiresDays, out var d) ? d : 14;
+            var deviceType = QuickCategory is "tablet" or "laptop" or "desktop" ? QuickCategory : "phone";
+            var fault = _lastQuick.ServiceName
                 + (_lastQuick.Quality is null ? "" : $" — {_lastQuick.Quality.Name}")
                 + $" (est. {Money.Aud(_lastQuick.Pricing.TotalCents)})";
-            Info = "Enter the customer name, then Create quote. The estimate amounts are in the brief — confirm parts on the ticket.";
-            await Task.CompletedTask;
+            var created = await _api.CreateSoftQuoteAsync(new
+            {
+                customer = new { name, phone },
+                deviceType,
+                brand = _lastQuick.Brand,
+                model = _lastQuick.Model,
+                fault,
+                expiresInDays = days,
+            });
+            if (SelectedService is not null)
+            {
+                try
+                {
+                    await _api.SeedQuoteOptionsAsync(created.Id, SelectedService.Id, _lastQuick.Brand, _lastQuick.Model);
+                }
+                catch { /* optional */ }
+            }
+            Info = $"Formal quote {created.Number} created from estimate — opening builder.";
+            ConvertCustomerName = ConvertCustomerPhone = "";
+            Mode = "dashboard";
+            LastCreatedJobId = created.Id;
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3509,6 +3568,72 @@ public partial class QuotesViewModel : ObservableObject
         {
             await _api.EnqueuePrintAsync("a4", $"/api/jobs/{Uri.EscapeDataString(jobId)}/quote.pdf", "Quote PDF", jobId);
             Info = "Quote PDF queued for print.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SendQuoteSmsAsync(string jobId)
+    {
+        try
+        {
+            var sms = await _api.SendJobSmsAsync(jobId, "quote");
+            Info = sms.Duplicate ? "Quote SMS already sent." : $"SMS {sms.Status}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SendQuoteEmailAsync(string jobId)
+    {
+        try
+        {
+            await _api.SendQuoteEmailAsync(jobId);
+            Info = "Quote email queued.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task DuplicateQuoteAsync(string jobId)
+    {
+        Error = null;
+        LastCreatedJobId = null;
+        try
+        {
+            var created = await _api.DuplicateQuoteAsync(jobId);
+            Info = $"Duplicated as draft {created.Number}.";
+            LastCreatedJobId = created.Id;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task ArchiveQuoteAsync(string jobId)
+    {
+        Error = null;
+        try
+        {
+            await _api.ChangeJobStatusAsync(jobId, "cancelled", "Archived from quote desk");
+            Info = "Quote archived (ticket cancelled).";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                await _api.DeclineQuoteAsync(jobId);
+                Info = "Quote declined / closed.";
+                await LoadAsync();
+            }
+            catch (Exception ex2) { Error = ex2.Message.Length > 0 ? ex2.Message : ex.Message; }
+        }
+    }
+
+    public async Task IssueQuoteAsync(string jobId)
+    {
+        try
+        {
+            await _api.IssueQuoteAsync(jobId);
+            Info = "Quote issued — ready to print, SMS, or email.";
+            await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -3833,6 +3958,7 @@ public partial class SettingsViewModel : ObservableObject
             AppThemeMode.Dark => 2,
             _ => 0
         };
+        AccentColorHex = settings.AccentColor ?? "#C45C26";
     }
 
     public ObservableCollection<PersonRow> People { get; } = new();
@@ -3876,6 +4002,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string packagingLarge = "9.00";
     [ObservableProperty] private string refurbOwnerSetupNotes = "OWNER SETUP REQUIRED.";
     [ObservableProperty] private int themeIndex;
+    [ObservableProperty] private string accentColorHex = "#C45C26";
     [ObservableProperty] private string pinStatus = "Loading PIN status…";
     [ObservableProperty] private string pin = "";
     [ObservableProperty] private string pinConfirm = "";
@@ -3914,6 +4041,17 @@ public partial class SettingsViewModel : ObservableObject
             AppThemeMode.Dark => "Dark mode on.",
             _ => "Matching Windows theme."
         };
+    }
+
+    [RelayCommand]
+    private void ApplyAccent()
+    {
+        try
+        {
+            _theme.ApplyAccent(AccentColorHex);
+            Info = $"Accent set to {AccentColorHex}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand]
@@ -4485,6 +4623,8 @@ public partial class SettingsViewModel : ObservableObject
                 var doc = await _api.GetQuoteDocumentAsync();
                 QuoteValidityDays = doc.ValidityDays.ToString();
                 QuoteFooterText = doc.FooterText ?? "";
+                if (!string.IsNullOrWhiteSpace(doc.AccentColor))
+                    AccentColorHex = doc.AccentColor;
             }
             catch { /* optional */ }
         }
@@ -4499,7 +4639,13 @@ public partial class SettingsViewModel : ObservableObject
         {
             if (!int.TryParse(QuoteValidityDays.Trim(), out var days) || days < 1)
                 throw new InvalidOperationException("Enter quote validity as whole days, e.g. 14.");
-            await _api.SaveQuoteDocumentAsync(new { validityDays = days, footerText = QuoteFooterText });
+            await _api.SaveQuoteDocumentAsync(new
+            {
+                validityDays = days,
+                footerText = QuoteFooterText,
+                accentColor = AccentColorHex,
+            });
+            _theme.ApplyAccent(AccentColorHex);
             Info = "Quote document settings saved.";
         }
         catch (Exception ex) { Error = ex.Message; }

@@ -3,310 +3,409 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
-  <ScrollViewer Padding="16">
-    <StackPanel Spacing="14">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <StackPanel Spacing="2">
-          <TextBlock Text="Quotes" FontSize="26" FontWeight="SemiBold" />
-          <TextBlock Text="Quick estimates for walk-ins, full quotes for customers, and a live desk of every open quote."
-                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-          <Button Content="Quick quote" Click="ShowQuick_Click" Style="{StaticResource AccentButtonStyle}" />
-          <Button Content="New quote" Click="ShowNew_Click" />
-          <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" />
-        </StackPanel>
-      </Grid>
+  <Grid Padding="16" RowSpacing="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
 
-      <Grid ColumnSpacing="10" RowSpacing="10">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="1.2*" />
-        </Grid.ColumnDefinitions>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Spacing="2">
+        <TextBlock Text="Quote desk" FontSize="26" FontWeight="SemiBold" />
+        <TextBlock Text="Search, filter, and open quotes. Use Quick estimate for phone enquiries — New quote for named customers."
+                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Content="Quick estimate" Click="ShowQuick_Click" Style="{StaticResource AccentButtonStyle}"
+                MinHeight="40" Padding="16,8" />
+        <Button Content="New quote" Click="ShowNew_Click" MinHeight="40" Padding="16,8" />
+        <Button Content="Desk" Click="ShowDesk_Click" MinHeight="40" Padding="12,8"
+                Visibility="{x:Bind ViewModel.BackToDeskVisibility, Mode=OneWay}" />
+        <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" MinHeight="40" Padding="12,8" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnSpacing="8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="1.1*" />
+        <ColumnDefinition Width="0.9*" />
+      </Grid.ColumnDefinitions>
+      <Button Tag="draft" Click="StatFilter_Click" HorizontalAlignment="Stretch" Padding="0"
+              Background="Transparent" BorderThickness="0">
         <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
+                BorderThickness="1" CornerRadius="10" Padding="12" HorizontalAlignment="Stretch">
           <StackPanel>
             <TextBlock Text="Draft" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.StatDraft, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="1" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
+      </Button>
+      <Button Grid.Column="1" Tag="awaiting" Click="StatFilter_Click" HorizontalAlignment="Stretch" Padding="0"
+              Background="Transparent" BorderThickness="0">
+        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="12" HorizontalAlignment="Stretch">
           <StackPanel>
-            <TextBlock Text="Awaiting approval" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+            <TextBlock Text="Awaiting" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.StatAwaiting, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="2" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
+      </Button>
+      <Button Grid.Column="2" Tag="accepted" Click="StatFilter_Click" HorizontalAlignment="Stretch" Padding="0"
+              Background="Transparent" BorderThickness="0">
+        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="12" HorizontalAlignment="Stretch">
           <StackPanel>
             <TextBlock Text="Accepted" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.StatAccepted, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="3" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
+      </Button>
+      <Button Grid.Column="3" Tag="declined" Click="StatFilter_Click" HorizontalAlignment="Stretch" Padding="0"
+              Background="Transparent" BorderThickness="0">
+        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="12" HorizontalAlignment="Stretch">
           <StackPanel>
             <TextBlock Text="Declined" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.StatDeclined, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="4" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
+      </Button>
+      <Button Grid.Column="4" Tag="expired" Click="StatFilter_Click" HorizontalAlignment="Stretch" Padding="0"
+              Background="Transparent" BorderThickness="0">
+        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="12" HorizontalAlignment="Stretch">
           <StackPanel>
             <TextBlock Text="Expired" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
             <TextBlock Text="{x:Bind ViewModel.StatExpired, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="5" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
-          <StackPanel>
-            <TextBlock Text="Outstanding" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Text="{x:Bind ViewModel.StatOutstanding, Mode=OneWay}" FontSize="18" FontWeight="SemiBold"
-                       Foreground="{ThemeResource WorkshopAccentBrush}" />
-          </StackPanel>
-        </Border>
-        <Border Grid.Column="6" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="12">
-          <StackPanel>
-            <TextBlock Text="Acceptance rate" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Text="{x:Bind ViewModel.StatAcceptance, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
-          </StackPanel>
-        </Border>
+      </Button>
+      <Border Grid.Column="5" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="12">
+        <StackPanel>
+          <TextBlock Text="Outstanding" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.StatOutstanding, Mode=OneWay}" FontSize="18" FontWeight="SemiBold"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="6" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="12">
+        <StackPanel>
+          <TextBlock Text="Acceptance" FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.StatAcceptance, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Desk table -->
+      <Grid Visibility="{x:Bind ViewModel.DashboardTableVisibility, Mode=OneWay}" RowSpacing="8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ComboBox x:Name="FilterBox" Width="200" MinHeight="40" SelectionChanged="FilterBox_SelectionChanged">
+            <ComboBoxItem Content="Needs attention" Tag="active" IsSelected="True" />
+            <ComboBoxItem Content="Draft" Tag="draft" />
+            <ComboBoxItem Content="Awaiting approval" Tag="awaiting" />
+            <ComboBoxItem Content="Accepted" Tag="accepted" />
+            <ComboBoxItem Content="Declined" Tag="declined" />
+            <ComboBoxItem Content="Expired" Tag="expired" />
+            <ComboBoxItem Content="All open" Tag="all" />
+          </ComboBox>
+          <TextBox Width="280" MinHeight="40" PlaceholderText="Search customer, phone, device, repair…"
+                   Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}"
+                   TextChanged="Search_TextChanged" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Spacing="2">
+          <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}" SelectionMode="None"
+                  IsItemClickEnabled="True" ItemClick="Quote_ItemClick">
+          <ListView.Header>
+            <Grid Padding="12,6" ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="0.7*" />
+                <ColumnDefinition Width="1.1*" />
+                <ColumnDefinition Width="1.1*" />
+                <ColumnDefinition Width="1.2*" />
+                <ColumnDefinition Width="0.7*" />
+                <ColumnDefinition Width="0.7*" />
+                <ColumnDefinition Width="0.7*" />
+                <ColumnDefinition Width="0.9*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="Quote" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="1" Text="Customer" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="2" Text="Device" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="3" Text="Repair" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="4" Text="Total" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="5" Text="Created" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="6" Text="Expires" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="7" Text="Status" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Grid.Column="8" Text="" FontSize="11" />
+            </Grid>
+          </ListView.Header>
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="models:QuoteDeckItemDto">
+              <Border Padding="12,10" Margin="0,0,0,6" Background="{ThemeResource WorkshopSurfaceBrush}"
+                      BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" CornerRadius="10">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="0.7*" />
+                    <ColumnDefinition Width="1.1*" />
+                    <ColumnDefinition Width="1.1*" />
+                    <ColumnDefinition Width="1.2*" />
+                    <ColumnDefinition Width="0.7*" />
+                    <ColumnDefinition Width="0.7*" />
+                    <ColumnDefinition Width="0.7*" />
+                    <ColumnDefinition Width="0.9*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind Number}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Bind CustomerName}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind CustomerPhone}" FontSize="11"
+                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{x:Bind Device}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <TextBlock Grid.Column="3" Text="{x:Bind RepairLine}" VerticalAlignment="Center" TextWrapping="Wrap"
+                             FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                  <TextBlock Grid.Column="4" Text="{x:Bind TotalLabel}" VerticalAlignment="Center" FontWeight="SemiBold"
+                             Foreground="{ThemeResource WorkshopAccentBrush}" />
+                  <TextBlock Grid.Column="5" Text="{x:Bind CreatedLabel}" VerticalAlignment="Center" FontSize="12" />
+                  <TextBlock Grid.Column="6" Text="{x:Bind ExpiryLabel}" VerticalAlignment="Center" FontSize="12" />
+                  <Border Grid.Column="7" Background="{ThemeResource WorkshopAccentSoftBrush}" CornerRadius="6"
+                          Padding="8,4" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <TextBlock Text="{x:Bind StatusBadge}" FontSize="11" FontWeight="SemiBold" />
+                  </Border>
+                  <Button Grid.Column="8" Content="⋯" Tag="{x:Bind JobId}" Click="More_Click"
+                          Padding="10,4" MinWidth="36" VerticalAlignment="Center"
+                          ToolTipService.ToolTip="Quote actions">
+                    <Button.Flyout>
+                      <MenuFlyout>
+                        <MenuFlyoutItem Text="Open builder" Tag="{x:Bind JobId}" Click="Open_Click" />
+                        <MenuFlyoutItem Text="Open ticket" Tag="{x:Bind JobId}" Click="OpenTicket_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Issue" Tag="{x:Bind JobId}" Click="Issue_Click" />
+                        <MenuFlyoutItem Text="Print / PDF" Tag="{x:Bind JobId}" Click="Print_Click" />
+                        <MenuFlyoutItem Text="Send SMS" Tag="{x:Bind JobId}" Click="Sms_Click" />
+                        <MenuFlyoutItem Text="Send email" Tag="{x:Bind JobId}" Click="Email_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Duplicate" Tag="{x:Bind JobId}" Click="Duplicate_Click" />
+                        <MenuFlyoutItem Text="Archive" Tag="{x:Bind JobId}" Click="Archive_Click" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
       </Grid>
 
-      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" CornerRadius="10" Padding="14"
-              Visibility="{x:Bind ViewModel.QuickQuoteVisibility, Mode=OneWay}">
-        <Grid ColumnSpacing="16">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="1.4*" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-          <StackPanel Spacing="10">
+      <!-- Quick estimate panel (full width when active) -->
+      <ScrollViewer Visibility="{x:Bind ViewModel.QuickQuoteVisibility, Mode=OneWay}">
+        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="12" Padding="16" MaxWidth="1100" HorizontalAlignment="Left">
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.4*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="12">
+              <Grid>
+                <TextBlock Text="Quick estimate" FontWeight="SemiBold" FontSize="20" />
+                <TextBlock HorizontalAlignment="Right" Text="No customer required"
+                           Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Header="Category" MinHeight="40"
+                          ItemsSource="{x:Bind ViewModel.DeviceCategories, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.QuickCategory, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="1" Header="Brand" MinHeight="40"
+                          ItemsSource="{x:Bind ViewModel.Brands, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedBrand, Mode=TwoWay}"
+                          SelectionChanged="Brand_SelectionChanged"
+                          HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="2" Header="Model" MinHeight="40"
+                          ItemsSource="{x:Bind ViewModel.Models, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedModel, Mode=TwoWay}"
+                          IsEditable="True"
+                          HorizontalAlignment="Stretch" />
+              </Grid>
+              <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Header="Repair type" MinHeight="40"
+                          ItemsSource="{x:Bind ViewModel.RepairServices, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedService, Mode=TwoWay}"
+                          DisplayMemberPath="Name"
+                          HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="1" Header="Part quality" MinHeight="40"
+                          ItemsSource="{x:Bind ViewModel.PartQualities, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedQuality, Mode=TwoWay}"
+                          DisplayMemberPath="DisplayLine"
+                          HorizontalAlignment="Stretch" />
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Calculate" Command="{x:Bind ViewModel.CalculateQuickQuoteCommand}"
+                        Style="{StaticResource AccentButtonStyle}" MinHeight="40" Padding="16,8" />
+                <Button Content="Reset" Command="{x:Bind ViewModel.ResetQuickQuoteCommand}" MinHeight="40" />
+              </StackPanel>
+              <TextBlock Text="{x:Bind ViewModel.QuickResultLine, Mode=OneWay}" TextWrapping="Wrap"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBlock Text="Quality alternatives" FontWeight="SemiBold" />
+              <ListView ItemsSource="{x:Bind ViewModel.QuickAlternatives, Mode=OneWay}" SelectionMode="Single"
+                        SelectionChanged="Alt_SelectionChanged" MaxHeight="200">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:QuickQuoteAltDto">
+                    <Grid Padding="4,8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="{x:Bind QualityName}" FontWeight="SemiBold" />
+                        <TextBlock Text="{x:Bind Description}" FontSize="12"
+                                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{x:Bind DisplayLine}" VerticalAlignment="Center"
+                                 FontWeight="SemiBold" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+              <Border Background="{ThemeResource WorkshopPageBackgroundBrush}" CornerRadius="10" Padding="12"
+                      Visibility="{x:Bind ViewModel.ConvertPanelVisibility, Mode=OneWay}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Convert to formal quote" FontWeight="SemiBold" />
+                  <TextBlock Text="Optional — leave blank for Walk-in estimate. Device and repair carry across."
+                             FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                  <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Header="Customer name" MinHeight="40"
+                             Text="{x:Bind ViewModel.ConvertCustomerName, Mode=TwoWay}"
+                             PlaceholderText="Walk-in estimate" />
+                    <TextBox Grid.Column="1" Header="Mobile" MinHeight="40"
+                             Text="{x:Bind ViewModel.ConvertCustomerPhone, Mode=TwoWay}"
+                             PlaceholderText="04xx xxx xxx" />
+                  </Grid>
+                  <Button Content="Create formal quote" Command="{x:Bind ViewModel.ConvertQuickToFormalCommand}"
+                          Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" MinHeight="40" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="{ThemeResource WorkshopPageBackgroundBrush}"
+                    BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16" VerticalAlignment="Top">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Estimate total" FontSize="12"
+                           Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                <TextBlock Text="{x:Bind ViewModel.QuickTotalLabel, Mode=OneWay}" FontSize="36" FontWeight="Bold"
+                           Foreground="{ThemeResource WorkshopAccentBrush}" />
+                <TextBlock Text="{x:Bind ViewModel.QuickBreakdown, Mode=OneWay}" TextWrapping="Wrap" FontSize="13" />
+                <TextBlock Text="{x:Bind ViewModel.QuickStockLine, Mode=OneWay}" FontSize="12"
+                           Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                <Button Content="Copy estimate" Command="{x:Bind ViewModel.CopyQuickEstimateCommand}"
+                        HorizontalAlignment="Stretch" MinHeight="40" Margin="0,8,0,0" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+      </ScrollViewer>
+
+      <!-- New quote panel -->
+      <ScrollViewer Visibility="{x:Bind ViewModel.NewQuoteVisibility, Mode=OneWay}">
+        <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                BorderThickness="1" CornerRadius="12" Padding="16" MaxWidth="720" HorizontalAlignment="Left">
+          <StackPanel Spacing="12">
             <Grid>
-              <TextBlock Text="Quick quote" FontWeight="SemiBold" FontSize="18" />
-              <TextBlock HorizontalAlignment="Right" Text="No customer · estimate only"
-                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" />
+              <TextBlock Text="New quote" FontWeight="SemiBold" FontSize="20" />
+              <Border HorizontalAlignment="Right" Background="{ThemeResource WorkshopAccentSoftBrush}"
+                      Padding="10,4" CornerRadius="6" VerticalAlignment="Center">
+                <TextBlock Text="Draft auto-saved" FontSize="12" FontWeight="SemiBold" />
+              </Border>
+            </Grid>
+            <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Customer name *" MinHeight="40" Text="{x:Bind ViewModel.NewName, Mode=TwoWay}" />
+              <TextBox Grid.Column="1" Header="Mobile" MinHeight="40" Text="{x:Bind ViewModel.NewPhone, Mode=TwoWay}"
+                       PlaceholderText="04xx xxx xxx" />
             </Grid>
             <Grid ColumnSpacing="10">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="120" />
               </Grid.ColumnDefinitions>
-              <ComboBox Header="Category"
-                        ItemsSource="{x:Bind ViewModel.DeviceCategories, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.QuickCategory, Mode=TwoWay}"
-                        HorizontalAlignment="Stretch" />
-              <ComboBox Grid.Column="1" Header="Brand"
+              <ComboBox Header="Brand *" MinHeight="40"
                         ItemsSource="{x:Bind ViewModel.Brands, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.SelectedBrand, Mode=TwoWay}"
                         SelectionChanged="Brand_SelectionChanged"
                         HorizontalAlignment="Stretch" />
-              <ComboBox Grid.Column="2" Header="Model"
+              <ComboBox Grid.Column="1" Header="Model *" MinHeight="40"
                         ItemsSource="{x:Bind ViewModel.Models, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.SelectedModel, Mode=TwoWay}"
                         IsEditable="True"
                         HorizontalAlignment="Stretch" />
-            </Grid>
-            <Grid ColumnSpacing="10">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <ComboBox Header="Repair type"
+              <ComboBox Grid.Column="2" Header="Repair type" MinHeight="40"
                         ItemsSource="{x:Bind ViewModel.RepairServices, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.SelectedService, Mode=TwoWay}"
                         DisplayMemberPath="Name"
                         HorizontalAlignment="Stretch" />
-              <ComboBox Grid.Column="1" Header="Part quality"
-                        ItemsSource="{x:Bind ViewModel.PartQualities, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedQuality, Mode=TwoWay}"
-                        DisplayMemberPath="DisplayLine"
-                        HorizontalAlignment="Stretch" />
+              <TextBox Grid.Column="3" Header="Expires" MinHeight="40"
+                       Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
             </Grid>
+            <TextBox Header="Fault / brief *" MinHeight="40" Text="{x:Bind ViewModel.NewFault, Mode=TwoWay}"
+                     PlaceholderText="e.g. Cracked screen — Soft OLED" />
+            <TextBlock Text="Creates a draft quote and opens the dedicated builder for parts, labour, and Issue."
+                       FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Calculate estimate" Command="{x:Bind ViewModel.CalculateQuickQuoteCommand}"
-                      Style="{StaticResource AccentButtonStyle}" />
-              <Button Content="Reset" Command="{x:Bind ViewModel.ResetQuickQuoteCommand}" />
-              <Button Content="Convert to formal quote" Command="{x:Bind ViewModel.ConvertQuickToFormalCommand}" />
+              <Button Content="Create &amp; open builder" Command="{x:Bind ViewModel.CreateSoftQuoteCommand}"
+                      Style="{StaticResource AccentButtonStyle}" MinHeight="40" Padding="16,8" />
+              <Button Content="Cancel" Click="ShowDesk_Click" MinHeight="40" />
             </StackPanel>
-            <TextBlock Text="{x:Bind ViewModel.QuickResultLine, Mode=OneWay}" TextWrapping="Wrap"
-                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <ListView ItemsSource="{x:Bind ViewModel.QuickAlternatives, Mode=OneWay}" SelectionMode="Single"
-                      SelectionChanged="Alt_SelectionChanged" MaxHeight="180">
-              <ListView.ItemTemplate>
-                <DataTemplate x:DataType="models:QuickQuoteAltDto">
-                  <Grid Padding="4,6">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                      <TextBlock Text="{x:Bind QualityName}" FontWeight="SemiBold" />
-                      <TextBlock Text="{x:Bind Description}" FontSize="12"
-                                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayLine}" VerticalAlignment="Center"
-                               FontWeight="SemiBold" />
-                  </Grid>
-                </DataTemplate>
-              </ListView.ItemTemplate>
-            </ListView>
+            <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
           </StackPanel>
-          <Border Grid.Column="1" Background="{ThemeResource WorkshopPageBackgroundBrush}"
-                  BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
-                  CornerRadius="8" Padding="14">
-            <StackPanel Spacing="8">
-              <TextBlock Text="Selected quote total" FontSize="12"
-                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-              <TextBlock Text="{x:Bind ViewModel.QuickTotalLabel, Mode=OneWay}" FontSize="32" FontWeight="Bold"
-                         Foreground="{ThemeResource WorkshopAccentBrush}" />
-              <TextBlock Text="{x:Bind ViewModel.QuickBreakdown, Mode=OneWay}" TextWrapping="Wrap" FontSize="13" />
-              <TextBlock Text="{x:Bind ViewModel.QuickStockLine, Mode=OneWay}" FontSize="12"
-                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-              <Button Content="Copy estimate" Command="{x:Bind ViewModel.CopyQuickEstimateCommand}"
-                      HorizontalAlignment="Stretch" Margin="0,8,0,0" />
-            </StackPanel>
-          </Border>
-        </Grid>
-      </Border>
-
-      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-              BorderThickness="1" CornerRadius="10" Padding="14"
-              Visibility="{x:Bind ViewModel.NewQuoteVisibility, Mode=OneWay}">
-        <StackPanel Spacing="10">
-          <Grid>
-            <TextBlock Text="Create repair quote" FontWeight="SemiBold" FontSize="18" />
-            <Border HorizontalAlignment="Right" Background="{ThemeResource WorkshopPageBackgroundBrush}"
-                    Padding="8,2" CornerRadius="4" VerticalAlignment="Center">
-              <TextBlock Text="Draft" FontSize="12" />
-            </Border>
-          </Grid>
-          <Grid ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBox Header="Customer name *" Text="{x:Bind ViewModel.NewName, Mode=TwoWay}" />
-            <TextBox Grid.Column="1" Header="Mobile number" Text="{x:Bind ViewModel.NewPhone, Mode=TwoWay}"
-                     PlaceholderText="04xx xxx xxx" />
-          </Grid>
-          <Grid ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="120" />
-            </Grid.ColumnDefinitions>
-            <ComboBox Header="Brand *"
-                      ItemsSource="{x:Bind ViewModel.Brands, Mode=OneWay}"
-                      SelectedItem="{x:Bind ViewModel.SelectedBrand, Mode=TwoWay}"
-                      SelectionChanged="Brand_SelectionChanged"
-                      HorizontalAlignment="Stretch" />
-            <ComboBox Grid.Column="1" Header="Model *"
-                      ItemsSource="{x:Bind ViewModel.Models, Mode=OneWay}"
-                      SelectedItem="{x:Bind ViewModel.SelectedModel, Mode=TwoWay}"
-                      IsEditable="True"
-                      HorizontalAlignment="Stretch" />
-            <ComboBox Grid.Column="2" Header="Repair type"
-                      ItemsSource="{x:Bind ViewModel.RepairServices, Mode=OneWay}"
-                      SelectedItem="{x:Bind ViewModel.SelectedService, Mode=TwoWay}"
-                      DisplayMemberPath="Name"
-                      HorizontalAlignment="Stretch" />
-            <TextBox Grid.Column="3" Header="Expires (days)" Text="{x:Bind ViewModel.ExpiresDays, Mode=TwoWay}" PlaceholderText="14" />
-          </Grid>
-          <TextBox Header="Fault / brief *" Text="{x:Bind ViewModel.NewFault, Mode=TwoWay}"
-                   PlaceholderText="e.g. Cracked screen — Soft OLED quote" />
-          <TextBlock Text="Creates a floor quote ticket. Open it to pick inventory parts, confirm labour, Issue, print, then Approve."
-                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-          <Button Content="Create quote" Command="{x:Bind ViewModel.CreateSoftQuoteCommand}"
-                  Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
-        </StackPanel>
-      </Border>
-
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <ComboBox x:Name="FilterBox" Width="220" SelectionChanged="FilterBox_SelectionChanged">
-          <ComboBoxItem Content="Needs attention" Tag="active" IsSelected="True" />
-          <ComboBoxItem Content="Draft" Tag="draft" />
-          <ComboBoxItem Content="Issued" Tag="issued" />
-          <ComboBoxItem Content="Approved" Tag="approved" />
-          <ComboBoxItem Content="All open jobs" Tag="all" />
-        </ComboBox>
-        <TextBox Width="260" PlaceholderText="Search customer, phone, device…"
-                 Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}"
-                 TextChanged="Search_TextChanged" />
-      </StackPanel>
-      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
-      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-
-      <ListView ItemsSource="{x:Bind ViewModel.Quotes, Mode=OneWay}" SelectionMode="None">
-        <ListView.Header>
-          <Grid Padding="12,4" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="1.1*" />
-              <ColumnDefinition Width="1.2*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="1.4*" />
-              <ColumnDefinition Width="0.8*" />
-              <ColumnDefinition Width="0.9*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Quote" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Grid.Column="1" Text="Customer" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Grid.Column="2" Text="Phone" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Grid.Column="3" Text="Device / action" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Grid.Column="4" Text="Total" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Grid.Column="5" Text="Status" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-            <TextBlock Grid.Column="6" Text="Actions" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-          </Grid>
-        </ListView.Header>
-        <ListView.ItemTemplate>
-          <DataTemplate x:DataType="models:QuoteDeckItemDto">
-            <Border Padding="12,10" Margin="0,0,0,6" Background="{ThemeResource WorkshopPageBackgroundBrush}"
-                    BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1" CornerRadius="8">
-              <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="1.1*" />
-                  <ColumnDefinition Width="1.2*" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="1.4*" />
-                  <ColumnDefinition Width="0.8*" />
-                  <ColumnDefinition Width="0.9*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Number}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Text="{x:Bind CustomerName}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="2" Text="{x:Bind CustomerPhone}" VerticalAlignment="Center"
-                           Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-                <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                  <TextBlock Text="{x:Bind Device}" TextWrapping="Wrap" />
-                  <TextBlock Text="{x:Bind NextAction}" FontSize="11"
-                             Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
-                </StackPanel>
-                <TextBlock Grid.Column="4" Text="{x:Bind TotalLabel}" VerticalAlignment="Center" FontWeight="SemiBold"
-                           Foreground="{ThemeResource WorkshopAccentBrush}" />
-                <TextBlock Grid.Column="5" Text="{x:Bind StatusLine}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Button Content="Open" Tag="{x:Bind JobId}" Click="Open_Click" Padding="10,4"
-                          Style="{StaticResource AccentButtonStyle}" />
-                  <Button Content="Print" Tag="{x:Bind JobId}" Click="Print_Click" Padding="10,4" />
-                </StackPanel>
-              </Grid>
-            </Border>
-          </DataTemplate>
-        </ListView.ItemTemplate>
-      </ListView>
-    </StackPanel>
-  </ScrollViewer>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
 </Page>

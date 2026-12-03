@@ -24,6 +24,12 @@
             <ComboBoxItem Content="Light" />
             <ComboBoxItem Content="Dark" />
           </ComboBox>
+          <TextBox Header="Accent colour (hex)" Text="{x:Bind ViewModel.AccentColorHex, Mode=TwoWay}"
+                   PlaceholderText="#C45C26" Width="160" />
+          <TextBlock Text="Default orange matches TechBench branding. Applies to this PC immediately; save quote document settings to use the same accent on printed quotes."
+                     FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <Button Content="Apply accent" Command="{x:Bind ViewModel.ApplyAccentCommand}"
+                  HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" />
         </StackPanel>
       </Border>
 
@@ -427,6 +433,8 @@
           <TextBlock Text="Editable repair types, part qualities, and device labour overrides used by Quick Quote and the pricing engine."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           <TextBox Header="Quote validity (days)" Text="{x:Bind ViewModel.QuoteValidityDays, Mode=TwoWay}" Width="160" />
+          <TextBox Header="Document accent (hex)" Text="{x:Bind ViewModel.AccentColorHex, Mode=TwoWay}" Width="160"
+                   PlaceholderText="#E87A2E" />
           <TextBox Header="Quote footer / ACL note" Text="{x:Bind ViewModel.QuoteFooterText, Mode=TwoWay}" TextWrapping="Wrap" />
           <Button Content="Save quote document settings" Command="{x:Bind ViewModel.SaveQuoteDocumentCommand}"
                   HorizontalAlignment="Left" />

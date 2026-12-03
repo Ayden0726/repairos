@@ -575,16 +575,17 @@ function escapeBoardHtml(value: string): string {
 }
 
 export async function listQuotesDeck(db: Db, statusFilter?: string) {
+  const today = brisbaneToday();
   const rows = await many(
     db,
-    `SELECT j.id AS job_id, j.number, j.status AS job_status, j.brand, j.model, j.promised_on, j.parts_eta, j.next_action,
+    `SELECT j.id AS job_id, j.number, j.status AS job_status, j.brand, j.model, j.fault, j.promised_on, j.parts_eta, j.next_action, j.created_at AS job_created,
             c.name AS customer_name, c.phone AS customer_phone,
-            q.id AS quote_id, q.status AS quote_status, q.version, q.total_cents, q.expires_on, q.issued_at
+            q.id AS quote_id, q.status AS quote_status, q.version, q.total_cents, q.expires_on, q.issued_at, q.created_at AS quote_created
      FROM jobs j
      JOIN customers c ON c.id = j.customer_id
      LEFT JOIN LATERAL (
-       SELECT * FROM quotes qq WHERE qq.job_id = j.id
-       ORDER BY CASE qq.status WHEN 'draft' THEN 0 WHEN 'issued' THEN 1 WHEN 'approved' THEN 2 ELSE 3 END, qq.version DESC
+       SELECT * FROM quotes qq WHERE qq.job_id = j.id AND qq.status <> 'superseded'
+       ORDER BY CASE qq.status WHEN 'draft' THEN 0 WHEN 'issued' THEN 1 WHEN 'approved' THEN 2 WHEN 'declined' THEN 3 ELSE 4 END, qq.version DESC
        LIMIT 1
      ) q ON true
      WHERE j.status NOT IN ('collected','cancelled')
@@ -598,30 +599,104 @@ export async function listQuotesDeck(db: Db, statusFilter?: string) {
        j.updated_at DESC
      LIMIT 200`,
   );
-  const mapped = rows.map((row) => ({
-    jobId: str(row.job_id),
-    number: str(row.number),
-    jobStatus: str(row.job_status),
-    customerName: str(row.customer_name),
-    customerPhone: str(row.customer_phone ?? ""),
-    device: `${str(row.brand)} ${str(row.model)}`.trim(),
-    quoteId: row.quote_id ? str(row.quote_id) : null,
-    quoteStatus: row.quote_status ? str(row.quote_status) : "none",
-    version: row.version == null ? null : Number(row.version),
-    totalCents: row.total_cents == null ? null : Number(row.total_cents),
-    expiresOn: row.expires_on ? str(row.expires_on) : null,
-    promisedOn: row.promised_on ? str(row.promised_on) : null,
-    partsEta: row.parts_eta ? str(row.parts_eta) : null,
-    nextAction: str(row.next_action ?? ""),
-  }));
+  const mapped = rows.map((row) => {
+    const expiresOn = row.expires_on ? str(row.expires_on) : null;
+    const quoteStatus = row.quote_status ? str(row.quote_status) : "none";
+    const expired = quoteStatus === "issued" && !!expiresOn && expiresOn < today;
+    return {
+      jobId: str(row.job_id),
+      number: str(row.number),
+      jobStatus: str(row.job_status),
+      customerName: str(row.customer_name),
+      customerPhone: str(row.customer_phone ?? ""),
+      device: `${str(row.brand)} ${str(row.model)}`.trim(),
+      fault: str(row.fault ?? ""),
+      quoteId: row.quote_id ? str(row.quote_id) : null,
+      quoteStatus: expired ? "expired" : quoteStatus,
+      version: row.version == null ? null : Number(row.version),
+      totalCents: row.total_cents == null ? null : Number(row.total_cents),
+      expiresOn,
+      createdAt: row.quote_created ? str(row.quote_created) : row.job_created ? str(row.job_created) : null,
+      issuedAt: row.issued_at ? str(row.issued_at) : null,
+      promisedOn: row.promised_on ? str(row.promised_on) : null,
+      partsEta: row.parts_eta ? str(row.parts_eta) : null,
+      nextAction: str(row.next_action ?? ""),
+    };
+  });
   const filter = (statusFilter ?? "active").toLowerCase();
   const filtered =
     filter === "all"
       ? mapped
-      : filter === "active"
-        ? mapped.filter((row) => row.quoteStatus === "draft" || row.quoteStatus === "issued" || row.jobStatus === "awaiting_approval" || row.jobStatus === "diagnosing")
-        : mapped.filter((row) => row.quoteStatus === filter);
+      : filter === "active" || filter === "attention"
+        ? mapped.filter(
+            (row) =>
+              row.quoteStatus === "draft" ||
+              row.quoteStatus === "issued" ||
+              row.quoteStatus === "expired" ||
+              row.jobStatus === "awaiting_approval" ||
+              row.jobStatus === "diagnosing",
+          )
+        : filter === "awaiting" || filter === "awaiting_approval"
+          ? mapped.filter((row) => row.quoteStatus === "issued" || row.jobStatus === "awaiting_approval")
+          : filter === "accepted"
+            ? mapped.filter((row) => row.quoteStatus === "approved")
+            : mapped.filter((row) => row.quoteStatus === filter);
   return { quotes: filtered };
+}
+
+/** Duplicate an existing quote into a new draft ticket (customer + device + lines). */
+export async function duplicateQuote(db: Db, actor: Actor, jobId: string) {
+  const job = await one(db, `SELECT * FROM jobs WHERE id = $1 OR number = $1`, [jobId]);
+  if (!job) throw new HttpError(404, "Job not found.");
+  const customer = await one(db, `SELECT * FROM customers WHERE id = $1`, [str(job.customer_id)]);
+  if (!customer) throw new HttpError(404, "Customer not found.");
+  const { createSoftQuote } = await import("./counter-hub.js");
+  const created = await createSoftQuote(db, actor, {
+    customerId: str(customer.id),
+    deviceType: str(job.device_type || "phone"),
+    brand: str(job.brand),
+    model: str(job.model),
+    imei: job.imei ? str(job.imei) : undefined,
+    serialNumber: job.serial_number ? str(job.serial_number) : undefined,
+    fault: str(job.fault || "Duplicated quote"),
+  });
+  const oldQuote = await one(db, `SELECT * FROM quotes WHERE job_id = $1 ORDER BY version DESC LIMIT 1`, [str(job.id)]);
+  if (oldQuote && created.quoteId) {
+    const lines = await many(db, `SELECT * FROM quote_lines WHERE quote_id = $1 ORDER BY position`, [str(oldQuote.id)]);
+    let total = 0;
+    let position = 0;
+    for (const line of lines) {
+      position += 1;
+      const unit = num(line.unit_cents);
+      const qty = num(line.qty);
+      total += unit * qty;
+      await db.query(
+        `INSERT INTO quote_lines(id, quote_id, position, kind, repair_task_id, part_id, sku, description, qty, unit_cents, cost_cents, gst_treatment)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          id(),
+          created.quoteId,
+          position,
+          str(line.kind),
+          line.repair_task_id ? str(line.repair_task_id) : null,
+          line.part_id ? str(line.part_id) : null,
+          line.sku ? str(line.sku) : null,
+          str(line.description),
+          qty,
+          unit,
+          line.cost_cents == null ? null : num(line.cost_cents),
+          str(line.gst_treatment || "inclusive"),
+        ],
+      );
+    }
+    const pricing = await setting(db, "pricing", DEFAULT_PRICING);
+    const gst = pricing.gstRegistered
+      ? Math.round((total * pricing.gstRateBps) / (10000 + pricing.gstRateBps))
+      : 0;
+    await db.query(`UPDATE quotes SET total_cents = $2, gst_cents = $3 WHERE id = $1`, [created.quoteId, total, gst]);
+  }
+  await audit(db, actor.id, "quote.duplicate", "job", created.id, { from: str(job.id) });
+  return created;
 }
 
 export async function trayMap(db: Db) {

@@ -23,6 +23,12 @@ public sealed partial class JobDetailPage : Page
         await ViewModel.LoadCommand.ExecuteAsync(null);
     }
 
+    private void OpenQuoteBuilder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(ViewModel.JobId))
+            Frame?.Navigate(typeof(QuoteBuilderPage), ViewModel.JobId);
+    }
+
     private async void AttachPhoto_Click(object sender, RoutedEventArgs e)
     {
         var picker = new FileOpenPicker();
