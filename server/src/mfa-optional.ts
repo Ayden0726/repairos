@@ -2,14 +2,23 @@
  * Optional MFA for privileged accounts (owner/admin).
  */
 import { createHmac, randomBytes } from "node:crypto";
-import type { Db } from "./db.js";
-import { HttpError, audit, putSetting, setting, type Actor } from "./util.js";
+import type { Db, Row } from "./db.js";
+import { HttpError, audit, num, putSetting, setting, sha256, randomToken, str, type Actor } from "./util.js";
 
 type MfaRecord = {
   enabled: boolean;
   secret?: string;
   enrolledAt?: string;
 };
+
+type MfaLoginChallenge = {
+  userId: string;
+  expiresAt: string;
+  failures: number;
+};
+
+const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const MFA_CHALLENGE_MAX_FAILURES = 5;
 
 function base32Encode(buf: Buffer) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -59,10 +68,128 @@ function hotp(secret: Buffer, counter: number) {
   return (code % 1_000_000).toString().padStart(6, "0");
 }
 
-function totpMatches(secretB32: string, code: string) {
+export function totpMatches(secretB32: string, code: string) {
   const secret = base32Decode(secretB32);
   const counter = Math.floor(Date.now() / 1000 / 30);
   return [-1, 0, 1].some((w) => hotp(secret, counter + w) === code);
+}
+
+export async function isMfaLoginRequired(db: Db, userId: string): Promise<boolean> {
+  const map = await setting<Record<string, MfaRecord>>(db, "mfa_users", {});
+  const row = map[userId];
+  return Boolean(row?.enabled && row.secret);
+}
+
+function loginUserSnapshot(user: Row) {
+  const mustChangePassword = num(user.must_change_password) === 1;
+  return {
+    id: str(user.id),
+    name: str(user.name),
+    email: str(user.email),
+    role: str(user.role),
+    hasPin: Boolean(user.pin_hash),
+    mustChangePassword,
+    username: user.username == null ? null : str(user.username),
+  };
+}
+
+async function loadUser(db: Db, userId: string) {
+  const { one } = await import("./util.js");
+  const user = await one(db, `SELECT * FROM users WHERE id = $1`, [userId]);
+  if (!user || num(user.active) !== 1) throw new HttpError(401, "Sign in again.");
+  return user;
+}
+
+async function pruneExpiredChallenges(db: Db) {
+  const map = await setting<Record<string, MfaLoginChallenge>>(db, "mfa_login_challenges", {});
+  const now = Date.now();
+  let dirty = false;
+  for (const [key, row] of Object.entries(map)) {
+    if (new Date(row.expiresAt).getTime() <= now) {
+      delete map[key];
+      dirty = true;
+    }
+  }
+  if (dirty) await putSetting(db, "mfa_login_challenges", map);
+}
+
+export async function loginSessionOrMfaChallenge(db: Db, user: Row) {
+  if (!(await isMfaLoginRequired(db, str(user.id)))) {
+    const { issueSession } = await import("./commands.js");
+    return issueSession(db, user);
+  }
+  return issueMfaLoginChallenge(db, user);
+}
+
+export async function issueMfaLoginChallenge(db: Db, user: Row) {
+  await pruneExpiredChallenges(db);
+  const token = randomToken();
+  const map = await setting<Record<string, MfaLoginChallenge>>(db, "mfa_login_challenges", {});
+  map[sha256(token)] = {
+    userId: str(user.id),
+    expiresAt: new Date(Date.now() + MFA_CHALLENGE_TTL_MS).toISOString(),
+    failures: 0,
+  };
+  await putSetting(db, "mfa_login_challenges", map);
+  await audit(db, str(user.id), "mfa.login_challenge", "user", str(user.id), {});
+  const mustChangePassword = num(user.must_change_password) === 1;
+  return {
+    mfaRequired: true as const,
+    challengeToken: token,
+    user: loginUserSnapshot(user),
+    ...(mustChangePassword ? { requiresSetup: true as const } : {}),
+  };
+}
+
+export async function verifyMfaLogin(db: Db, challengeToken: string, code: string) {
+  const token = challengeToken.trim();
+  if (!token) throw new HttpError(400, "Missing sign-in challenge.");
+  const normalized = code.replace(/\D/g, "").padStart(6, "0");
+  if (normalized.length !== 6 || normalized === "000000") throw new HttpError(400, "Enter the 6-digit authenticator code.");
+
+  await pruneExpiredChallenges(db);
+  const challenges = await setting<Record<string, MfaLoginChallenge>>(db, "mfa_login_challenges", {});
+  const hash = sha256(token);
+  const row = challenges[hash];
+  if (!row) throw new HttpError(401, "That sign-in challenge expired. Sign in again.");
+  if (new Date(row.expiresAt).getTime() <= Date.now()) {
+    delete challenges[hash];
+    await putSetting(db, "mfa_login_challenges", challenges);
+    throw new HttpError(401, "That sign-in challenge expired. Sign in again.");
+  }
+  if (row.failures >= MFA_CHALLENGE_MAX_FAILURES) {
+    delete challenges[hash];
+    await putSetting(db, "mfa_login_challenges", challenges);
+    throw new HttpError(429, "Too many incorrect codes. Sign in again.");
+  }
+
+  const mfaMap = await setting<Record<string, MfaRecord>>(db, "mfa_users", {});
+  const mfa = mfaMap[row.userId];
+  if (!mfa?.enabled || !mfa.secret) {
+    delete challenges[hash];
+    await putSetting(db, "mfa_login_challenges", challenges);
+    throw new HttpError(401, "Sign in again.");
+  }
+
+  if (!totpMatches(mfa.secret, normalized)) {
+    row.failures += 1;
+    challenges[hash] = row;
+    await putSetting(db, "mfa_login_challenges", challenges);
+    const remaining = MFA_CHALLENGE_MAX_FAILURES - row.failures;
+    if (remaining <= 0) {
+      delete challenges[hash];
+      await putSetting(db, "mfa_login_challenges", challenges);
+      throw new HttpError(429, "Too many incorrect codes. Sign in again.");
+    }
+    throw new HttpError(401, "That authenticator code is incorrect.", { attemptsRemaining: remaining });
+  }
+
+  delete challenges[hash];
+  await putSetting(db, "mfa_login_challenges", challenges);
+  const user = await loadUser(db, row.userId);
+  await audit(db, row.userId, "mfa.login_verify", "user", row.userId, {});
+  const { issueSession } = await import("./commands.js");
+  return issueSession(db, user);
 }
 
 export async function getMfaStatus(db: Db, actor: Actor) {

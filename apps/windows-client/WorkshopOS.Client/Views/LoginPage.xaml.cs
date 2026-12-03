@@ -15,6 +15,16 @@ public sealed partial class LoginPage : Page
         ViewModel = App.Services.GetRequiredService<LoginViewModel>();
         InitializeComponent();
         Loaded += async (_, _) => await ViewModel.LoadStaffAsync();
+        ViewModel.MfaCodeFocusRequested += () => MfaCodeBox?.Focus(FocusState.Programmatic);
+    }
+
+    private async void MfaCode_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        e.Handled = true;
+        if (ViewModel.Busy) return;
+        if (ViewModel.MfaVerifyCommand.CanExecute(null))
+            await ViewModel.MfaVerifyCommand.ExecuteAsync(null);
     }
 
     private void Password_PasswordChanged(object sender, RoutedEventArgs e) => ViewModel.Password = PasswordBox.Password;

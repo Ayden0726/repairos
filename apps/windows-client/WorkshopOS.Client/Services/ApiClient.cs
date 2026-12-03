@@ -206,6 +206,8 @@ public sealed class ApiClient
         // Drop previous employee's read cache before attaching a new session.
         ClearSessionLocalState(clearOfflineQueue: false);
         var result = await PostAsync<LoginResponseDto>("/api/auth/login", new { email, password });
+        if (result.MfaRequired)
+            return result;
         _settings.AccessToken = result.Token;
         _session.SetUser(result.User);
         BindOfflineEmployee(result.User);
@@ -218,11 +220,23 @@ public sealed class ApiClient
     {
         ClearSessionLocalState(clearOfflineQueue: false);
         var result = await PostAsync<LoginResponseDto>("/api/auth/pin-login", new { userId, pin });
+        if (result.MfaRequired)
+            return result;
         _settings.AccessToken = result.Token;
         _session.SetUser(result.User);
         BindOfflineEmployee(result.User);
         _settings.LastPinUserId = userId;
         _settings.PreferPinLogin = true;
+        await FlushOfflineAsync();
+        return result;
+    }
+
+    public async Task<LoginResponseDto> VerifyMfaLoginAsync(string challengeToken, string code)
+    {
+        var result = await PostAsync<LoginResponseDto>("/api/auth/mfa/verify", new { challengeToken, code });
+        _settings.AccessToken = result.Token;
+        _session.SetUser(result.User);
+        BindOfflineEmployee(result.User);
         await FlushOfflineAsync();
         return result;
     }

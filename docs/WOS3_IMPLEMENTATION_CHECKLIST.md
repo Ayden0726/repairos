@@ -107,7 +107,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Print centre / printers exist
 - [~] Workstation profiles API (owner/front_counter/bench/inventory/kiosk)
 - [x] Searchable settings categories (filter box on Settings page)
-- [ ] First-run wizard refresh
+- [x] First-run wizard refresh
 - [~] AUD / Brisbane / ABN / GST settings exist
 - [x] Hardware setup guide documented (verification pending on real devices)
 - [x] Website integration contract documented
@@ -115,7 +115,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 63–68. Security, privacy, audit, concurrency, offline, backup
 - [~] DPAPI / secure token storage
 - [~] Portal payment security fix
-- [~] MFA optional (TOTP enrol/confirm/disable APIs for owner/admin; login challenge wiring pending)
+- [x] MFA optional (TOTP enrol/confirm/disable; password and PIN login issue MFA challenge; `/api/auth/mfa/verify`; WinUI login step)
 - [~] Retention policies API (owner settings; UI pending)
 - [x] Offline sync hardening (employee-scoped queue + cache; denylist for payments/admin; session revalidation before flush; clear on logout/switch)
 - [~] Backup APIs exist; recovery centre UI polish (+ docs/BACKUP_RECOVERY.md)
@@ -128,7 +128,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 73–80. Performance, health, updates, UX targets, visual QA, tests, migration, delivery
 - [ ] Pagination / virtualisation audit
-- [ ] System health dashboard
+- [x] System health dashboard
 - [ ] Update UX
 - [ ] UX timing validation on Windows
 - [ ] Visual QA screenshots

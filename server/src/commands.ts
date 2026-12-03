@@ -207,7 +207,7 @@ export async function setupOwner(
   });
 }
 
-async function issueSession(db: Db, user: Row) {
+export async function issueSession(db: Db, user: Row) {
   const token = randomToken();
   const created = nowIso();
   await db.query(`INSERT INTO sessions(id, user_id, token_hash, created_at, expires_at) VALUES ($1,$2,$3,$4,$5)`, [
@@ -247,7 +247,8 @@ export async function login(db: Db, emailOrUsername: string, password: string) {
   const ok = await verifyPassword(password, str(user.password_hash));
   if (!ok) throw new HttpError(401, "Those details do not match an active account.");
   await touchLastLogin(db, str(user.id));
-  return issueSession(db, user);
+  const { loginSessionOrMfaChallenge } = await import("./mfa-optional.js");
+  return loginSessionOrMfaChallenge(db, user);
 }
 
 export const loginWithPassword = login;
@@ -277,7 +278,8 @@ export async function loginWithPin(db: Db, userId: string, pin: string) {
   const ok = await verifyPin(pin, str(user.pin_hash));
   if (!ok) throw new HttpError(401, "That PIN does not match.");
   await touchLastLogin(db, str(user.id));
-  return issueSession(db, user);
+  const { loginSessionOrMfaChallenge } = await import("./mfa-optional.js");
+  return loginSessionOrMfaChallenge(db, user);
 }
 
 export async function setOwnPin(db: Db, actor: Actor, pin: string | null, currentPassword?: string) {

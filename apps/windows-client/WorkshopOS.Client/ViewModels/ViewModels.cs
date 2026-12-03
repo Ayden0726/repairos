@@ -610,12 +610,23 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty] private string? error;
     [ObservableProperty] private string? helpText;
     [ObservableProperty] private bool busy;
+    [ObservableProperty] private bool mfaChallengeActive;
+    [ObservableProperty] private string mfaCode = "";
+    [ObservableProperty] private string? mfaUserLabel;
+    private string? _mfaChallengeToken;
+    private LoginResponseDto? _mfaPendingLogin;
 
-    public Visibility PinModeVisibility => UsePinMode ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility EmailModeVisibility => UsePinMode ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility PinModeVisibility => UsePinMode && !MfaChallengeActive ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmailModeVisibility => UsePinMode || MfaChallengeActive ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility MfaChallengeVisibility => MfaChallengeActive ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PinEntryVisibility => !string.IsNullOrWhiteSpace(SelectedUserId) ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnUsePinModeChanged(bool value) => RefreshModeUi();
+    partial void OnMfaChallengeActiveChanged(bool value)
+    {
+        RefreshModeUi();
+        OnPropertyChanged(nameof(MfaChallengeVisibility));
+    }
     partial void OnSelectedUserIdChanged(string? value) => OnPropertyChanged(nameof(PinEntryVisibility));
 
     private void RefreshModeUi()
@@ -623,6 +634,33 @@ public partial class LoginViewModel : ObservableObject
         ModeLabel = UsePinMode ? "Signing in with PIN" : "Signing in with email";
         OnPropertyChanged(nameof(PinModeVisibility));
         OnPropertyChanged(nameof(EmailModeVisibility));
+        OnPropertyChanged(nameof(MfaChallengeVisibility));
+    }
+
+    public event Action? MfaCodeFocusRequested;
+
+    private void BeginMfaChallenge(LoginResponseDto pending)
+    {
+        _mfaChallengeToken = pending.ChallengeToken;
+        _mfaPendingLogin = pending;
+        MfaUserLabel = $"{pending.User.Name} · enter authenticator code";
+        MfaChallengeActive = true;
+        MfaCode = "";
+        Error = null;
+        Password = "";
+        Pin = "";
+        MfaVerifyCommand.NotifyCanExecuteChanged();
+        MfaCodeFocusRequested?.Invoke();
+    }
+
+    private void ClearMfaChallenge()
+    {
+        MfaChallengeActive = false;
+        _mfaChallengeToken = null;
+        _mfaPendingLogin = null;
+        MfaCode = "";
+        MfaUserLabel = null;
+        MfaVerifyCommand.NotifyCanExecuteChanged();
     }
 
     public async Task LoadStaffAsync()
@@ -693,6 +731,11 @@ public partial class LoginViewModel : ObservableObject
             _settings.RememberEmail = RememberEmail;
             _settings.PreferPinLogin = false;
             var session = await _api.LoginAsync(Email.Trim(), Password);
+            if (session.MfaRequired)
+            {
+                BeginMfaChallenge(session);
+                return;
+            }
             NavigateAfterLogin(session);
         }
         catch (Exception ex)
@@ -733,6 +776,11 @@ public partial class LoginViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(SelectedUserId))
                 throw new InvalidOperationException("Tap your name first.");
             var session = await _api.PinLoginAsync(SelectedUserId, Pin);
+            if (session.MfaRequired)
+            {
+                BeginMfaChallenge(session);
+                return;
+            }
             _settings.LastPinUserId = SelectedUserId;
             _settings.PreferPinLogin = true;
             NavigateAfterLogin(session);
@@ -750,7 +798,62 @@ public partial class LoginViewModel : ObservableObject
         }
     }
 
-    private bool CanAuthenticate() => !Busy;
+    private bool CanAuthenticate() => !Busy && !MfaChallengeActive;
+
+    [RelayCommand(CanExecute = nameof(CanVerifyMfa))]
+    private async Task VerifyMfaAsync()
+    {
+        if (Busy || !MfaChallengeActive || string.IsNullOrWhiteSpace(_mfaChallengeToken)) return;
+        Busy = true;
+        Error = null;
+        MfaVerifyCommand.NotifyCanExecuteChanged();
+        LoginCommand.NotifyCanExecuteChanged();
+        PinLoginCommand.NotifyCanExecuteChanged();
+        try
+        {
+            var digits = new string(MfaCode.Where(char.IsDigit).ToArray());
+            if (digits.Length < 6) throw new InvalidOperationException("Enter the 6-digit authenticator code.");
+            var session = await _api.VerifyMfaLoginAsync(_mfaChallengeToken, digits);
+            ClearMfaChallenge();
+            if (_mfaPendingLogin?.User is not null && !string.IsNullOrWhiteSpace(SelectedUserId))
+            {
+                _settings.LastPinUserId = SelectedUserId;
+                _settings.PreferPinLogin = UsePinMode;
+            }
+            NavigateAfterLogin(session);
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            MfaCode = "";
+            MfaCodeFocusRequested?.Invoke();
+        }
+        finally
+        {
+            Busy = false;
+            MfaVerifyCommand.NotifyCanExecuteChanged();
+            LoginCommand.NotifyCanExecuteChanged();
+            PinLoginCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private bool CanVerifyMfa() => !Busy && MfaChallengeActive && MfaCode.Length >= 6;
+
+    partial void OnMfaCodeChanged(string value)
+    {
+        MfaVerifyCommand.NotifyCanExecuteChanged();
+        if (!Busy && MfaChallengeActive && value.Length >= 6 && MfaVerifyCommand.CanExecute(null))
+            _ = MfaVerifyCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private void CancelMfaChallenge()
+    {
+        ClearMfaChallenge();
+        Error = null;
+        LoginCommand.NotifyCanExecuteChanged();
+        PinLoginCommand.NotifyCanExecuteChanged();
+    }
 
     private static void NavigateAfterLogin(LoginResponseDto session)
     {
@@ -1231,7 +1334,9 @@ public partial class ShellViewModel : ObservableObject
     {
         var digits = new string((pin ?? "").Where(char.IsDigit).ToArray());
         if (digits.Length < 4) throw new InvalidOperationException("Enter a 4–6 digit PIN.");
-        await _api.PinLoginAsync(userId, digits);
+        var session = await _api.PinLoginAsync(userId, digits);
+        if (session.MfaRequired)
+            throw new InvalidOperationException("MFA is required. Sign out and sign in with your authenticator code.");
         UserDisplay = _session.User is null ? "" : $"{_session.User.Name} · {_session.User.Role}";
     }
 
@@ -5149,6 +5254,8 @@ public partial class SettingsViewModel : ObservableObject
         "Owner · full shop. Admin · people/pricing/Square. Manager · floor + reports. Counter · till. Technician · bench. Inventory · parts. Accounts · money. Trainee · restricted.";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string systemHealthSummary = "Loading system health…";
+    [ObservableProperty] private string systemHealthOverall = "";
 
     public Visibility OwnerVisibility => IsOwner ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PeopleVisibility => CanManagePeople ? Visibility.Visible : Visibility.Collapsed;
@@ -5264,8 +5371,36 @@ public partial class SettingsViewModel : ObservableObject
                 await LoadBreakEvenAsync();
                 await LoadWebsiteIntegrationAsync();
             }
+            await RefreshSystemHealthAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RefreshSystemHealthAsync()
+    {
+        try
+        {
+            var online = _api.IsOnline ? "online" : "offline";
+            var health = await _api.GetHealthDetailAsync();
+            SystemHealthOverall = health.OverallStatus switch
+            {
+                "healthy" => "Healthy",
+                "attention" => "Needs attention",
+                _ => "Critical",
+            };
+            var backup = health.BackupStale ? "backup overdue" : $"backup {health.LastBackupAgeHours ?? 0}h";
+            SystemHealthSummary =
+                $"Server {online} · DB {(health.Database.Ok ? "ok" : "down")} · v{health.Version.Version} · {backup} · " +
+                $"Square {health.Integrations.Square.Status} · SMS {health.Integrations.Sms.Status} · " +
+                $"Email {health.Integrations.Email.Status} · Web {health.Integrations.Website.Status}" +
+                (_api.PendingOffline > 0 ? $" · {_api.PendingOffline} queued on this PC" : "");
+        }
+        catch (Exception ex)
+        {
+            SystemHealthSummary = ex.Message;
+            SystemHealthOverall = "Unknown";
+        }
     }
 
     private static int IndexFromOperatingMode(string? mode) => mode switch
@@ -7994,6 +8129,90 @@ public partial class RefurbViewModel : ObservableObject
             await _api.PatchRefurbishedAsync(SelectedUnitId, new { generateListing = true });
             Info = "Listing text generated (editable on the unit record).";
             await SelectUnitAsync(SelectedUnitId);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+}
+
+public partial class HelpViewModel : ObservableObject
+{
+    private readonly ApiClient _api;
+    private readonly AuthSession _session;
+
+    public HelpViewModel(ApiClient api, AuthSession session, IAppSettingsStore settings)
+    {
+        _api = api;
+        _session = session;
+        ClientVersionLabel = ClientBrand.VersionLabel;
+        ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
+    }
+
+    [ObservableProperty] private string clientVersionLabel = "";
+    [ObservableProperty] private string serverUrl = "";
+    [ObservableProperty] private string overallStatus = "…";
+    [ObservableProperty] private string databaseStatus = "";
+    [ObservableProperty] private string versionLine = "";
+    [ObservableProperty] private string backupLine = "";
+    [ObservableProperty] private string squareLine = "";
+    [ObservableProperty] private string smsLine = "";
+    [ObservableProperty] private string emailLine = "";
+    [ObservableProperty] private string websiteLine = "";
+    [ObservableProperty] private string offlineQueueLine = "";
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string? error;
+    [ObservableProperty] private bool canExport;
+
+    public Visibility ExportVisibility => CanExport ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnCanExportChanged(bool value) => OnPropertyChanged(nameof(ExportVisibility));
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        Error = null;
+        var role = _session.User?.Role ?? "";
+        CanExport = role is "owner" or "admin";
+        try
+        {
+            if (!_api.IsOnline)
+            {
+                OverallStatus = "Offline";
+                DatabaseStatus = "Cannot reach server";
+                OfflineQueueLine = $"{_api.PendingOffline} change(s) queued on this PC.";
+                return;
+            }
+            var health = await _api.GetHealthDetailAsync();
+            OverallStatus = health.OverallStatus;
+            DatabaseStatus = health.Database.Ok
+                ? $"Connected ({health.Database.LatencyMs ?? 0} ms)"
+                : "Database unreachable";
+            VersionLine = $"{health.Version.Product} {health.Version.VersionLabel} · server {health.Version.ServerPackage}";
+            BackupLine = health.BackupStale
+                ? "No recent backup — run one from Settings or Owner hub"
+                : $"Last backup {health.LastBackupAgeHours ?? 0}h ago · schedule {(health.BackupScheduleEnabled ? "on" : "off")}";
+            SquareLine = health.Integrations.Square.Summary;
+            SmsLine = health.Integrations.Sms.Summary;
+            EmailLine = health.Integrations.Email.Summary;
+            WebsiteLine = health.Integrations.Website.Summary;
+            OfflineQueueLine = _api.PendingOffline > 0
+                ? $"{_api.PendingOffline} offline change(s) on this PC."
+                : health.PendingOfflineNote;
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ExportDiagnosticsAsync()
+    {
+        Error = null;
+        try
+        {
+            var payload = await _api.ExportHealthDiagnosticsAsync();
+            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+            var package = new DataPackage();
+            package.SetText(json);
+            Clipboard.SetContent(package);
+            Info = $"Diagnostics copied ({payload.ExportedAt}). No secrets included.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

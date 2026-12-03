@@ -58,6 +58,8 @@ public sealed class LoginResponseDto
     [JsonPropertyName("token")] public string Token { get; set; } = "";
     [JsonPropertyName("user")] public UserDto User { get; set; } = new();
     [JsonPropertyName("requiresSetup")] public bool RequiresSetup { get; set; }
+    [JsonPropertyName("mfaRequired")] public bool MfaRequired { get; set; }
+    [JsonPropertyName("challengeToken")] public string? ChallengeToken { get; set; }
 }
 
 public sealed class MeResponseDto

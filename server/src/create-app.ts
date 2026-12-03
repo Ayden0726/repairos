@@ -771,6 +771,17 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return loginWithPin(db, body.userId, body.pin);
   });
 
+  app.post("/api/auth/mfa/verify", async (request) => {
+    const body = z
+      .object({
+        challengeToken: z.string().min(1),
+        code: z.string().min(1),
+      })
+      .parse(request.body);
+    const mfa = await import("./mfa-optional.js");
+    return mfa.verifyMfaLogin(db, body.challengeToken, body.code);
+  });
+
   app.post("/api/auth/complete-setup", async (request) => {
     const user = await actor(request);
     const emp = await import("./employees-v3.js");

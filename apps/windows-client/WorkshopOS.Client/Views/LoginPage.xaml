@@ -63,6 +63,21 @@
                        Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           </StackPanel>
 
+          <!-- MFA challenge -->
+          <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.MfaChallengeVisibility, Mode=OneWay}">
+            <TextBlock Text="Two-step sign-in" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.MfaUserLabel, Mode=OneWay}"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+            <TextBox x:Name="MfaCodeBox" Header="Authenticator code" MaxLength="8"
+                     Text="{x:Bind ViewModel.MfaCode, Mode=TwoWay}"
+                     KeyDown="MfaCode_KeyDown"
+                     PlaceholderText="6 digits" />
+            <Button Content="Continue" Command="{x:Bind ViewModel.MfaVerifyCommand}"
+                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" MinHeight="40" />
+            <Button Content="Back" Command="{x:Bind ViewModel.CancelMfaChallengeCommand}"
+                    HorizontalAlignment="Stretch" />
+          </StackPanel>
+
           <!-- Email mode -->
           <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.EmailModeVisibility, Mode=OneWay}">
             <TextBox Header="Email or username" Text="{x:Bind ViewModel.Email, Mode=TwoWay}"
