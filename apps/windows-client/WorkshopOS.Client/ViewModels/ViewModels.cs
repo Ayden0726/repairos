@@ -3687,6 +3687,18 @@ public partial class JobDetailViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
+    public async Task SaveJobSignatureAsync(string document, string imageDataUrl, string signerName)
+    {
+        Error = null;
+        try
+        {
+            await _api.SaveJobSignatureAsync(JobId, document, signerName.Trim(), imageDataUrl);
+            Info = $"{document} signature saved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
     [RelayCommand]
     private async Task QuoteApproveLinkAsync()
     {
@@ -4926,6 +4938,9 @@ public partial class PickupViewModel : ObservableObject
     [ObservableProperty] private string warrantyLine = "";
     [ObservableProperty] private string accessoriesLine = "";
     [ObservableProperty] private string signatureLine = "No pickup signature on file yet.";
+    [ObservableProperty] private string signatureSignerName = "";
+    [ObservableProperty] private bool hasPickupSignature;
+    [ObservableProperty] private Visibility signatureCaptureVisibility = Visibility.Collapsed;
     [ObservableProperty] private string collectorName = "";
     [ObservableProperty] private string handoverAccessories = "";
     [ObservableProperty] private string handoverDiscrepancies = "";
@@ -4946,7 +4961,12 @@ public partial class PickupViewModel : ObservableObject
     private string Role => _session.User?.Role ?? "";
 
     partial void OnBalanceAcknowledgedChanged(bool value) => RefreshHandoverGate();
-    partial void OnCollectorNameChanged(string value) => RefreshHandoverGate();
+    partial void OnCollectorNameChanged(string value)
+    {
+        if (SignatureCaptureVisibility == Visibility.Visible)
+            SignatureSignerName = value;
+        RefreshHandoverGate();
+    }
 
     private void ApplyPermissions()
     {
@@ -5062,9 +5082,12 @@ public partial class PickupViewModel : ObservableObject
         foreach (var p in desk.Parts) DeskParts.Add(p);
         DeskBlockers.Clear();
         foreach (var b in desk.Blockers) DeskBlockers.Add(b);
+        HasPickupSignature = desk.PickupSignature is not null;
+        SignatureCaptureVisibility = HasPickupSignature ? Visibility.Collapsed : Visibility.Visible;
         SignatureLine = desk.PickupSignature is null
             ? "No pickup signature on file yet."
             : $"Signed by {desk.PickupSignature.SignerName} · {desk.PickupSignature.SignedAt} ({desk.PickupSignature.Method})";
+        SignatureSignerName = string.IsNullOrWhiteSpace(CollectorName) ? desk.Customer.Name : CollectorName;
         DeskDueCents = desk.Money.DueCents;
         DeskCanHandover = desk.CanHandover;
         DeskPanelVisibility = Visibility.Visible;
@@ -5083,15 +5106,17 @@ public partial class PickupViewModel : ObservableObject
         var unpaidBlocked = DeskDueCents > 0 && !BalanceAcknowledged;
         var idMissing = string.IsNullOrWhiteSpace(ActiveDeskJobId);
         var collectorMissing = string.IsNullOrWhiteSpace(CollectorName);
-        HandoverEnabled = DeskCanHandover && !unpaidBlocked && !idMissing && !collectorMissing;
+        HandoverEnabled = DeskCanHandover && !unpaidBlocked && !idMissing && !collectorMissing && HasPickupSignature;
         if (!DeskCanHandover)
             HandoverGateHint = DeskBlockers.Count > 0 ? string.Join(" ", DeskBlockers) : "Pickup is blocked.";
         else if (unpaidBlocked)
             HandoverGateHint = "Record payment, or tick authorised release with balance owing.";
         else if (collectorMissing)
             HandoverGateHint = "Enter who is collecting the device.";
+        else if (!HasPickupSignature)
+            HandoverGateHint = "Capture pickup signature on the pad or open a signing link.";
         else
-            HandoverGateHint = HandoverEnabled ? "Release device after signature." : "";
+            HandoverGateHint = HandoverEnabled ? "Ready to complete handover." : "";
     }
 
     [RelayCommand]
@@ -5122,6 +5147,19 @@ public partial class PickupViewModel : ObservableObject
         {
             var link = await _api.SigningLinkAsync(ActiveDeskJobId, "pickup");
             Info = link.LocalOnly ? $"Pickup signing link: {link.Url}" : $"Send customer: {link.Url}";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SavePickupSignatureAsync(string imageDataUrl, string signerName)
+    {
+        if (string.IsNullOrWhiteSpace(ActiveDeskJobId)) return;
+        Error = null;
+        try
+        {
+            await _api.SaveJobSignatureAsync(ActiveDeskJobId, "pickup", signerName.Trim(), imageDataUrl);
+            Info = "Pickup signature saved.";
+            await LookupDeskAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
