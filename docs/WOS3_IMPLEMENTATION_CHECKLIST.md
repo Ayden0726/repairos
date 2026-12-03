@@ -68,7 +68,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 27–32. Repairs, intake, ticket, tech, QC, pickup
 - [~] Job detail TabView
-- [ ] Kanban / calendar repair board
+- [x] Kanban repair board (JobsPage board/table toggle; allowed transitions only)
 - [ ] Intake wizard redesign
 - [ ] Technician full-screen job sheet
 - [ ] QC gate enforcement polish

@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -31,9 +32,36 @@ public sealed partial class JobsPage : Page
             await ViewModel.LoadCommand.ExecuteAsync(null);
     }
 
+    private async void ViewMode_Click(object sender, RoutedEventArgs e)
+    {
+        // Clear table-only filter when switching to board so columns show the full pipeline.
+        if (ViewModel.IsBoardView)
+            ViewModel.Filter = "";
+        if (ViewModel.LoadCommand.CanExecute(null))
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+    }
+
     private void Jobs_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not JobRowDto job) return;
         Frame?.Navigate(typeof(JobDetailPage), job.Id);
+    }
+
+    private void BoardCard_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not BoardCardDto card || !card.IsJob) return;
+        Frame?.Navigate(typeof(JobDetailPage), card.Id);
+    }
+
+    private async void Move_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BoardMoveDto move })
+            await ViewModel.MoveJobCommand.ExecuteAsync(move);
+    }
+
+    private async void CheckIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BoardCardDto card })
+            await ViewModel.CheckInAppointmentCommand.ExecuteAsync(card);
     }
 }

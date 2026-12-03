@@ -1249,11 +1249,31 @@ public partial class JobsViewModel : ObservableObject
     public JobsViewModel(ApiClient api) => _api = api;
 
     public ObservableCollection<JobRowDto> Jobs { get; } = new();
+    public ObservableCollection<BoardColumnDto> Columns { get; } = new();
+
     [ObservableProperty] private string query = "";
     [ObservableProperty] private string filter = "";
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string? info;
     [ObservableProperty] private string? statusSummary;
     [ObservableProperty] private bool busy;
+    [ObservableProperty] private bool isBoardView = true;
+    [ObservableProperty] private Visibility boardVisibility = Visibility.Visible;
+    [ObservableProperty] private Visibility tableVisibility = Visibility.Collapsed;
+    [ObservableProperty] private string boardModeLabel = "Board";
+    [ObservableProperty] private string tableModeLabel = "Table";
+
+    partial void OnIsBoardViewChanged(bool value)
+    {
+        BoardVisibility = value ? Visibility.Visible : Visibility.Collapsed;
+        TableVisibility = value ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    [RelayCommand]
+    private void ShowBoard() => IsBoardView = true;
+
+    [RelayCommand]
+    private void ShowTable() => IsBoardView = false;
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -1261,17 +1281,154 @@ public partial class JobsViewModel : ObservableObject
         Busy = true; Error = null;
         try
         {
-            var result = await _api.GetJobsAsync(string.IsNullOrWhiteSpace(Query) ? null : Query, string.IsNullOrWhiteSpace(Filter) ? null : Filter);
+            var openTask = _api.GetJobsAsync(
+                string.IsNullOrWhiteSpace(Query) ? null : Query,
+                string.IsNullOrWhiteSpace(Filter) ? null : Filter);
+
+            // Completed column needs an explicit filter — default /api/jobs excludes collected.
+            Task<JobsResponseDto>? completedTask = null;
+            Task<AgendaDto>? agendaTask = null;
+            if (IsBoardView && string.IsNullOrWhiteSpace(Filter))
+            {
+                completedTask = _api.GetJobsAsync(string.IsNullOrWhiteSpace(Query) ? null : Query, "collected");
+                agendaTask = _api.GetAgendaAsync();
+            }
+
+            var result = await openTask;
             Jobs.Clear();
             foreach (var job in result.Jobs) Jobs.Add(job);
+
+            var completed = completedTask is null ? new List<JobRowDto>() : (await completedTask).Jobs;
+            var appointments = agendaTask is null
+                ? new List<AppointmentDto>()
+                : (await agendaTask).Appointments.Where(a => a.Status is not "cancelled" and not "converted").ToList();
+
+            RebuildBoard(result.Jobs, completed, appointments);
+
+            var boardCount = Columns.Sum(c => c.Cards.Count);
             var urgent = result.Jobs.Count(j => j.Priority is "urgent" or "same_day");
             var overdue = result.Jobs.Count(j => j.Overdue);
-            StatusSummary = $"{result.Jobs.Count} ticket{(result.Jobs.Count == 1 ? "" : "s")}"
-                + (urgent > 0 ? $" · {urgent} urgent" : "")
-                + (overdue > 0 ? $" · {overdue} overdue" : "");
+            StatusSummary = IsBoardView
+                ? $"{boardCount} on board · moves use allowed transitions only"
+                : $"{result.Jobs.Count} ticket{(result.Jobs.Count == 1 ? "" : "s")}"
+                    + (urgent > 0 ? $" · {urgent} urgent" : "")
+                    + (overdue > 0 ? $" · {overdue} overdue" : "");
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
+    }
+
+    private void RebuildBoard(IReadOnlyList<JobRowDto> openJobs, IReadOnlyList<JobRowDto> completedJobs, IReadOnlyList<AppointmentDto> appointments)
+    {
+        Columns.Clear();
+        var byStatus = openJobs
+            .Concat(completedJobs.Where(c => openJobs.All(o => o.Id != c.Id)))
+            .GroupBy(j => j.Status, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (key, title, status) in TicketLabels.BoardColumns)
+        {
+            var column = new BoardColumnDto
+            {
+                Key = key,
+                Title = title,
+                Status = status,
+                GateHint = status is null ? "Today’s appointments — check in to create a ticket." : TicketLabels.BoardGateHint(status),
+            };
+
+            if (status is null)
+            {
+                foreach (var appt in appointments.OrderBy(a => a.StartsAt))
+                {
+                    column.Cards.Add(new BoardCardDto
+                    {
+                        Kind = "appointment",
+                        Id = appt.Id,
+                        Title = string.IsNullOrWhiteSpace(appt.Device) ? appt.CustomerName : appt.Device,
+                        Subtitle = appt.CustomerName,
+                        Meta = $"{FormatApptWhen(appt.StartsAt)} · {appt.Fault}",
+                        GateHint = null,
+                    });
+                }
+            }
+            else if (byStatus.TryGetValue(status, out var jobs))
+            {
+                foreach (var job in jobs)
+                    column.Cards.Add(ToBoardCard(job));
+            }
+
+            Columns.Add(column);
+        }
+    }
+
+    private static BoardCardDto ToBoardCard(JobRowDto job)
+    {
+        var moves = TicketLabels.AllowedManualStatuses(job.Status)
+            .Where(s => s != "cancelled")
+            .Select(s => new BoardMoveDto
+            {
+                JobId = job.Id,
+                Status = s,
+                Label = $"→ {TicketLabels.BoardColumnTitle(s)}",
+            })
+            .ToList();
+
+        var bits = new List<string>();
+        if (!string.IsNullOrWhiteSpace(job.CustomerName)) bits.Add(job.CustomerName!);
+        if (!string.IsNullOrWhiteSpace(job.Tray)) bits.Add($"Tray {job.Tray}");
+        if (!string.IsNullOrWhiteSpace(job.PromisedOn)) bits.Add($"Due {job.PromisedOn}");
+        if (job.BalanceCents is > 0) bits.Add($"Bal {Money.Aud(job.BalanceCents.Value)}");
+        if (!string.IsNullOrWhiteSpace(job.NextAction)) bits.Add(job.NextAction!);
+
+        return new BoardCardDto
+        {
+            Kind = "job",
+            Id = job.Id,
+            Title = $"{(string.IsNullOrWhiteSpace(job.Brand) ? "" : job.Brand + " ")}{job.Model}".Trim(),
+            Subtitle = job.Number + (job.Priority is "urgent" or "same_day" ? $" · {TicketLabels.Priority(job.Priority)}" : ""),
+            Meta = string.Join(" · ", bits),
+            Status = job.Status,
+            IsUrgent = job.Priority is "urgent" or "same_day",
+            IsOverdue = job.Overdue,
+            GateHint = TicketLabels.BoardGateHint(job.Status),
+            Moves = moves,
+        };
+    }
+
+    private static string FormatApptWhen(string startsAt)
+    {
+        if (string.IsNullOrWhiteSpace(startsAt)) return "—";
+        var text = startsAt.Replace('T', ' ');
+        return text.Length >= 16 ? text[..16] : text;
+    }
+
+    [RelayCommand]
+    private async Task MoveJobAsync(BoardMoveDto? move)
+    {
+        if (move is null || string.IsNullOrWhiteSpace(move.JobId) || string.IsNullOrWhiteSpace(move.Status)) return;
+        Info = null; Error = null;
+        try
+        {
+            // Server enforces JOB_STATUS_TRANSITIONS and blocks ready/collected on this route.
+            await _api.ChangeJobStatusAsync(move.JobId, move.Status);
+            Info = $"Moved to {TicketLabels.Status(move.Status)}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task CheckInAppointmentAsync(BoardCardDto? card)
+    {
+        if (card is null || !card.IsAppointment) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.ConvertAppointmentAsync(card.Id);
+            Info = "Appointment checked in — ticket is on Received.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
     }
 }
 

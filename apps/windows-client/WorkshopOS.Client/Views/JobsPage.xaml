@@ -10,16 +10,34 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
-    <StackPanel Spacing="4">
-      <TextBlock Text="Tickets" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
-                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-    </StackPanel>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Spacing="4">
+        <TextBlock Text="Repairs" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
+                   Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Content="Board" Command="{x:Bind ViewModel.ShowBoardCommand}"
+                Style="{StaticResource AccentButtonStyle}" MinHeight="40" Padding="14,8"
+                Click="ViewMode_Click" />
+        <Button Content="Table" Command="{x:Bind ViewModel.ShowTableCommand}"
+                MinHeight="40" Padding="14,8" Click="ViewMode_Click" />
+        <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}"
+                Style="{StaticResource AccentButtonStyle}" MinHeight="40" Padding="14,8" />
+      </StackPanel>
+    </Grid>
+
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
       <TextBox Width="280" PlaceholderText="Search number, name, phone, IMEI, tray"
                Text="{x:Bind ViewModel.Query, Mode=TwoWay}"
                KeyUp="Query_KeyUp" />
-      <ComboBox x:Name="FilterBox" Width="220" SelectionChanged="FilterBox_SelectionChanged">
+      <ComboBox x:Name="FilterBox" Width="220" SelectionChanged="FilterBox_SelectionChanged"
+                Visibility="{x:Bind ViewModel.TableVisibility, Mode=OneWay}">
         <ComboBoxItem Content="All open work" Tag="" IsSelected="True" />
         <ComboBoxItem Content="Checked in" Tag="checked_in" />
         <ComboBoxItem Content="Diagnosing" Tag="diagnosing" />
@@ -27,15 +45,108 @@
         <ComboBoxItem Content="Waiting for parts" Tag="waiting_for_parts" />
         <ComboBoxItem Content="In repair / testing" Tag="in_repair" />
         <ComboBoxItem Content="Ready for pickup" Tag="ready_for_pickup" />
+        <ComboBoxItem Content="Completed" Tag="collected" />
         <ComboBoxItem Content="Urgent / same day" Tag="urgent" />
         <ComboBoxItem Content="Overdue" Tag="overdue" />
       </ComboBox>
-      <Button Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
     </StackPanel>
-    <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.Error, Mode=OneWay}"
-               Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+
+    <StackPanel Grid.Row="2" Spacing="4">
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="Drag-drop between columns is disabled — Ready and Completed need QC checks, quote approval, and handover. Use Move for valid transitions only."
+                 FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap"
+                 Visibility="{x:Bind ViewModel.BoardVisibility, Mode=OneWay}" />
+    </StackPanel>
+
+    <!-- Kanban board -->
+    <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                  Visibility="{x:Bind ViewModel.BoardVisibility, Mode=OneWay}">
+      <ItemsControl ItemsSource="{x:Bind ViewModel.Columns, Mode=OneWay}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" Spacing="12" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="models:BoardColumnDto">
+            <Border Width="260" Background="{ThemeResource WorkshopSurfaceBrush}"
+                    BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="10">
+              <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid>
+                  <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+                  <Border HorizontalAlignment="Right" Background="{ThemeResource WorkshopAccentBrush}"
+                          CornerRadius="8" Padding="8,2" MinWidth="28">
+                    <TextBlock Text="{x:Bind CountLabel}" Foreground="White" FontSize="12"
+                               HorizontalAlignment="Center" FontWeight="SemiBold" />
+                  </Border>
+                </Grid>
+                <TextBlock Grid.Row="1" Text="{x:Bind GateHint}" FontSize="11"
+                           Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap"
+                           Visibility="{x:Bind GateHintVisibility}" />
+                <ListView Grid.Row="2" ItemsSource="{x:Bind Cards}" SelectionMode="None"
+                          IsItemClickEnabled="True" ItemClick="BoardCard_ItemClick"
+                          MaxHeight="640" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                  <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="Margin" Value="0,0,0,8" />
+                    </Style>
+                  </ListView.ItemContainerStyle>
+                  <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:BoardCardDto">
+                      <Border Background="#10151C" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                              BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,4,0">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{x:Bind Subtitle}" FontSize="12"
+                                     Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+                          <TextBlock Text="{x:Bind Meta}" FontSize="11"
+                                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                          <TextBlock Text="{x:Bind GateHint}" FontSize="11"
+                                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap"
+                                     Visibility="{x:Bind GateHintVisibility}" />
+                          <ItemsControl ItemsSource="{x:Bind Moves}" Visibility="{x:Bind MovesVisibility}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="3" />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="models:BoardMoveDto">
+                                <Button Content="{x:Bind Label}" Tag="{x:Bind}" Margin="0,4,6,0"
+                                        Padding="8,2" FontSize="11" Click="Move_Click"
+                                        ToolTipService.ToolTip="Calls changeStatus with a server-allowed transition" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <Button Content="Check in" Tag="{x:Bind}" Click="CheckIn_Click"
+                                  Style="{StaticResource AccentButtonStyle}"
+                                  Padding="10,4" FontSize="12" HorizontalAlignment="Left"
+                                  Visibility="{x:Bind CheckInVisibility}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <!-- Table / list view (existing) -->
     <ListView Grid.Row="3" ItemsSource="{x:Bind ViewModel.Jobs, Mode=OneWay}"
-              IsItemClickEnabled="True" ItemClick="Jobs_ItemClick">
+              IsItemClickEnabled="True" ItemClick="Jobs_ItemClick"
+              Visibility="{x:Bind ViewModel.TableVisibility, Mode=OneWay}">
       <ListView.ItemTemplate>
         <DataTemplate x:DataType="models:JobRowDto">
           <StackPanel Padding="10,8" Spacing="2">
