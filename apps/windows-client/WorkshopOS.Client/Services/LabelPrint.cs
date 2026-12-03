@@ -24,7 +24,9 @@ public static class LabelPrint
             return;
         if (sumatraError is not null) errors.Add(sumatraError);
 
-        if (!preferDialog && TryPrintWithAdobe(file, printer, out var adobeError))
+        // Prefer-dialog skips Adobe silent print; keep adobeError assigned for CS0165.
+        string? adobeError = null;
+        if (!preferDialog && TryPrintWithAdobe(file, printer, out adobeError))
             return;
         if (adobeError is not null) errors.Add(adobeError);
 
