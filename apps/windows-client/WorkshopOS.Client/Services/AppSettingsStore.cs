@@ -15,6 +15,7 @@ public interface IAppSettingsStore
     string? LastPinUserId { get; set; }
     bool PreferPinLogin { get; set; }
     bool FirstRunComplete { get; set; }
+    string? SetupWizardDraftJson { get; set; }
     string? QuotePrinter { get; set; }
     string? InvoicePrinter { get; set; }
     string? LabelPrinter { get; set; }
@@ -27,6 +28,11 @@ public interface IAppSettingsStore
     void ClearTokens();
     void ClearConnection();
     string? PrinterForKind(string kind);
+    IReadOnlyList<ShellPinnedNavItem> PinnedNav { get; }
+    bool IsNavPinned(string tag);
+    void TogglePinnedNav(string tag, string label);
+    IReadOnlyList<ShellOpenRecordItem> PersistedOpenRecords { get; }
+    void SaveOpenRecords(IEnumerable<ShellOpenRecordItem> tabs);
 }
 
 public sealed class AppSettingsStore : IAppSettingsStore
@@ -50,6 +56,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public string? LastPinUserId { get; set; }
         public bool PreferPinLogin { get; set; }
         public bool FirstRunComplete { get; set; }
+        public string? SetupWizardDraftJson { get; set; }
         public List<string> RecentServers { get; set; } = new();
         public string? QuotePrinter { get; set; }
         public string? InvoicePrinter { get; set; }
@@ -57,6 +64,21 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public string? ReceiptPrinter { get; set; }
         public string? DefaultPrinter { get; set; }
         public bool PreferPrintDialog { get; set; }
+        public List<PinnedNavDto> PinnedNav { get; set; } = new();
+        public List<OpenRecordDto> OpenRecords { get; set; } = new();
+    }
+
+    private sealed class PinnedNavDto
+    {
+        public string Tag { get; set; } = "";
+        public string Label { get; set; } = "";
+    }
+
+    private sealed class OpenRecordDto
+    {
+        public string Kind { get; set; } = "";
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
     }
 
     public static string SettingsDirectory =>
@@ -151,6 +173,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
         set { lock (Gate) { _data.FirstRunComplete = value; Save(); } }
     }
 
+    public string? SetupWizardDraftJson
+    {
+        get { lock (Gate) return _data.SetupWizardDraftJson; }
+        set { lock (Gate) { _data.SetupWizardDraftJson = string.IsNullOrWhiteSpace(value) ? null : value; Save(); } }
+    }
+
     public string? QuotePrinter
     {
         get { lock (Gate) return _data.QuotePrinter; }
@@ -237,6 +265,87 @@ public sealed class AppSettingsStore : IAppSettingsStore
         }
     }
 
+    public IReadOnlyList<ShellPinnedNavItem> PinnedNav
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _data.PinnedNav
+                    .Where(p => !string.IsNullOrWhiteSpace(p.Tag))
+                    .Select(p => new ShellPinnedNavItem { Tag = p.Tag.Trim(), Label = string.IsNullOrWhiteSpace(p.Label) ? p.Tag.Trim() : p.Label.Trim() })
+                    .ToList();
+            }
+        }
+    }
+
+    public bool IsNavPinned(string tag)
+    {
+        tag = (tag ?? "").Trim();
+        lock (Gate)
+            return _data.PinnedNav.Any(p => string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public void TogglePinnedNav(string tag, string label)
+    {
+        tag = (tag ?? "").Trim();
+        label = string.IsNullOrWhiteSpace(label) ? tag : label.Trim();
+        if (string.IsNullOrWhiteSpace(tag)) return;
+        lock (Gate)
+        {
+            var idx = _data.PinnedNav.FindIndex(p => string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+                _data.PinnedNav.RemoveAt(idx);
+            else
+                _data.PinnedNav.Add(new PinnedNavDto { Tag = tag, Label = label });
+            Save();
+        }
+    }
+
+    public IReadOnlyList<ShellOpenRecordItem> PersistedOpenRecords
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _data.OpenRecords
+                    .Select(MapOpenRecord)
+                    .Where(r => r is not null)
+                    .Cast<ShellOpenRecordItem>()
+                    .ToList();
+            }
+        }
+    }
+
+    public void SaveOpenRecords(IEnumerable<ShellOpenRecordItem> tabs)
+    {
+        lock (Gate)
+        {
+            _data.OpenRecords = tabs
+                .Take(8)
+                .Select(t => new OpenRecordDto
+                {
+                    Kind = t.Kind.ToString(),
+                    Id = t.Id,
+                    Title = t.Title,
+                })
+                .ToList();
+            Save();
+        }
+    }
+
+    private static ShellOpenRecordItem? MapOpenRecord(OpenRecordDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Id)) return null;
+        if (!Enum.TryParse<ShellOpenRecordKind>(dto.Kind, true, out var kind)) return null;
+        return new ShellOpenRecordItem
+        {
+            Kind = kind,
+            Id = dto.Id.Trim(),
+            Title = string.IsNullOrWhiteSpace(dto.Title) ? dto.Id.Trim() : dto.Title.Trim(),
+        };
+    }
+
     public void ClearConnection()
     {
         lock (Gate)
@@ -244,10 +353,13 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var email = _data.RememberEmail ? _data.RememberedEmail : null;
             var remember = _data.RememberEmail;
             var recent = _data.RecentServers;
+            var pinned = _data.PinnedNav;
+            var openRecords = _data.OpenRecords;
             var theme = _data.ThemeMode;
             var accent = _data.AccentColor;
             var preferPin = _data.PreferPinLogin;
             var firstRun = _data.FirstRunComplete;
+            var wizardDraft = _data.SetupWizardDraftJson;
             var quotePrinter = _data.QuotePrinter;
             var invoicePrinter = _data.InvoicePrinter;
             var labelPrinter = _data.LabelPrinter;
@@ -263,12 +375,15 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 AccentColor = accent,
                 PreferPinLogin = preferPin,
                 FirstRunComplete = firstRun,
+                SetupWizardDraftJson = wizardDraft,
                 QuotePrinter = quotePrinter,
                 InvoicePrinter = invoicePrinter,
                 LabelPrinter = labelPrinter,
                 ReceiptPrinter = receiptPrinter,
                 DefaultPrinter = defaultPrinter,
                 PreferPrintDialog = preferDialog,
+                PinnedNav = pinned,
+                OpenRecords = openRecords,
             };
             Save();
         }

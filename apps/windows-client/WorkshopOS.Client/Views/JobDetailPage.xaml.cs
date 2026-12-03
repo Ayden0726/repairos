@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.Storage.Pickers;
+using WorkshopOS.Client.Services;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -21,6 +22,13 @@ public sealed partial class JobDetailPage : Page
         base.OnNavigatedTo(e);
         ViewModel.JobId = e.Parameter?.ToString() ?? "";
         await ViewModel.LoadCommand.ExecuteAsync(null);
+        var shell = ShellPage.FindInTree(this);
+        var number = ViewModel.Bundle?.Job.Number;
+        var title = string.IsNullOrWhiteSpace(number)
+            ? ViewModel.CustomerName
+            : $"{number} · {ViewModel.CustomerName}".Trim(' ', '·');
+        if (shell is not null && !string.IsNullOrWhiteSpace(ViewModel.JobId))
+            shell.RegisterOpenRecord(ShellOpenRecordKind.Job, ViewModel.JobId, string.IsNullOrWhiteSpace(title) ? ViewModel.JobId : title);
     }
 
     private void OpenQuoteBuilder_Click(object sender, RoutedEventArgs e)

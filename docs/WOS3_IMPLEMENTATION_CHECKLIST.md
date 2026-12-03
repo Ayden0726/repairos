@@ -29,12 +29,14 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 3. Navigation
 - [~] Collapsible sidebar categories
 - [~] Header: search, notifications, lock
-- [ ] Quick-create menu, open-record tabs, pin favourites
-- [ ] Breadcrumbs
+- [x] Quick-create menu (header **Create** flyout; RoleAccess + module-aware sidebar)
+- [x] Open-record tabs (recent jobs/customers in header strip; persisted in local settings)
+- [x] Pin favourites (nav page pins in pane footer; local `client-settings.json`)
+- [x] Breadcrumbs (section › page › detail in header chrome)
 
 ## 4. Operating modes
 - [~] Settings: home / small / retail / multi-location + module toggles
-- [ ] Enforce module visibility in nav without overriding permissions
+- [~] Enforce module visibility in nav without overriding permissions (Shell `ModuleNav` + `RoleAccess`; settings save → refresh pending)
 
 ## 5–13. Employees, login, RBAC, approvals, profile
 - [x] Personal employee schema + create/reset/setup APIs

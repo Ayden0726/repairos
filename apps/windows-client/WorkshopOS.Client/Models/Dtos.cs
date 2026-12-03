@@ -576,9 +576,26 @@ public sealed class PaymentDto
         $"{Kind} · A${AmountCents / 100m:0.00} · {Status} · {Method}" + (Sandbox == 1 ? " · sandbox" : "");
 }
 
+public sealed class BusinessModulesDto
+{
+    [JsonPropertyName("mobileRepairs")] public bool MobileRepairs { get; set; } = true;
+    [JsonPropertyName("tabletRepairs")] public bool TabletRepairs { get; set; } = true;
+    [JsonPropertyName("laptopRepairs")] public bool LaptopRepairs { get; set; } = true;
+    [JsonPropertyName("desktopRepairs")] public bool DesktopRepairs { get; set; } = true;
+    [JsonPropertyName("consoleRepairs")] public bool ConsoleRepairs { get; set; } = true;
+    [JsonPropertyName("retailAccessories")] public bool RetailAccessories { get; set; } = true;
+    [JsonPropertyName("refurbishedDevices")] public bool RefurbishedDevices { get; set; } = true;
+    [JsonPropertyName("buybackTradeIns")] public bool BuybackTradeIns { get; set; } = true;
+    [JsonPropertyName("staffing")] public bool Staffing { get; set; } = true;
+    [JsonPropertyName("repairBays")] public bool RepairBays { get; set; } = true;
+    [JsonPropertyName("complexScheduling")] public bool ComplexScheduling { get; set; } = true;
+    [JsonPropertyName("multiLocation")] public bool MultiLocation { get; set; }
+}
+
 public sealed class BusinessModeDto
 {
     [JsonPropertyName("operatingMode")] public string OperatingMode { get; set; } = "small_shop";
+    [JsonPropertyName("modules")] public BusinessModulesDto Modules { get; set; } = new();
 }
 
 public sealed class ReservationDto
@@ -1154,13 +1171,58 @@ public sealed class MarginDto
 
 public sealed class HealthDetailDto
 {
+    [JsonPropertyName("shopName")] public string ShopName { get; set; } = "";
+    [JsonPropertyName("time")] public string Time { get; set; } = "";
+    [JsonPropertyName("overallStatus")] public string OverallStatus { get; set; } = "";
+    [JsonPropertyName("database")] public HealthProbeDto Database { get; set; } = new();
+    [JsonPropertyName("version")] public HealthVersionDto Version { get; set; } = new();
+    [JsonPropertyName("integrations")] public HealthIntegrationsDto Integrations { get; set; } = new();
     [JsonPropertyName("smsStatus")] public string SmsStatus { get; set; } = "";
     [JsonPropertyName("squareMode")] public string SquareMode { get; set; } = "";
     [JsonPropertyName("lastBackupAt")] public string? LastBackupAt { get; set; }
     [JsonPropertyName("lastBackupAgeHours")] public int? LastBackupAgeHours { get; set; }
     [JsonPropertyName("backupStale")] public bool BackupStale { get; set; }
+    [JsonPropertyName("backupScheduleEnabled")] public bool BackupScheduleEnabled { get; set; }
     [JsonPropertyName("diskFreeBytes")] public long? DiskFreeBytes { get; set; }
     [JsonPropertyName("printQueueDepth")] public int PrintQueueDepth { get; set; }
+    [JsonPropertyName("pendingOfflineNote")] public string PendingOfflineNote { get; set; } = "";
+}
+
+public sealed class HealthProbeDto
+{
+    [JsonPropertyName("ok")] public bool Ok { get; set; }
+    [JsonPropertyName("latencyMs")] public int? LatencyMs { get; set; }
+}
+
+public sealed class HealthVersionDto
+{
+    [JsonPropertyName("product")] public string Product { get; set; } = "";
+    [JsonPropertyName("version")] public string Version { get; set; } = "";
+    [JsonPropertyName("codename")] public string Codename { get; set; } = "";
+    [JsonPropertyName("versionLabel")] public string VersionLabel { get; set; } = "";
+    [JsonPropertyName("serverPackage")] public string ServerPackage { get; set; } = "";
+}
+
+public sealed class HealthIntegrationsDto
+{
+    [JsonPropertyName("square")] public HealthIntegrationLineDto Square { get; set; } = new();
+    [JsonPropertyName("sms")] public HealthIntegrationLineDto Sms { get; set; } = new();
+    [JsonPropertyName("email")] public HealthIntegrationLineDto Email { get; set; } = new();
+    [JsonPropertyName("website")] public HealthIntegrationLineDto Website { get; set; } = new();
+}
+
+public sealed class HealthIntegrationLineDto
+{
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("summary")] public string Summary { get; set; } = "";
+}
+
+public sealed class HealthExportDto
+{
+    [JsonPropertyName("exportedAt")] public string ExportedAt { get; set; } = "";
+    [JsonPropertyName("secretsRedacted")] public bool SecretsRedacted { get; set; }
+    [JsonPropertyName("health")] public HealthDetailDto Health { get; set; } = new();
+    [JsonPropertyName("counts")] public Dictionary<string, int> Counts { get; set; } = new();
 }
 
 public sealed class CashDriftDto

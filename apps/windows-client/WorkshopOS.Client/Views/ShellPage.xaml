@@ -57,6 +57,18 @@
       </NavigationView.MenuItems>
       <NavigationView.PaneFooter>
         <StackPanel Padding="12,8" Spacing="6">
+          <TextBlock Text="Favourites" FontSize="11" Foreground="{ThemeResource WorkshopTextSecondaryBrush}"
+                     Visibility="{x:Bind ViewModel.PinnedNavVisibility, Mode=OneWay}" />
+          <ItemsControl ItemsSource="{x:Bind ViewModel.PinnedNavItems, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.PinnedNavVisibility, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="services:ShellPinnedNavItem">
+                <Button Content="{x:Bind Label}" Tag="{x:Bind Tag}" Click="PinnedNav_Click"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Padding="8,4" Margin="0,2" Background="Transparent" BorderThickness="0" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   Click="Profile_Click" Padding="8,6"
                   Background="Transparent" BorderThickness="0"
@@ -76,20 +88,49 @@
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid Padding="12,8" ColumnSpacing="8" Background="{ThemeResource WorkshopChromeBrush}">
+        <Grid Padding="12,8" RowSpacing="8" ColumnSpacing="8" Background="{ThemeResource WorkshopChromeBrush}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <TextBox x:Name="SearchBox"
+          <Button x:Name="QuickCreateButton" Content="Create" Padding="12,6"
+                  Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Quick create">
+            <Button.Flyout>
+              <MenuFlyout x:Name="QuickCreateFlyout" Opening="QuickCreateFlyout_Opening">
+                <MenuFlyoutItem x:Name="QuickCreateRepair" Text="New repair" Tag="repair" Click="QuickCreate_Click" />
+                <MenuFlyoutItem x:Name="QuickCreateEstimate" Text="Quick estimate" Tag="quick-estimate" Click="QuickCreate_Click" />
+                <MenuFlyoutItem x:Name="QuickCreateQuote" Text="New quote" Tag="quote" Click="QuickCreate_Click" />
+                <MenuFlyoutItem x:Name="QuickCreatePos" Text="New sale / POS" Tag="pos" Click="QuickCreate_Click" />
+                <MenuFlyoutItem x:Name="QuickCreateCustomer" Text="New customer" Tag="customer" Click="QuickCreate_Click" />
+                <MenuFlyoutItem x:Name="QuickCreateBooking" Text="New booking" Tag="booking" Click="QuickCreate_Click" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="{x:Bind ViewModel.BreadcrumbText, Mode=OneWay}" VerticalAlignment="Center"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="PinNavButton" Click="PinNav_Click" Padding="6,4"
+                    Visibility="{x:Bind ViewModel.PinNavVisibility, Mode=OneWay}"
+                    ToolTipService.ToolTip="Pin this page to favourites">
+              <FontIcon Glyph="&#xE734;" FontSize="14"
+                        Foreground="{ThemeResource WorkshopAccentBrush}" />
+            </Button>
+          </StackPanel>
+          <TextBox Grid.Column="1" Grid.Row="1" x:Name="SearchBox"
                    PlaceholderText="Search phone, job, or scan barcode"
                    Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                    KeyDown="Search_KeyDown" />
-          <Button Grid.Column="1" Content="Open" Click="Search_Click" Style="{StaticResource AccentButtonStyle}" />
-          <Button x:Name="BellButton" Grid.Column="2" Click="Bell_Click" Padding="10,6" ToolTipService.ToolTip="Notifications">
+          <Button Grid.Column="2" Grid.Row="1" Content="Open" Click="Search_Click" Style="{StaticResource AccentButtonStyle}" />
+          <Button x:Name="BellButton" Grid.Column="3" Grid.Row="1" Click="Bell_Click" Padding="10,6" ToolTipService.ToolTip="Notifications">
             <Grid>
               <FontIcon Glyph="&#xEA8F;" FontSize="18" />
               <Border x:Name="BellBadge"
@@ -136,7 +177,34 @@
             </Button.Flyout>
           </Button>
         </Grid>
-        <StackPanel Grid.Row="1" Spacing="6" Margin="12,8,12,0">
+        <StackPanel Grid.Row="1" Spacing="6" Margin="12,0,12,0"
+                    Visibility="{x:Bind ViewModel.OpenTabsVisibility, Mode=OneWay}">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{x:Bind ViewModel.OpenTabs, Mode=OneWay}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="6" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="services:ShellOpenRecordItem">
+                  <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+                          BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
+                          CornerRadius="8" Padding="4,2">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Content="{x:Bind Title}" Tag="{x:Bind}" Click="OpenTab_Click"
+                              Background="Transparent" BorderThickness="0" Padding="8,4" />
+                      <Button Content="×" Tag="{x:Bind}" Click="CloseTab_Click"
+                              Background="Transparent" BorderThickness="0" Padding="6,4"
+                              FontSize="14" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Spacing="6" Margin="12,8,12,0">
           <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                   BorderThickness="1" CornerRadius="8" Padding="12,8">
             <Grid ColumnSpacing="8">
@@ -158,7 +226,7 @@
                    Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
                    Severity="Informational" IsClosable="True" />
         </StackPanel>
-        <Frame x:Name="ContentFrame" Grid.Row="2" />
+        <Frame x:Name="ContentFrame" Grid.Row="3" Navigated="ContentFrame_Navigated" />
       </Grid>
     </NavigationView>
 

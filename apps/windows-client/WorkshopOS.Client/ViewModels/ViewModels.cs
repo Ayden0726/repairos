@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
@@ -411,6 +412,7 @@ public partial class ServerConnectViewModel : ObservableObject
 
 public partial class SetupViewModel : ObservableObject
 {
+    private const int FinalStep = 7;
     private readonly ApiClient _api;
     private readonly IAppSettingsStore _settings;
     private readonly IThemeService _theme;
@@ -420,8 +422,8 @@ public partial class SetupViewModel : ObservableObject
         _api = api;
         _settings = settings;
         _theme = theme;
-        var remembered = settings.LastShopName;
-        ShopName = string.IsNullOrWhiteSpace(remembered) || remembered == "TechBench NQ" ? "" : remembered;
+        ServerLabel = $"Connected to {settings.ServerUrl ?? ClientBrand.DefaultServerUrl}";
+        RestoreDraft();
         ThemeIndex = ThemeService.Parse(settings.ThemeMode) switch
         {
             AppThemeMode.Light => 1,
@@ -436,8 +438,12 @@ public partial class SetupViewModel : ObservableObject
     [ObservableProperty] private string stepSubtitle = "";
     [ObservableProperty] private string nextLabel = "Continue";
     [ObservableProperty] private string backLabel = "Back";
+    [ObservableProperty] private string serverLabel = "";
     [ObservableProperty] private string shopName = "";
     [ObservableProperty] private string shopPhone = "";
+    [ObservableProperty] private string shopAddress = "";
+    [ObservableProperty] private string shopAbn = "";
+    [ObservableProperty] private string shopContactEmail = "";
     [ObservableProperty] private string name = "";
     [ObservableProperty] private string email = "";
     [ObservableProperty] private string password = "";
@@ -445,47 +451,141 @@ public partial class SetupViewModel : ObservableObject
     [ObservableProperty] private string pin = "";
     [ObservableProperty] private string pinConfirm = "";
     [ObservableProperty] private bool skipPin;
+    [ObservableProperty] private int operatingModeIndex = 1;
+    [ObservableProperty] private bool mobileRepairs = true;
+    [ObservableProperty] private bool laptopRepairs = true;
+    [ObservableProperty] private bool consoleRepairs = true;
+    [ObservableProperty] private bool refurbDevices = true;
+    [ObservableProperty] private bool buybackTradeIns = true;
+    [ObservableProperty] private bool gstRegistered = true;
+    [ObservableProperty] private string diagnosticFeeDollars = "30";
+    [ObservableProperty] private int diagnosticPolicyIndex;
+    [ObservableProperty] private string primaryLocationCode = "FRONT";
+    [ObservableProperty] private string primaryLocationName = "Front counter";
     [ObservableProperty] private int themeIndex;
     [ObservableProperty] private string? error;
     [ObservableProperty] private bool busy;
 
+    public int StepMaximum => FinalStep;
     public Visibility Step1Visibility => Step == 1 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility Step2Visibility => Step == 2 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility Step3Visibility => Step == 3 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility Step4Visibility => Step == 4 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step5Visibility => Step == 5 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step6Visibility => Step == 6 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step7Visibility => Step == 7 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BackVisibility => Step > 1 ? Visibility.Visible : Visibility.Collapsed;
 
     partial void OnStepChanged(int value)
     {
         RefreshStepCopy();
-        OnPropertyChanged(nameof(Step1Visibility));
-        OnPropertyChanged(nameof(Step2Visibility));
-        OnPropertyChanged(nameof(Step3Visibility));
-        OnPropertyChanged(nameof(Step4Visibility));
-        OnPropertyChanged(nameof(BackVisibility));
+        PersistDraft();
+        foreach (var p in new[]
+                 {
+                     nameof(Step1Visibility), nameof(Step2Visibility), nameof(Step3Visibility), nameof(Step4Visibility),
+                     nameof(Step5Visibility), nameof(Step6Visibility), nameof(Step7Visibility), nameof(BackVisibility),
+                 })
+            OnPropertyChanged(p);
     }
 
     partial void OnThemeIndexChanged(int value)
     {
-        var mode = value switch
+        _theme.Apply(value switch
         {
             1 => AppThemeMode.Light,
             2 => AppThemeMode.Dark,
             _ => AppThemeMode.System
-        };
-        _theme.Apply(mode);
+        });
+        PersistDraft();
     }
 
     private void RefreshStepCopy()
     {
         (StepTitle, StepSubtitle, NextLabel) = Step switch
         {
-            1 => ("Set up your shop", "This is the first account on this server. Name the workshop as customers know it.", "Continue"),
-            2 => ("Create the owner account", "There is no default password. Use an email you control — you will sign in with it.", "Continue"),
-            3 => ("Add a quick PIN", "Optional. Counter staff can unlock with a PIN instead of typing email every time.", "Continue"),
-            _ => ("Looks and finish", "Pick light or dark for this PC, then create the account and open the shop floor.", "Create owner and open shop"),
+            1 => ("Your business", "Legal and contact details for quotes and receipts. Editable later in Settings.", "Continue"),
+            2 => ("Secure owner account", "No default password. Use at least 10 characters.", "Continue"),
+            3 => ("Quick PIN", "Optional on shared counter PCs.", "Continue"),
+            4 => ("Operating mode", "Navigation layout and repair categories.", "Continue"),
+            5 => ("Pricing & GST", "Default diagnostic fee and GST registration.", "Continue"),
+            6 => ("Location & integrations", "Primary location name. Square, printers, comms, website, and backups are configured in Settings after setup.", "Continue"),
+            _ => ("Finish", "Appearance for this PC, then create the owner account.", "Create owner and open shop"),
         };
     }
+
+    private void RestoreDraft()
+    {
+        var json = _settings.SetupWizardDraftJson;
+        if (string.IsNullOrWhiteSpace(json)) return;
+        try
+        {
+            var draft = JsonSerializer.Deserialize<SetupWizardDraft>(json);
+            if (draft == null) return;
+            Step = Math.Clamp(draft.Step, 1, FinalStep);
+            ShopName = draft.ShopName ?? "";
+            ShopPhone = draft.ShopPhone ?? "";
+            ShopAddress = draft.ShopAddress ?? "";
+            ShopAbn = draft.ShopAbn ?? "";
+            ShopContactEmail = draft.ShopContactEmail ?? "";
+            Name = draft.Name ?? "";
+            Email = draft.Email ?? "";
+            OperatingModeIndex = draft.OperatingModeIndex;
+            MobileRepairs = draft.MobileRepairs;
+            LaptopRepairs = draft.LaptopRepairs;
+            ConsoleRepairs = draft.ConsoleRepairs;
+            RefurbDevices = draft.RefurbDevices;
+            BuybackTradeIns = draft.BuybackTradeIns;
+            GstRegistered = draft.GstRegistered;
+            DiagnosticFeeDollars = draft.DiagnosticFeeDollars ?? "30";
+            DiagnosticPolicyIndex = draft.DiagnosticPolicyIndex;
+            PrimaryLocationCode = draft.PrimaryLocationCode ?? "FRONT";
+            PrimaryLocationName = draft.PrimaryLocationName ?? "Front counter";
+            SkipPin = draft.SkipPin;
+        }
+        catch { /* ignore */ }
+    }
+
+    private void PersistDraft()
+    {
+        _settings.SetupWizardDraftJson = JsonSerializer.Serialize(new SetupWizardDraft
+        {
+            Step = Step,
+            ShopName = ShopName,
+            ShopPhone = ShopPhone,
+            ShopAddress = ShopAddress,
+            ShopAbn = ShopAbn,
+            ShopContactEmail = ShopContactEmail,
+            Name = Name,
+            Email = Email,
+            OperatingModeIndex = OperatingModeIndex,
+            MobileRepairs = MobileRepairs,
+            LaptopRepairs = LaptopRepairs,
+            ConsoleRepairs = ConsoleRepairs,
+            RefurbDevices = RefurbDevices,
+            BuybackTradeIns = BuybackTradeIns,
+            GstRegistered = GstRegistered,
+            DiagnosticFeeDollars = DiagnosticFeeDollars,
+            DiagnosticPolicyIndex = DiagnosticPolicyIndex,
+            PrimaryLocationCode = PrimaryLocationCode,
+            PrimaryLocationName = PrimaryLocationName,
+            SkipPin = SkipPin,
+        });
+    }
+
+    private static bool IsWeakPassword(string password)
+    {
+        if (password.Length < 10 || password.Distinct().Count() < 4) return true;
+        var lower = password.ToLowerInvariant();
+        return lower.StartsWith("password") || lower.StartsWith("changeme") || lower.StartsWith("123456789");
+    }
+
+    private static string OperatingModeFromIndex(int index) => index switch
+    {
+        0 => "home_workshop",
+        2 => "retail",
+        3 => "multi_location",
+        _ => "small_shop",
+    };
 
     [RelayCommand]
     private void Back()
@@ -510,8 +610,10 @@ public partial class SetupViewModel : ObservableObject
             {
                 if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("Enter your name.");
                 if (string.IsNullOrWhiteSpace(Email) || !Email.Contains('@')) throw new InvalidOperationException("Enter a valid email.");
-                if (Password.Length < 10) throw new InvalidOperationException("Use at least 10 characters for the password.");
+                if (Password.Length < 10 || IsWeakPassword(Password))
+                    throw new InvalidOperationException("Choose a stronger password (10+ chars, not a common phrase).");
                 if (Password != ConfirmPassword) throw new InvalidOperationException("Passwords do not match.");
+                if (string.IsNullOrWhiteSpace(ShopContactEmail)) ShopContactEmail = Email.Trim();
                 Step = 3;
                 return;
             }
@@ -520,10 +622,25 @@ public partial class SetupViewModel : ObservableObject
                 if (!SkipPin)
                 {
                     var digits = new string(Pin.Where(char.IsDigit).ToArray());
-                    if (digits.Length is < 4 or > 6) throw new InvalidOperationException("PIN must be 4–6 digits, or skip for now.");
+                    if (digits.Length is < 4 or > 6) throw new InvalidOperationException("PIN must be 4–6 digits, or skip.");
                     if (Pin != PinConfirm) throw new InvalidOperationException("PINs do not match.");
                 }
                 Step = 4;
+                return;
+            }
+            if (Step == 4) { Step = 5; return; }
+            if (Step == 5)
+            {
+                if (!decimal.TryParse(DiagnosticFeeDollars, out var fee) || fee < 0)
+                    throw new InvalidOperationException("Enter a valid diagnostic fee.");
+                Step = 6;
+                return;
+            }
+            if (Step == 6)
+            {
+                if (string.IsNullOrWhiteSpace(PrimaryLocationName))
+                    throw new InvalidOperationException("Name the primary location.");
+                Step = 7;
                 return;
             }
 
@@ -531,6 +648,8 @@ public partial class SetupViewModel : ObservableObject
             var pinToSend = SkipPin ? null : new string(Pin.Where(char.IsDigit).ToArray());
             _settings.RememberEmail = true;
             var session = await _api.SetupOwnerAsync(Name.Trim(), Email.Trim(), Password, pinToSend, ShopName.Trim(), ShopPhone.Trim());
+            await ApplyWizardSettingsAsync((int)(decimal.Parse(DiagnosticFeeDollars) * 100));
+            _settings.SetupWizardDraftJson = null;
             _settings.FirstRunComplete = true;
             _settings.RememberedEmail = Email.Trim();
             _settings.LastShopName = ShopName.Trim();
@@ -545,11 +664,69 @@ public partial class SetupViewModel : ObservableObject
         finally { Busy = false; }
     }
 
+    private async Task ApplyWizardSettingsAsync(int feeCents)
+    {
+        var contactEmail = string.IsNullOrWhiteSpace(ShopContactEmail) ? Email.Trim() : ShopContactEmail.Trim();
+        await _api.SaveShopAsync(new
+        {
+            name = ShopName.Trim(),
+            phone = ShopPhone.Trim(),
+            email = contactEmail,
+            address = ShopAddress.Trim(),
+            abn = ShopAbn.Trim(),
+        });
+        await _api.SavePricingAsync(new { shopMarkupBps = 1000, gstRegistered = GstRegistered, gstRateBps = 1000, defaultLabourCents = 5000 });
+        await _api.SaveDiagnosticAsync(new
+        {
+            feeCents,
+            policy = DiagnosticPolicyIndex == 0 ? "apply_to_repair" : "keep_separate",
+        });
+        await _api.SaveBusinessModeFullAsync(
+            OperatingModeFromIndex(OperatingModeIndex),
+            new
+            {
+                mobileRepairs = MobileRepairs,
+                laptopRepairs = LaptopRepairs,
+                consoleRepairs = ConsoleRepairs,
+                refurbishedDevices = RefurbDevices,
+                buybackTradeIns = BuybackTradeIns,
+            });
+        try
+        {
+            await _api.CreateStorageLocationAsync(PrimaryLocationCode.Trim(), PrimaryLocationName.Trim());
+        }
+        catch { /* seed location may exist */ }
+    }
+
     [RelayCommand]
     private void ChangeServer()
     {
         _settings.ClearConnection();
         if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ServerConnectPage));
+    }
+
+    private sealed class SetupWizardDraft
+    {
+        public int Step { get; set; } = 1;
+        public string? ShopName { get; set; }
+        public string? ShopPhone { get; set; }
+        public string? ShopAddress { get; set; }
+        public string? ShopAbn { get; set; }
+        public string? ShopContactEmail { get; set; }
+        public string? Name { get; set; }
+        public string? Email { get; set; }
+        public int OperatingModeIndex { get; set; } = 1;
+        public bool MobileRepairs { get; set; } = true;
+        public bool LaptopRepairs { get; set; } = true;
+        public bool ConsoleRepairs { get; set; } = true;
+        public bool RefurbDevices { get; set; } = true;
+        public bool BuybackTradeIns { get; set; } = true;
+        public bool GstRegistered { get; set; } = true;
+        public string? DiagnosticFeeDollars { get; set; } = "30";
+        public int DiagnosticPolicyIndex { get; set; }
+        public string? PrimaryLocationCode { get; set; }
+        public string? PrimaryLocationName { get; set; }
+        public bool SkipPin { get; set; }
     }
 }
 
@@ -1181,11 +1358,139 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private string healthText = "";
     [ObservableProperty] private string? readyJobId;
     [ObservableProperty] private string? walkInId;
+    [ObservableProperty] private string breadcrumbSection = "Main workspace";
+    [ObservableProperty] private string breadcrumbPage = "Dashboard";
+    [ObservableProperty] private string? breadcrumbDetail;
+    [ObservableProperty] private string? currentNavTag = "dashboard";
+    [ObservableProperty] private bool isCurrentNavPinned;
+    [ObservableProperty] private Visibility pinNavVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility openTabsVisibility = Visibility.Collapsed;
+    [ObservableProperty] private Visibility pinnedNavVisibility = Visibility.Collapsed;
+
+    public ObservableCollection<ShellOpenRecordItem> OpenTabs { get; } = new();
+    public ObservableCollection<ShellPinnedNavItem> PinnedNavItems { get; } = new();
+    public BusinessModulesDto BusinessModules { get; private set; } = new();
+    public event Action? NavigationModulesChanged;
+
+    public string BreadcrumbText
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(BreadcrumbDetail))
+                return $"{BreadcrumbSection} › {BreadcrumbPage} › {BreadcrumbDetail}";
+            return $"{BreadcrumbSection} › {BreadcrumbPage}";
+        }
+    }
+
+    public string UserRole => _session.User?.Role ?? "";
+
+    public void LoadChromeState()
+    {
+        RefreshPinnedNav();
+        OpenTabs.Clear();
+        foreach (var tab in _settings.PersistedOpenRecords)
+            OpenTabs.Add(tab);
+        OpenTabsVisibility = OpenTabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void SetBreadcrumbForTag(string? tag)
+    {
+        CurrentNavTag = tag;
+        var (section, page) = ShellNavigation.BreadcrumbForTag(tag);
+        BreadcrumbSection = section;
+        BreadcrumbPage = page;
+        BreadcrumbDetail = null;
+        RefreshPinChrome();
+        OnPropertyChanged(nameof(BreadcrumbText));
+    }
+
+    public void SetBreadcrumbForPage(Type pageType, object? param = null)
+    {
+        var (section, page, detail) = ShellNavigation.BreadcrumbForPage(pageType, param);
+        BreadcrumbSection = section;
+        BreadcrumbPage = page;
+        BreadcrumbDetail = detail;
+        CurrentNavTag = null;
+        RefreshPinChrome();
+        OnPropertyChanged(nameof(BreadcrumbText));
+    }
+
+    private void RefreshPinChrome()
+    {
+        var canPin = !string.IsNullOrWhiteSpace(CurrentNavTag);
+        PinNavVisibility = canPin ? Visibility.Visible : Visibility.Collapsed;
+        IsCurrentNavPinned = canPin && _settings.IsNavPinned(CurrentNavTag!);
+    }
+
+    public void TogglePinCurrentNav()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentNavTag)) return;
+        var label = ShellNavigation.LabelForPinTag(CurrentNavTag);
+        _settings.TogglePinnedNav(CurrentNavTag, label);
+        RefreshPinnedNav();
+        RefreshPinChrome();
+    }
+
+    public void RefreshPinnedNav()
+    {
+        PinnedNavItems.Clear();
+        foreach (var p in _settings.PinnedNav)
+            PinnedNavItems.Add(p);
+        PinnedNavVisibility = PinnedNavItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void PushOpenRecord(ShellOpenRecordKind kind, string id, string title)
+    {
+        id = (id ?? "").Trim();
+        title = string.IsNullOrWhiteSpace(title) ? id : title.Trim();
+        if (string.IsNullOrWhiteSpace(id)) return;
+
+        var item = new ShellOpenRecordItem { Kind = kind, Id = id, Title = title };
+        for (var i = OpenTabs.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(OpenTabs[i].Key, item.Key, StringComparison.OrdinalIgnoreCase))
+                OpenTabs.RemoveAt(i);
+        }
+        OpenTabs.Insert(0, item);
+        while (OpenTabs.Count > 8)
+            OpenTabs.RemoveAt(OpenTabs.Count - 1);
+        OpenTabsVisibility = OpenTabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _settings.SaveOpenRecords(OpenTabs);
+    }
+
+    public void RemoveOpenRecord(ShellOpenRecordItem item)
+    {
+        for (var i = OpenTabs.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(OpenTabs[i].Key, item.Key, StringComparison.OrdinalIgnoreCase))
+                OpenTabs.RemoveAt(i);
+        }
+        OpenTabsVisibility = OpenTabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _settings.SaveOpenRecords(OpenTabs);
+    }
+
+    public bool CanQuickCreate(string action) => ShellNavigation.CanQuickCreate(UserRole, action);
+
+    public async Task RefreshBusinessModulesAsync()
+    {
+        try
+        {
+            var mode = await _api.GetBusinessModeAsync();
+            BusinessModules = mode.Modules ?? new BusinessModulesDto();
+            NavigationModulesChanged?.Invoke();
+        }
+        catch
+        {
+            /* keep defaults */
+        }
+    }
 
     public async Task StartAsync()
     {
         if (_started) return;
         _started = true;
+        LoadChromeState();
+        await RefreshBusinessModulesAsync();
         WindowsNotify.EnsureIdentity();
         if (App.MainWindowInstance is MainWindow window)
         {
@@ -1338,6 +1643,7 @@ public partial class ShellViewModel : ObservableObject
         if (session.MfaRequired)
             throw new InvalidOperationException("MFA is required. Sign out and sign in with your authenticator code.");
         UserDisplay = _session.User is null ? "" : $"{_session.User.Name} · {_session.User.Role}";
+        LoadChromeState();
     }
 
     [RelayCommand]

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.System;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.Services;
@@ -33,20 +34,67 @@ public sealed partial class ShellPage : Page
         _wedge.Attach(this);
         ViewModel.LiveToast += ShowLiveToast;
         ViewModel.OpenHref += HandleHref;
+        ViewModel.NavigationModulesChanged += ApplyModuleNavVisibility;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ViewModel.SetBreadcrumbForTag("dashboard");
         ContentFrame.Navigate(typeof(HomePage));
         _ = ViewModel.StartAsync();
+        ApplyModuleNavVisibility();
     }
 
-    public void OpenJob(string id) => ContentFrame.Navigate(typeof(JobDetailPage), id);
+    private void ApplyModuleNavVisibility()
+    {
+        var modules = ViewModel.BusinessModules;
+        foreach (var item in NavView.MenuItems)
+        {
+            if (item is NavigationViewItem nvi)
+                ApplyNavItemVisibility(nvi, modules);
+            else if (item is NavigationViewItemHeader header)
+                header.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ApplyNavItemVisibility(NavigationViewItem item, BusinessModulesDto modules)
+    {
+        var tag = item.Tag as string;
+        var role = ViewModel.UserRole;
+        var visible = ModuleNav.IsTagVisible(tag, modules) && ShellNavigation.CanShowNavTag(role, tag);
+        item.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (item.MenuItems?.Count > 0)
+        {
+            var anyChild = false;
+            foreach (var child in item.MenuItems)
+            {
+                if (child is NavigationViewItem childItem)
+                {
+                    ApplyNavItemVisibility(childItem, modules);
+                    if (childItem.Visibility == Visibility.Visible) anyChild = true;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(tag) && anyChild)
+                item.Visibility = Visibility.Visible;
+        }
+    }
+
+    public void RegisterOpenRecord(ShellOpenRecordKind kind, string id, string title) =>
+        ViewModel.PushOpenRecord(kind, id, title);
+
+    public void OpenJob(string id, string? title = null)
+    {
+        var label = string.IsNullOrWhiteSpace(title) ? $"Job {id}" : title.Trim();
+        ViewModel.PushOpenRecord(ShellOpenRecordKind.Job, id, label);
+        ViewModel.SetBreadcrumbForPage(typeof(JobDetailPage), id);
+        ContentFrame.Navigate(typeof(JobDetailPage), id);
+    }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.IsSettingsSelected)
         {
+            ViewModel.SetBreadcrumbForTag("settings");
             ContentFrame.Navigate(typeof(SettingsPage));
             return;
         }
@@ -55,6 +103,8 @@ public sealed partial class ShellPage : Page
 
     private void NavigateTag(string? tag)
     {
+        if (tag is not "quote-quick" and not "quote-new")
+            ViewModel.SetBreadcrumbForTag(tag);
         switch (tag)
         {
             case "home":
@@ -70,6 +120,14 @@ public sealed partial class ShellPage : Page
                 break;
             case "quotes":
                 ContentFrame.Navigate(typeof(QuotesPage));
+                break;
+            case "quote-quick":
+                ContentFrame.Navigate(typeof(QuotesPage), "quick");
+                ViewModel.SetBreadcrumbForPage(typeof(QuotesPage), "quick");
+                break;
+            case "quote-new":
+                ContentFrame.Navigate(typeof(QuotesPage), "new");
+                ViewModel.SetBreadcrumbForPage(typeof(QuotesPage), "new");
                 break;
             case "queue":
                 ContentFrame.Navigate(typeof(QueuePage));
@@ -127,8 +185,130 @@ public sealed partial class ShellPage : Page
         }
     }
 
-    private void Profile_Click(object sender, RoutedEventArgs e) =>
+    private void Profile_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SetBreadcrumbForTag("profile");
         ContentFrame.Navigate(typeof(ProfilePage));
+    }
+
+    private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        if (e.SourcePageType is null) return;
+        if (e.SourcePageType == typeof(JobDetailPage) || e.SourcePageType == typeof(SettingsPage)) return;
+        ViewModel.SetBreadcrumbForPage(e.SourcePageType, e.Parameter);
+    }
+
+    private void QuickCreateFlyout_Opening(object sender, object e)
+    {
+        var role = ViewModel.UserRole;
+        SetQuickCreateItemVisible(QuickCreateRepair, ShellNavigation.CanQuickCreate(role, "repair"));
+        SetQuickCreateItemVisible(QuickCreateEstimate, ShellNavigation.CanQuickCreate(role, "quick-estimate"));
+        SetQuickCreateItemVisible(QuickCreateQuote, ShellNavigation.CanQuickCreate(role, "quote"));
+        SetQuickCreateItemVisible(QuickCreatePos, ShellNavigation.CanQuickCreate(role, "pos"));
+        SetQuickCreateItemVisible(QuickCreateCustomer, ShellNavigation.CanQuickCreate(role, "customer"));
+        SetQuickCreateItemVisible(QuickCreateBooking, ShellNavigation.CanQuickCreate(role, "booking"));
+    }
+
+    private static void SetQuickCreateItemVisible(MenuFlyoutItem item, bool show) =>
+        item.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+
+    private void QuickCreate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: string action }) return;
+        QuickCreateFlyout.Hide();
+        switch (action)
+        {
+            case "repair":
+                NavigateTag("new");
+                SelectNavTag("new");
+                break;
+            case "quick-estimate":
+                ViewModel.SetBreadcrumbForPage(typeof(QuotesPage), "quick");
+                ContentFrame.Navigate(typeof(QuotesPage), "quick");
+                SelectNavTag("quotes");
+                break;
+            case "quote":
+                ViewModel.SetBreadcrumbForPage(typeof(QuotesPage), "new");
+                ContentFrame.Navigate(typeof(QuotesPage), "new");
+                SelectNavTag("quotes");
+                break;
+            case "pos":
+                NavigateTag("pos");
+                SelectNavTag("pos");
+                break;
+            case "customer":
+                ViewModel.SetBreadcrumbForTag("customers");
+                ContentFrame.Navigate(typeof(CustomersPage));
+                SelectNavTag("customers");
+                break;
+            case "booking":
+                ViewModel.SetBreadcrumbForTag("bookings");
+                ContentFrame.Navigate(typeof(CalendarPage));
+                SelectNavTag("bookings");
+                break;
+        }
+    }
+
+    private void PinNav_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.TogglePinCurrentNav();
+        PinNavButton.ToolTipService.SetToolTip(PinNavButton,
+            ViewModel.IsCurrentNavPinned ? "Remove from favourites" : "Pin this page to favourites");
+    }
+
+    private void PinnedNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag })
+            NavigateTag(tag);
+    }
+
+    private void OpenTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ShellOpenRecordItem tab }) return;
+        switch (tab.Kind)
+        {
+            case ShellOpenRecordKind.Job:
+            case ShellOpenRecordKind.Quote:
+                OpenJob(tab.Id, tab.Title);
+                break;
+            case ShellOpenRecordKind.Customer:
+                ViewModel.SetBreadcrumbForPage(typeof(CustomersPage), tab.Title);
+                ContentFrame.Navigate(typeof(CustomersPage), tab.Title);
+                SelectNavTag("customers");
+                break;
+        }
+    }
+
+    private void CloseTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ShellOpenRecordItem tab })
+            ViewModel.RemoveOpenRecord(tab);
+    }
+
+    private void SelectNavTag(string tag)
+    {
+        foreach (var item in NavView.MenuItems)
+        {
+            if (TrySelectNavItem(item, tag)) return;
+        }
+    }
+
+    private bool TrySelectNavItem(object item, string tag)
+    {
+        if (item is NavigationViewItem { Tag: string t } && string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))
+        {
+            NavView.SelectedItem = item;
+            return true;
+        }
+        if (item is NavigationViewItem { MenuItems: { } children })
+        {
+            foreach (var child in children)
+            {
+                if (TrySelectNavItem(child, tag)) return true;
+            }
+        }
+        return false;
+    }
 
     public async void ShowLockOverlay() => await ShowLockOverlayAsync();
 
@@ -346,13 +526,16 @@ public sealed partial class ShellPage : Page
         var href = hit.Href ?? "";
         if (href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
         {
-            OpenJob(href[4..]);
+            OpenJob(href[4..], hit.DisplayLine);
             return;
         }
         if (href.StartsWith("customer:", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(hit.Kind, "customer", StringComparison.OrdinalIgnoreCase))
         {
-            ContentFrame.Navigate(typeof(CustomersPage), string.IsNullOrWhiteSpace(hit.Title) ? hit.Id : hit.Title);
+            var title = string.IsNullOrWhiteSpace(hit.Title) ? hit.Id : hit.Title;
+            ViewModel.PushOpenRecord(ShellOpenRecordKind.Customer, hit.Id, title);
+            ViewModel.SetBreadcrumbForPage(typeof(CustomersPage), title);
+            ContentFrame.Navigate(typeof(CustomersPage), title);
             return;
         }
         if (href.StartsWith("part:", StringComparison.OrdinalIgnoreCase) ||
@@ -364,7 +547,7 @@ public sealed partial class ShellPage : Page
         if (string.Equals(hit.Kind, "quote", StringComparison.OrdinalIgnoreCase) &&
             href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
         {
-            OpenJob(href[4..]);
+            OpenJob(href[4..], hit.DisplayLine);
             return;
         }
         HandleHref(href);
@@ -498,5 +681,16 @@ public sealed partial class ShellPage : Page
             outSb.Begin();
         };
         timer.Start();
+    }
+
+    internal static ShellPage? FindInTree(DependencyObject start)
+    {
+        DependencyObject? current = start;
+        while (current is not null)
+        {
+            if (current is ShellPage shell) return shell;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
     }
 }
