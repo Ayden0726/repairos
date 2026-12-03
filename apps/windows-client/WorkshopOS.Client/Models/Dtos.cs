@@ -1661,7 +1661,18 @@ public partial class PhotoSlotItem : CommunityToolkit.Mvvm.ComponentModel.Observ
 {
     public string Kind { get; init; } = "";
     public string Label { get; init; } = "";
-    public bool Required { get; init; }
+
+    private bool _required;
+    public bool Required
+    {
+        get => _required;
+        set
+        {
+            if (!SetProperty(ref _required, value)) return;
+            OnPropertyChanged(nameof(RequiredMark));
+            OnPropertyChanged(nameof(StatusText));
+        }
+    }
 
     [ObservableProperty] private string? path;
 

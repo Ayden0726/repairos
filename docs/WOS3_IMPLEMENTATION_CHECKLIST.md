@@ -10,7 +10,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Full Windows client build verified on Windows
 - [ ] Release package + Filebin bundle
 - [~] Updated README / install / hardware / backup / permissions / website docs
-- [~] Test results summary (portal, employees-v3, approvals, cash, locations, public API, break-even)
+- [x] Test results summary (`docs/TEST_RESULTS_3.0.md`)
+- [~] Release artifacts (git bundle + lean source zip in agent artifacts; Filebin upload blocked by 507)
 
 ## 1. Architecture
 - [~] Retain WinUI + Fastify + Postgres + Square + domain
@@ -69,7 +70,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 27–32. Repairs, intake, ticket, tech, QC, pickup
 - [~] Job detail TabView
 - [x] Kanban repair board (JobsPage board/table toggle; allowed transitions only)
-- [ ] Intake wizard redesign
+- [x] Intake wizard redesign (7-step New Ticket: customer → device → fault → condition → quote/fee → terms → create)
 - [ ] Technician full-screen job sheet
 - [ ] QC gate enforcement polish
 - [ ] Pickup streamlining

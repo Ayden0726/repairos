@@ -1298,10 +1298,15 @@ public partial class JobsViewModel : ObservableObject
             Jobs.Clear();
             foreach (var job in result.Jobs) Jobs.Add(job);
 
-            var completed = completedTask is null ? new List<JobRowDto>() : (await completedTask).Jobs;
+            // Cap Completed so a long history does not dominate the board.
+            var completed = completedTask is null
+                ? new List<JobRowDto>()
+                : (await completedTask).Jobs.Take(40).ToList();
             var appointments = agendaTask is null
                 ? new List<AppointmentDto>()
-                : (await agendaTask).Appointments.Where(a => a.Status is not "cancelled" and not "converted").ToList();
+                : (await agendaTask).Appointments
+                    .Where(a => a.Status is not ("cancelled" or "converted"))
+                    .ToList();
 
             RebuildBoard(result.Jobs, completed, appointments);
 
@@ -1380,11 +1385,12 @@ public partial class JobsViewModel : ObservableObject
         if (job.BalanceCents is > 0) bits.Add($"Bal {Money.Aud(job.BalanceCents.Value)}");
         if (!string.IsNullOrWhiteSpace(job.NextAction)) bits.Add(job.NextAction!);
 
+        var device = $"{(string.IsNullOrWhiteSpace(job.Brand) ? "" : job.Brand + " ")}{job.Model}".Trim();
         return new BoardCardDto
         {
             Kind = "job",
             Id = job.Id,
-            Title = $"{(string.IsNullOrWhiteSpace(job.Brand) ? "" : job.Brand + " ")}{job.Model}".Trim(),
+            Title = string.IsNullOrWhiteSpace(device) ? job.Number : device,
             Subtitle = job.Number + (job.Priority is "urgent" or "same_day" ? $" · {TicketLabels.Priority(job.Priority)}" : ""),
             Meta = string.Join(" · ", bits),
             Status = job.Status,
@@ -1434,11 +1440,17 @@ public partial class JobsViewModel : ObservableObject
 
 public partial class NewJobViewModel : ObservableObject
 {
+    private const int StepCount = 7;
     private readonly ApiClient _api;
     private DeviceCatalogDto? _catalog;
     private readonly Dictionary<string, List<string>> _modelsByBrand = new(StringComparer.OrdinalIgnoreCase);
+    private long _diagnosticFeeCents = 3000;
 
-    public NewJobViewModel(ApiClient api) => _api = api;
+    public NewJobViewModel(ApiClient api)
+    {
+        _api = api;
+        RefreshStepCopy();
+    }
 
     public Action<string>? Created { get; set; }
     public ObservableCollection<string> FaultChips { get; } = new();
@@ -1451,7 +1463,14 @@ public partial class NewJobViewModel : ObservableObject
     public ObservableCollection<IntakeTestItem> IntakeTests { get; } = new();
     public ObservableCollection<PhotoSlotItem> PhotoSlots { get; } = new();
     public ObservableCollection<string> GuideLines { get; } = new();
+    public ObservableCollection<QuoteTemplateDto> QuoteTemplates { get; } = new();
 
+    [ObservableProperty] private int step = 1;
+    [ObservableProperty] private string stepTitle = "";
+    [ObservableProperty] private string stepSubtitle = "";
+    [ObservableProperty] private string nextLabel = "Continue";
+    [ObservableProperty] private string backLabel = "Back";
+    [ObservableProperty] private string stepProgressLabel = "Step 1 of 7 · Customer";
     [ObservableProperty] private string scanRaw = "";
     [ObservableProperty] private string customerName = "";
     [ObservableProperty] private string customerPhone = "";
@@ -1474,7 +1493,7 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private string priority = "normal";
     [ObservableProperty] private string? promiseWarning;
     [ObservableProperty] private string imeiLookupHint = "Lookup uses the IMEI API key from Settings → Integrations.";
-    [ObservableProperty] private string photoSummary = "Attach front, back, and damage photos before check-in.";
+    [ObservableProperty] private string photoSummary = "Photos are optional for standard phone repairs — attach if useful for disputes.";
     [ObservableProperty] private string guideHint = "";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
@@ -1482,10 +1501,13 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private bool printLabelAfter = true;
     [ObservableProperty] private bool deliverTermsAfter = true;
     [ObservableProperty] private bool sendCheckInSms = true;
+    [ObservableProperty] private bool collectDiagnosticAfter;
+    [ObservableProperty] private bool createSigningLinkAfter;
     [ObservableProperty] private string? selectedExpressLaneId;
     [ObservableProperty] private string? selectedLeadSource;
     [ObservableProperty] private string? selectedShopId;
-    [ObservableProperty] private string expressHint = "Tap Screen / Battery / Liquid to pre-fill fault and tests.";
+    [ObservableProperty] private QuoteTemplateDto? selectedQuoteTemplate;
+    [ObservableProperty] private string expressHint = "Tap Screen / Battery / Liquid to pre-fill fault and focused tests.";
     [ObservableProperty] private string powersOn = "yes";
     [ObservableProperty] private string unableToTestReason = "";
     [ObservableProperty] private string accessInstructions = "";
@@ -1494,7 +1516,52 @@ public partial class NewJobViewModel : ObservableObject
     [ObservableProperty] private bool linkFamilyVisit;
     [ObservableProperty] private string familyVisitLabel = "";
     [ObservableProperty] private string? existingFamilyVisitId;
+    [ObservableProperty] private string diagnosticFeeHint = "Diagnostic fee loads from Settings → Pricing.";
+    [ObservableProperty] private string quoteStepHint = "Pick a template when the fault matches, or leave blank for assessment-first.";
+    [ObservableProperty] private string reviewSummary = "";
     public ObservableCollection<IntakeNoticeDto> IntakeNotices { get; } = new();
+
+    public Visibility Step1Visibility => Step == 1 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step2Visibility => Step == 2 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step3Visibility => Step == 3 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step4Visibility => Step == 4 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step5Visibility => Step == 5 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step6Visibility => Step == 6 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility Step7Visibility => Step == 7 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BackVisibility => Step > 1 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NextVisibility => Step < StepCount ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CreateVisibility => Step == StepCount ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnStepChanged(int value)
+    {
+        RefreshStepCopy();
+        if (value == 5) _ = RefreshQuoteStepAsync();
+        if (value == StepCount) RefreshReviewSummary();
+        OnPropertyChanged(nameof(Step1Visibility));
+        OnPropertyChanged(nameof(Step2Visibility));
+        OnPropertyChanged(nameof(Step3Visibility));
+        OnPropertyChanged(nameof(Step4Visibility));
+        OnPropertyChanged(nameof(Step5Visibility));
+        OnPropertyChanged(nameof(Step6Visibility));
+        OnPropertyChanged(nameof(Step7Visibility));
+        OnPropertyChanged(nameof(BackVisibility));
+        OnPropertyChanged(nameof(NextVisibility));
+        OnPropertyChanged(nameof(CreateVisibility));
+    }
+
+    private void RefreshStepCopy()
+    {
+        (StepTitle, StepSubtitle, NextLabel, StepProgressLabel) = Step switch
+        {
+            1 => ("Customer", "Find a returning customer or book a new one. Scan is optional.", "Continue to device", "Step 1 of 7 · Customer"),
+            2 => ("Device", "Brand and model are enough for a standard phone repair. IMEI and serial help later.", "Continue to fault", "Step 2 of 7 · Device"),
+            3 => ("Fault", "What is wrong, intake mode, and when it is promised.", "Continue to condition", "Step 3 of 7 · Fault"),
+            4 => ("Condition", "Optional damage notes, accessories, photos, and quick function checks.", "Continue to quote", "Step 4 of 7 · Condition"),
+            5 => ("Quote & diagnostic fee", "Guide price and shop diagnostic fee from settings — no invented amounts.", "Continue to terms", "Step 5 of 7 · Quote"),
+            6 => ("Terms & signature", "Show written notices. Signature link can be opened after the ticket is created.", "Review & create", "Step 6 of 7 · Terms"),
+            _ => ("Create ticket", "Confirm the booking, print the Brother label, then open the ticket.", "Create ticket", "Step 7 of 7 · Create"),
+        };
+    }
 
     [RelayCommand]
     private async Task LoadCatalogAsync()
@@ -1521,6 +1588,7 @@ public partial class NewJobViewModel : ObservableObject
             GuideHint = string.Join(" · ", _catalog.RepairGuideAud.Take(3).Select(g => $"{g.Fault} A${g.LabourFrom}–{g.LabourTo}"));
             if (string.IsNullOrWhiteSpace(SelectedBrand) && Brands.Count > 0) SelectedBrand = Brands[0];
             RefreshModelsForBrand();
+            SoftenPhonePhotoRequirements();
             RefreshPhotoSummary();
         }
         catch (Exception ex)
@@ -1543,13 +1611,50 @@ public partial class NewJobViewModel : ObservableObject
             }
             if (PhotoSlots.Count == 0)
             {
-                PhotoSlots.Add(new PhotoSlotItem { Kind = "front", Label = "Front of device", Required = true });
-                PhotoSlots.Add(new PhotoSlotItem { Kind = "back", Label = "Back of device", Required = true });
-                PhotoSlots.Add(new PhotoSlotItem { Kind = "damage", Label = "Damage close-up", Required = true });
+                PhotoSlots.Add(new PhotoSlotItem { Kind = "front", Label = "Front of device", Required = false });
+                PhotoSlots.Add(new PhotoSlotItem { Kind = "back", Label = "Back of device", Required = false });
+                PhotoSlots.Add(new PhotoSlotItem { Kind = "damage", Label = "Damage close-up", Required = false });
             }
         }
         await LoadBenchPackAsync();
         await LoadIntakeNoticesAsync();
+        await LoadDiagnosticFeeAsync();
+    }
+
+    private void SoftenPhonePhotoRequirements()
+    {
+        var phone = string.Equals(DeviceType, "phone", StringComparison.OrdinalIgnoreCase);
+        foreach (var slot in PhotoSlots)
+        {
+            if (phone)
+            {
+                slot.Required = false;
+                continue;
+            }
+            var catalogRequired = _catalog?.PhotoRequirements.FirstOrDefault(p =>
+                string.Equals(p.Kind, slot.Kind, StringComparison.OrdinalIgnoreCase))?.Required;
+            slot.Required = catalogRequired ?? slot.Required;
+        }
+    }
+
+    private async Task LoadDiagnosticFeeAsync()
+    {
+        try
+        {
+            var settings = await _api.GetSettingsAsync();
+            if (settings.Diagnostic?.FeeCents > 0)
+                _diagnosticFeeCents = settings.Diagnostic.FeeCents;
+            var policy = settings.Diagnostic?.Policy switch
+            {
+                "keep_separate" => "kept separate from the repair",
+                _ => "applied toward an approved repair",
+            };
+            DiagnosticFeeHint = $"Shop diagnostic fee {Money.Aud(_diagnosticFeeCents)} · {policy}.";
+        }
+        catch
+        {
+            DiagnosticFeeHint = $"Could not load Settings → Pricing; using last known fee {Money.Aud(_diagnosticFeeCents)}.";
+        }
     }
 
     private async Task LoadBenchPackAsync()
@@ -1643,11 +1748,155 @@ public partial class NewJobViewModel : ObservableObject
 
     private void RefreshPhotoSummary()
     {
+        SoftenPhonePhotoRequirements();
         var have = PhotoSlots.Count(s => !string.IsNullOrWhiteSpace(s.Path));
         var need = PhotoSlots.Where(s => s.Required && string.IsNullOrWhiteSpace(s.Path)).Select(s => s.Label).ToList();
         PhotoSummary = need.Count == 0
-            ? $"{have} photo(s) attached — ready for check-in."
+            ? (have == 0
+                ? "No photos attached — fine for a standard phone book-in."
+                : $"{have} photo(s) attached.")
             : $"Still need: {string.Join(", ", need)}";
+    }
+
+    partial void OnDeviceTypeChanged(string value) => RefreshPhotoSummary();
+
+    [RelayCommand]
+    private void Back()
+    {
+        if (Step > 1) Step--;
+        Error = null;
+    }
+
+    [RelayCommand]
+    private async Task NextAsync()
+    {
+        Error = null;
+        try
+        {
+            ValidateStep(Step);
+            if (Step < StepCount) Step++;
+            if (Step == 5) await RefreshQuoteStepAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private void ValidateStep(int step)
+    {
+        switch (step)
+        {
+            case 1:
+                if (string.IsNullOrWhiteSpace(CustomerName))
+                    throw new InvalidOperationException("Enter the customer name.");
+                break;
+            case 2:
+                SyncDeviceFields();
+                if (string.IsNullOrWhiteSpace(Make) || string.IsNullOrWhiteSpace(Model))
+                    throw new InvalidOperationException("Pick a brand and model (or type a custom model).");
+                break;
+            case 3:
+                if (string.IsNullOrWhiteSpace(Fault))
+                    throw new InvalidOperationException("Enter what’s wrong (or tap a fault chip / express lane).");
+                break;
+            case 4:
+                ValidateOptionalCondition();
+                break;
+            case 5:
+                // Quote template and diagnostic fee are optional at intake.
+                break;
+            case 6:
+                if (!NoticesAcknowledged)
+                    throw new InvalidOperationException("Show the written repair notices and tick that they were provided.");
+                break;
+        }
+    }
+
+    private void SyncDeviceFields()
+    {
+        if (!string.IsNullOrWhiteSpace(CustomModel)) Model = CustomModel.Trim();
+        else if (!string.IsNullOrWhiteSpace(SelectedModel)) Model = SelectedModel!;
+        if (!string.IsNullOrWhiteSpace(SelectedBrand)) Make = SelectedBrand!;
+    }
+
+    private void ValidateOptionalCondition()
+    {
+        foreach (var t in IntakeTests.Where(t => t.Result is "fail" or "unable"))
+        {
+            if (string.IsNullOrWhiteSpace(t.Reason))
+                throw new InvalidOperationException($"Add a reason for “{t.Label}” ({t.Result}).");
+        }
+        if (PowersOn == "unable" && string.IsNullOrWhiteSpace(UnableToTestReason))
+            throw new InvalidOperationException("Say why intake testing could not be completed.");
+        if (!string.IsNullOrWhiteSpace(AccessInstructions) &&
+            (AccessInstructions.Contains("pin", StringComparison.OrdinalIgnoreCase) ||
+             AccessInstructions.Contains("password", StringComparison.OrdinalIgnoreCase) ||
+             AccessInstructions.Contains("passcode", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("Do not store customer PINs or account passwords. Record only unlock instructions staff need.");
+        }
+    }
+
+    private async Task RefreshQuoteStepAsync()
+    {
+        await LoadDiagnosticFeeAsync();
+        try
+        {
+            var templates = await _api.GetQuoteTemplatesAsync();
+            QuoteTemplates.Clear();
+            var brand = (SelectedBrand ?? Make ?? "").Trim();
+            var modelToken = (SelectedModel ?? Model ?? CustomModel ?? "").Trim().Split(' ').FirstOrDefault() ?? "";
+            var faultText = Fault.Trim();
+            IEnumerable<QuoteTemplateDto> ranked = templates.Templates;
+            if (!string.IsNullOrWhiteSpace(brand) || !string.IsNullOrWhiteSpace(faultText))
+            {
+                ranked = templates.Templates
+                    .OrderByDescending(t =>
+                        (!string.IsNullOrWhiteSpace(brand) && t.Brand.Contains(brand, StringComparison.OrdinalIgnoreCase) ? 2 : 0)
+                        + (!string.IsNullOrWhiteSpace(modelToken) && t.Model.Contains(modelToken, StringComparison.OrdinalIgnoreCase) ? 2 : 0)
+                        + (!string.IsNullOrWhiteSpace(faultText) && (
+                            t.Fault.Contains(faultText, StringComparison.OrdinalIgnoreCase)
+                            || faultText.Contains(t.Fault, StringComparison.OrdinalIgnoreCase)) ? 3 : 0));
+            }
+            foreach (var t in ranked.Take(12)) QuoteTemplates.Add(t);
+            if (SelectedQuoteTemplate is not null &&
+                QuoteTemplates.All(t => t.Id != SelectedQuoteTemplate.Id))
+            {
+                SelectedQuoteTemplate = null;
+            }
+            QuoteStepHint = QuoteTemplates.Count == 0
+                ? "No quote templates matched — leave blank for assessment-first, then build the quote on the ticket."
+                : "Optional: apply a matching template after check-in. Diagnostic fee comes from Settings.";
+        }
+        catch
+        {
+            QuoteStepHint = "Quote templates unavailable right now — you can still check in and quote on the ticket.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(Fault) && _catalog?.RepairGuideAud is { Count: > 0 })
+        {
+            var guide = _catalog.RepairGuideAud.FirstOrDefault(g =>
+                g.Fault.Contains(Fault, StringComparison.OrdinalIgnoreCase)
+                || Fault.Contains(g.Fault.Split('/')[0].Trim(), StringComparison.OrdinalIgnoreCase));
+            if (guide is not null)
+                GuideHint = $"{guide.Fault}: typical labour A${guide.LabourFrom}–A${guide.LabourTo} (part cost on top). {guide.Note}";
+        }
+    }
+
+    private void RefreshReviewSummary()
+    {
+        SyncDeviceFields();
+        var customer = string.IsNullOrWhiteSpace(SelectedCustomerId)
+            ? $"{CustomerName.Trim()} (new)"
+            : $"{CustomerName.Trim()} (existing)";
+        var device = $"{Make} {Model}".Trim();
+        var fee = CollectDiagnosticAfter ? $" · take diagnostic {Money.Aud(_diagnosticFeeCents)}" : "";
+        var template = SelectedQuoteTemplate is null ? "" : $" · template {SelectedQuoteTemplate.Name}";
+        var label = PrintLabelAfter ? " · print label" : "";
+        ReviewSummary =
+            $"{customer}\n{device} · {DeviceType}\n{Fault.Trim()}\n"
+            + $"Intake: {(IntakeMode is "repair" or "accepted" ? "accepted for repair" : "assessment / quote first")}"
+            + $" · {Priority}"
+            + (string.IsNullOrWhiteSpace(PromisedOn) ? "" : $" · promised {PromisedOn.Trim()}")
+            + $"{template}{fee}{label}";
     }
 
     public void MarkAllTestsOk()
@@ -1750,7 +1999,7 @@ public partial class NewJobViewModel : ObservableObject
             }
             FaultChips.Clear();
             foreach (var chip in result.FaultChips) FaultChips.Add(chip);
-            Info = "Scan applied. Confirm customer, photos, and function tests, then check in.";
+            Info = "Scan applied. Confirm customer and device, then continue through the intake steps.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -1840,36 +2089,12 @@ public partial class NewJobViewModel : ObservableObject
         Busy = true; Error = null; Info = null;
         try
         {
-            if (string.IsNullOrWhiteSpace(CustomerName))
-                throw new InvalidOperationException("Enter the customer name.");
-            if (!string.IsNullOrWhiteSpace(CustomModel)) Model = CustomModel.Trim();
-            else if (!string.IsNullOrWhiteSpace(SelectedModel)) Model = SelectedModel!;
-            if (!string.IsNullOrWhiteSpace(SelectedBrand)) Make = SelectedBrand!;
-            if (string.IsNullOrWhiteSpace(Make) || string.IsNullOrWhiteSpace(Model))
-                throw new InvalidOperationException("Pick a brand and model from the lists (or type a custom model).");
-            if (string.IsNullOrWhiteSpace(Fault))
-                throw new InvalidOperationException("Enter what’s wrong (or tap a fault chip).");
+            for (var s = 1; s <= 6; s++) ValidateStep(s);
+            SyncDeviceFields();
+            SoftenPhonePhotoRequirements();
             var missingPhotos = PhotoSlots.Where(s => s.Required && string.IsNullOrWhiteSpace(s.Path)).Select(s => s.Label).ToList();
             if (missingPhotos.Count > 0)
                 throw new InvalidOperationException($"Photos required: {string.Join(", ", missingPhotos)}.");
-            if (!IntakeTests.Any(t => t.Result is not null))
-                throw new InvalidOperationException("Run the pre-repair function tests (OK / Fail / N/A / Unable) before check-in.");
-            foreach (var t in IntakeTests.Where(t => t.Result is "fail" or "unable"))
-            {
-                if (string.IsNullOrWhiteSpace(t.Reason))
-                    throw new InvalidOperationException($"Add a reason for “{t.Label}” ({t.Result}).");
-            }
-            if (PowersOn == "unable" && string.IsNullOrWhiteSpace(UnableToTestReason))
-                throw new InvalidOperationException("Say why intake testing could not be completed.");
-            if (!NoticesAcknowledged)
-                throw new InvalidOperationException("Show the written repair notices and tick that they were provided before check-in.");
-            if (!string.IsNullOrWhiteSpace(AccessInstructions) &&
-                (AccessInstructions.Contains("pin", StringComparison.OrdinalIgnoreCase) ||
-                 AccessInstructions.Contains("password", StringComparison.OrdinalIgnoreCase) ||
-                 AccessInstructions.Contains("passcode", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new InvalidOperationException("Do not store customer PINs or account passwords. Record only unlock instructions staff need (e.g. customer unlocks at the counter).");
-            }
 
             await CheckPromiseAsync();
             if (!string.IsNullOrWhiteSpace(PromiseWarning) && PromiseWarning.Contains("overload", StringComparison.OrdinalIgnoreCase))
@@ -1920,7 +2145,8 @@ public partial class NewJobViewModel : ObservableObject
                     : null,
             });
 
-            if (!string.IsNullOrWhiteSpace(SelectedExpressLaneId))
+            var templateId = SelectedQuoteTemplate?.Id;
+            if (string.IsNullOrWhiteSpace(templateId) && !string.IsNullOrWhiteSpace(SelectedExpressLaneId))
             {
                 try
                 {
@@ -1931,9 +2157,13 @@ public partial class NewJobViewModel : ObservableObject
                         t.Fault.Contains(lane.TemplateFault, StringComparison.OrdinalIgnoreCase) &&
                         (string.IsNullOrWhiteSpace(Make) || t.Brand.Contains(Make, StringComparison.OrdinalIgnoreCase)) &&
                         (string.IsNullOrWhiteSpace(Model) || t.Model.Contains(Model.Split(' ').FirstOrDefault() ?? Model, StringComparison.OrdinalIgnoreCase)));
-                    if (match != null)
-                        await _api.ApplyQuoteTemplateAsync(job.Id, match.Id);
+                    templateId = match?.Id;
                 }
+                catch { /* template optional */ }
+            }
+            if (!string.IsNullOrWhiteSpace(templateId))
+            {
+                try { await _api.ApplyQuoteTemplateAsync(job.Id, templateId!); }
                 catch { /* template optional */ }
             }
 
@@ -1956,6 +2186,34 @@ public partial class NewJobViewModel : ObservableObject
                 if (DeliverTermsAfter)
                 {
                     try { await _api.DeliverTermsAsync(job.Id); } catch { /* optional */ }
+                }
+            }
+            if (CollectDiagnosticAfter)
+            {
+                try
+                {
+                    await LoadDiagnosticFeeAsync();
+                    await _api.DiagnosticPayAsync(job.Id, _diagnosticFeeCents);
+                    Info = $"Diagnostic payment saved ({Money.Aud(_diagnosticFeeCents)}).";
+                }
+                catch (Exception ex)
+                {
+                    Info = $"Ticket created, but diagnostic payment failed: {ex.Message}";
+                }
+            }
+            if (CreateSigningLinkAfter)
+            {
+                try
+                {
+                    var link = await _api.SigningLinkAsync(job.Id, "intake");
+                    var linkBit = link.LocalOnly ? $"Local signing link: {link.Url}" : $"Customer signing link: {link.Url}";
+                    Info = string.IsNullOrWhiteSpace(Info) ? linkBit : $"{Info}\n{linkBit}";
+                }
+                catch (Exception ex)
+                {
+                    Info = string.IsNullOrWhiteSpace(Info)
+                        ? $"Ticket created; signing link unavailable: {ex.Message}"
+                        : $"{Info}\nSigning link unavailable: {ex.Message}";
                 }
             }
             if (PrintLabelAfter)
