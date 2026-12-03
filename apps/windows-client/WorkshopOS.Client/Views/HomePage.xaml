@@ -140,32 +140,33 @@
         </Border>
 
         <Border Grid.Column="3" Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="14"
-                Visibility="{x:Bind ViewModel.NotificationsCardVisibility, Mode=OneWay}">
-          <StackPanel Spacing="8">
-            <TextBlock Text="Notifications" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="{x:Bind ViewModel.NotificationsHeader, Mode=OneWay}"
-                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-            <TextBlock Text="{x:Bind ViewModel.CounterHubHeader, Mode=OneWay}"
-                       Foreground="{ThemeResource WorkshopAccentBrush}" FontSize="12" TextWrapping="Wrap"
-                       Visibility="{x:Bind ViewModel.CounterHubCardVisibility, Mode=OneWay}" />
-            <ListView ItemsSource="{x:Bind ViewModel.AttentionNotifications, Mode=OneWay}" MaxHeight="160"
-                      IsItemClickEnabled="True" ItemClick="HomeNotification_Click">
-              <ListView.ItemTemplate>
-                <DataTemplate x:DataType="models:NotificationDto">
-                  <StackPanel Padding="0,4" Spacing="2">
-                    <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{x:Bind Body}" FontSize="12"
-                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </DataTemplate>
-              </ListView.ItemTemplate>
-            </ListView>
-            <StackPanel Visibility="{x:Bind ViewModel.PartsEtaCardVisibility, Mode=OneWay}" Spacing="4">
-              <TextBlock Text="Parts ETA" FontWeight="SemiBold" Margin="0,6,0,0" />
+                BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.NotificationsCardVisibility, Mode=OneWay}">
+              <TextBlock Text="Notifications" FontWeight="SemiBold" FontSize="16" />
+              <TextBlock Text="{x:Bind ViewModel.NotificationsHeader, Mode=OneWay}"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Bind ViewModel.CounterHubHeader, Mode=OneWay}"
+                         Foreground="{ThemeResource WorkshopAccentBrush}" FontSize="12" TextWrapping="Wrap"
+                         Visibility="{x:Bind ViewModel.CounterHubCardVisibility, Mode=OneWay}" />
+              <ListView ItemsSource="{x:Bind ViewModel.AttentionNotifications, Mode=OneWay}" MaxHeight="140"
+                        IsItemClickEnabled="True" ItemClick="HomeNotification_Click">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="models:NotificationDto">
+                    <StackPanel Padding="0,4" Spacing="2">
+                      <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{x:Bind Body}" FontSize="12"
+                                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.PartsEtaCardVisibility, Mode=OneWay}">
+              <TextBlock Text="Parts ETA" FontWeight="SemiBold" FontSize="16" />
               <TextBlock Text="{x:Bind ViewModel.PartsEtaHeader, Mode=OneWay}" FontSize="12"
                          Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-              <ListView ItemsSource="{x:Bind ViewModel.PartsEtaJobs, Mode=OneWay}" MaxHeight="100"
+              <ListView ItemsSource="{x:Bind ViewModel.PartsEtaJobs, Mode=OneWay}" MaxHeight="120"
                         IsItemClickEnabled="True" ItemClick="PartsEtaJob_Click">
                 <ListView.ItemTemplate>
                   <DataTemplate x:DataType="models:PartsEtaJobDto">

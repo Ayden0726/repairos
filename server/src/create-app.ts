@@ -4025,6 +4025,44 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return cash.closeCashSession(db, user, body);
   });
 
+  // Public website integration (Bearer integration token — not employee sessions).
+  app.post("/api/public/estimates/repair", async (request) => {
+    const pub = await import("./public-api.js");
+    const stored = await pub.assertWebsiteToken(db, request.headers.authorization);
+    if (!stored.publishEstimates) throw new HttpError(403, "Repair estimates are not published.");
+    const body = z
+      .object({
+        brand: z.string().min(1),
+        model: z.string().min(1),
+        service: z.string().min(1),
+        quality: z.string().optional(),
+      })
+      .parse(request.body ?? {});
+    return pub.publicRepairEstimate(db, body);
+  });
+
+  app.post("/api/public/contact", async (request) => {
+    const pub = await import("./public-api.js");
+    const stored = await pub.assertWebsiteToken(db, request.headers.authorization);
+    if (!stored.publishContact) throw new HttpError(403, "Contact enquiries are not published.");
+    const body = z
+      .object({
+        name: z.string().min(1),
+        phone: z.string().optional(),
+        email: z.string().optional(),
+        message: z.string().min(1),
+      })
+      .parse(request.body ?? {});
+    return pub.publicContactEnquiry(db, body);
+  });
+
+  app.get("/api/public/refurb", async (request) => {
+    const pub = await import("./public-api.js");
+    const stored = await pub.assertWebsiteToken(db, request.headers.authorization);
+    if (!stored.publishRefurbListings) throw new HttpError(403, "Refurbished listings are not published.");
+    return pub.publicRefurbListings(db);
+  });
+
   app.get("/api/website-integration", async (request) => {
     await actor(request);
     const web = await import("./website-integration.js");

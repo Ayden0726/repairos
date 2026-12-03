@@ -22,6 +22,11 @@ public sealed partial class HomePage : Page
     private void Refurb_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(RefurbPage));
     private void WalkIn_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(QueuePage));
     private void Calendar_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(CalendarPage));
+    private void Inventory_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(InventoryPage));
+    private void TechBoard_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(TechBoardPage));
+    private void PartsEta_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(PartsEtaPage));
+    private void Reports_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(OwnerHubPage));
+    private void Pos_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(PosPage));
 
     private async void CalendarDay_Click(object sender, RoutedEventArgs e)
     {
@@ -44,6 +49,29 @@ public sealed partial class HomePage : Page
             Frame?.Navigate(typeof(InventoryPage));
     }
 
+    private void LowStock_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is InventoryPartDto)
+            Frame?.Navigate(typeof(InventoryPage));
+    }
+
+    private void PartsEtaJob_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PartsEtaJobDto job && !string.IsNullOrWhiteSpace(job.Id))
+            Frame?.Navigate(typeof(JobDetailPage), job.Id);
+        else
+            Frame?.Navigate(typeof(PartsEtaPage));
+    }
+
+    private void HomeNotification_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not NotificationDto note || string.IsNullOrWhiteSpace(note.Href)) return;
+        if (note.Href.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
+            Frame?.Navigate(typeof(JobDetailPage), note.Href[4..]);
+        else if (note.Href.StartsWith("part:", StringComparison.OrdinalIgnoreCase))
+            Frame?.Navigate(typeof(InventoryPage));
+    }
+
     private async void CheckIn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string id })
@@ -58,5 +86,17 @@ public sealed partial class HomePage : Page
     {
         if (sender is Button { Tag: string id })
             await ViewModel.AckHandoffAsync(id);
+    }
+
+    private async void Approve_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.DecideApprovalAsync(id, "approved");
+    }
+
+    private async void Deny_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+            await ViewModel.DecideApprovalAsync(id, "denied");
     }
 }

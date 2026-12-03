@@ -9,8 +9,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Version line 3.0.0 / codename
 - [ ] Full Windows client build verified on Windows
 - [ ] Release package + Filebin bundle
-- [ ] Updated README / install / hardware / backup docs
-- [ ] Test results summary
+- [~] Updated README / install / hardware / backup / permissions / website docs
+- [~] Test results summary (portal, employees-v3, approvals, cash, locations, public API, break-even)
 
 ## 1. Architecture
 - [~] Retain WinUI + Fastify + Postgres + Square + domain
@@ -94,7 +94,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [ ] Customer display mode
 - [ ] Real email provider wiring
 - [~] Notification centre read/unread + mark-all API
-- [~] Website integration settings API + contract doc
+- [x] Website integration settings API + public estimate/contact/refurb endpoints + contract doc
 
 ## 53–57. Expenses, finance, goals, ops reports, credit/promos
 - [~] Owner hub / expenses exist

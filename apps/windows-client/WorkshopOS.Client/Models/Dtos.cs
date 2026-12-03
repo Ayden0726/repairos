@@ -2710,3 +2710,78 @@ public sealed class ProfitJobRowDto
     public string DisplayLine =>
         $"{JobNumber} · {Services.Money.Aud(GrossProfitCents)} gross · bench {ActualSeconds / 60}m";
 }
+
+public sealed class TrainingModeDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("bannerText")] public string BannerText { get; set; } = "";
+    [JsonPropertyName("allowLivePayments")] public bool AllowLivePayments { get; set; }
+    [JsonPropertyName("allowLiveSms")] public bool AllowLiveSms { get; set; }
+    [JsonPropertyName("allowLiveEmail")] public bool AllowLiveEmail { get; set; }
+}
+
+public sealed class BreakEvenAssumptionsDto
+{
+    [JsonPropertyName("monthlyFixedCostsCents")] public long MonthlyFixedCostsCents { get; set; }
+    [JsonPropertyName("desiredPersonalIncomeCents")] public long DesiredPersonalIncomeCents { get; set; }
+    [JsonPropertyName("averageRepairSellCents")] public long AverageRepairSellCents { get; set; }
+    [JsonPropertyName("averagePartsCostCents")] public long AveragePartsCostCents { get; set; }
+    [JsonPropertyName("averageVariableCostCents")] public long AverageVariableCostCents { get; set; }
+    [JsonPropertyName("desiredContributionPerRepairCents")] public long DesiredContributionPerRepairCents { get; set; }
+    [JsonPropertyName("monthlyRevenueTargetCents")] public long MonthlyRevenueTargetCents { get; set; }
+    [JsonPropertyName("monthlyRepairVolumeTarget")] public int MonthlyRepairVolumeTarget { get; set; }
+    [JsonPropertyName("scenario")] public string Scenario { get; set; } = "home_workshop";
+}
+
+public sealed class BreakEvenCalculationDto
+{
+    [JsonPropertyName("estimateLabel")] public string EstimateLabel { get; set; } = "";
+    [JsonPropertyName("monthlyFixedPlusIncomeCents")] public long MonthlyFixedPlusIncomeCents { get; set; }
+    [JsonPropertyName("contributionPerRepairCents")] public long ContributionPerRepairCents { get; set; }
+    [JsonPropertyName("monthlyBreakEvenRevenueCents")] public long MonthlyBreakEvenRevenueCents { get; set; }
+    [JsonPropertyName("weeklyBreakEvenRevenueCents")] public long WeeklyBreakEvenRevenueCents { get; set; }
+    [JsonPropertyName("repairsNeededPerMonth")] public int? RepairsNeededPerMonth { get; set; }
+    [JsonPropertyName("monthlyRevenueTargetCents")] public long MonthlyRevenueTargetCents { get; set; }
+    [JsonPropertyName("monthlyRepairVolumeTarget")] public int MonthlyRepairVolumeTarget { get; set; }
+    [JsonPropertyName("scenario")] public string Scenario { get; set; } = "home_workshop";
+}
+
+public sealed class BreakEvenLiveDto
+{
+    [JsonPropertyName("monthRevenueCents")] public long MonthRevenueCents { get; set; }
+    [JsonPropertyName("progressToBreakEven")] public double? ProgressToBreakEven { get; set; }
+    [JsonPropertyName("note")] public string Note { get; set; } = "";
+}
+
+public sealed class BreakEvenDashboardDto
+{
+    [JsonPropertyName("assumptions")] public BreakEvenAssumptionsDto Assumptions { get; set; } = new();
+    [JsonPropertyName("calculation")] public BreakEvenCalculationDto Calculation { get; set; } = new();
+    [JsonPropertyName("live")] public BreakEvenLiveDto Live { get; set; } = new();
+}
+
+public sealed class BreakEvenSaveResultDto
+{
+    [JsonPropertyName("assumptions")] public BreakEvenAssumptionsDto Assumptions { get; set; } = new();
+    [JsonPropertyName("calculation")] public BreakEvenCalculationDto Calculation { get; set; } = new();
+}
+
+public sealed class WebsiteIntegrationSettingsDto
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+    [JsonPropertyName("publishEstimates")] public bool PublishEstimates { get; set; }
+    [JsonPropertyName("publishBuybackEstimates")] public bool PublishBuybackEstimates { get; set; }
+    [JsonPropertyName("publishBookings")] public bool PublishBookings { get; set; }
+    [JsonPropertyName("publishContact")] public bool PublishContact { get; set; }
+    [JsonPropertyName("publishRefurbListings")] public bool PublishRefurbListings { get; set; }
+    [JsonPropertyName("tokenHint")] public string TokenHint { get; set; } = "";
+    [JsonPropertyName("webhookUrl")] public string WebhookUrl { get; set; } = "";
+    [JsonPropertyName("webhookSecretHint")] public string WebhookSecretHint { get; set; } = "";
+}
+
+public sealed class WebsiteIntegrationSaveResultDto
+{
+    [JsonPropertyName("settings")] public WebsiteIntegrationSettingsDto Settings { get; set; } = new();
+    [JsonPropertyName("plainToken")] public string? PlainToken { get; set; }
+    [JsonPropertyName("plainWebhookSecret")] public string? PlainWebhookSecret { get; set; }
+}
