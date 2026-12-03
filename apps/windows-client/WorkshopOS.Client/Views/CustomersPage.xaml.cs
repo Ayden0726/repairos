@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -19,5 +20,11 @@ public sealed partial class CustomersPage : Page
         if (e.Parameter is string phone && !string.IsNullOrWhiteSpace(phone))
             ViewModel.Query = phone;
         await ViewModel.LoadCommand.ExecuteAsync(null);
+    }
+
+    private async void Customer_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CustomerDto customer)
+            await ViewModel.SelectCustomerAsync(customer.Id);
     }
 }

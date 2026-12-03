@@ -51,7 +51,10 @@
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
                   <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Content="Receive" Click="ReceivePo_Click" Tag="{x:Bind}" Padding="10,4" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button Content="Receive" Click="ReceivePo_Click" Tag="{x:Bind}" Padding="10,4" />
+                    <Button Content="Labels" Click="BatchLabels_Click" Tag="{x:Bind}" Padding="10,4" />
+                  </StackPanel>
                 </Grid>
               </DataTemplate>
             </ListView.ItemTemplate>

@@ -20,6 +20,23 @@
         <TextBox Width="160" PlaceholderText="Phone" Text="{x:Bind ViewModel.Phone, Mode=TwoWay}" />
         <Button Content="Add customer" Command="{x:Bind ViewModel.CreateCommand}" />
       </StackPanel>
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Loyalty / store credit" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.LoyaltySummary, Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Credit A$" Width="120" Text="{x:Bind ViewModel.CreditAmount, Mode=TwoWay}" />
+            <Button Content="Issue store credit" Command="{x:Bind ViewModel.IssueCreditCommand}" VerticalAlignment="Bottom" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Loyalty pts (+/−)" Width="140" Text="{x:Bind ViewModel.LoyaltyPointsAdjust, Mode=TwoWay}" />
+            <Button Content="Adjust points" Command="{x:Bind ViewModel.AdjustLoyaltyCommand}" VerticalAlignment="Bottom" />
+            <Button Content="Convert pts → credit" Command="{x:Bind ViewModel.ConvertLoyaltyCommand}" VerticalAlignment="Bottom" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBox Width="220" PlaceholderText="Keep customer ID" Text="{x:Bind ViewModel.KeepId, Mode=TwoWay}" />
         <TextBox Width="220" PlaceholderText="Merge (remove) ID" Text="{x:Bind ViewModel.MergeId, Mode=TwoWay}" />
@@ -28,7 +45,8 @@
       <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" />
     </StackPanel>
-    <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Customers, Mode=OneWay}">
+    <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Customers, Mode=OneWay}"
+              IsItemClickEnabled="True" ItemClick="Customer_Click">
       <ListView.ItemTemplate>
         <DataTemplate x:DataType="models:CustomerDto">
           <StackPanel Padding="8">

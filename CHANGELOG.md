@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0 — Counter Pack (2026-12-03)
+
+- **Tray audit:** start/scan/finish on Bay map; missing trays listed.
+- **Loyalty / credit:** counter issue store credit, adjust loyalty points, convert pts → credit.
+- **Roster:** today’s counter vs bench stations on Tech board.
+- **Marketplace drafts:** Facebook / eBay copy text from Refurb stock.
+- **PO labels:** batch queue part barcode labels after receive.
+- **Quote chase:** Owner hub SMS pass for expired issued quotes.
+- **Buy-back wizard:** grade A–D + retail guide → suggested payout on POS.
+
 ## 2.2.0 — Shop Floor Pack (2026-12-03)
 
 - **Print:** Sumatra/Adobe health line in Print center; background queue still never opens PDF viewers.

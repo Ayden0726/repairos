@@ -803,6 +803,32 @@ public sealed class ApiClient
         PostAsync($"/api/jobs/{Uri.EscapeDataString(jobId)}/family-visit", new { customerId, visitId, label });
     public Task<FamilyVisitDto> GetFamilyVisitAsync(string jobId) =>
         GetAsync<FamilyVisitDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/family-visit");
+    public Task<TrayAuditStartDto> StartTrayAuditAsync() => PostAsync<TrayAuditStartDto>("/api/tray-audits", new { });
+    public Task<TrayAuditLatestDto> GetLatestTrayAuditAsync() => GetAsync<TrayAuditLatestDto>("/api/tray-audits/latest");
+    public Task ScanTrayAuditAsync(string auditId, string? tray = null, string? jobNumber = null) =>
+        PostAsync($"/api/tray-audits/{Uri.EscapeDataString(auditId)}/scan", new { tray, jobNumber });
+    public Task<TrayAuditResultDto> FinishTrayAuditAsync(string auditId, string? note = null) =>
+        PostAsync<TrayAuditResultDto>($"/api/tray-audits/{Uri.EscapeDataString(auditId)}/finish", new { note });
+    public Task<CustomerLoyaltyDto> GetCustomerLoyaltyAsync(string customerId) =>
+        GetAsync<CustomerLoyaltyDto>($"/api/customers/{Uri.EscapeDataString(customerId)}/loyalty");
+    public Task AdjustLoyaltyAsync(string customerId, int points, string? note = null) =>
+        PostAsync($"/api/customers/{Uri.EscapeDataString(customerId)}/loyalty", new { points, note });
+    public Task ConvertLoyaltyAsync(string customerId, int points) =>
+        PostAsync($"/api/customers/{Uri.EscapeDataString(customerId)}/loyalty/convert", new { points });
+    public Task IssueStoreCreditAsync(string customerId, long amountCents, string? note = null) =>
+        PostAsync("/api/store-credit", new { customerId, amountCents, note });
+    public Task<RosterDto> GetRosterAsync(string? day = null) =>
+        GetAsync<RosterDto>(string.IsNullOrWhiteSpace(day) ? "/api/roster" : $"/api/roster?day={Uri.EscapeDataString(day)}");
+    public Task SetRosterAsync(string userId, string station, string? day = null, string? note = null) =>
+        PutAsync("/api/roster", new { userId, station, day, note });
+    public Task<MarketplaceDraftDto> MarketplaceDraftAsync(string unitId, string channel) =>
+        PostAsync<MarketplaceDraftDto>($"/api/refurbished/{Uri.EscapeDataString(unitId)}/marketplace-draft", new { channel });
+    public Task BatchPoLabelsAsync(string orderId) =>
+        PostAsync($"/api/supplier-orders/{Uri.EscapeDataString(orderId)}/batch-labels", new { });
+    public Task RunQuoteExpiryChaseAsync() => PostAsync("/api/quotes/expiry-chase", new { });
+    public Task<BuybackQuoteDto> BuybackQuoteAsync(object body) =>
+        PostAsync<BuybackQuoteDto>("/api/buyback/quote", body);
+    public Task<BuybackGradesDto> GetBuybackGradesAsync() => GetAsync<BuybackGradesDto>("/api/buyback/grades");
     public Task<ShopStockDto> GetShopStockAsync() => GetAsync<ShopStockDto>("/api/shops/stock");
     public Task<PartRmasDto> GetPartRmasAsync() => GetAsync<PartRmasDto>("/api/part-rmas");
     public Task CreatePartRmaAsync(string partId, int qty, string reason, string? jobId = null) =>

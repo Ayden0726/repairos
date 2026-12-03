@@ -2624,6 +2624,10 @@ public partial class CustomersViewModel : ObservableObject
     [ObservableProperty] private string phone = "";
     [ObservableProperty] private string keepId = "";
     [ObservableProperty] private string mergeId = "";
+    [ObservableProperty] private string selectedCustomerId = "";
+    [ObservableProperty] private string loyaltySummary = "Select a customer to see loyalty / store credit.";
+    [ObservableProperty] private string creditAmount = "10.00";
+    [ObservableProperty] private string loyaltyPointsAdjust = "100";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -2635,6 +2639,68 @@ public partial class CustomersViewModel : ObservableObject
             var result = await _api.GetCustomersAsync(string.IsNullOrWhiteSpace(Query) ? null : Query);
             Customers.Clear();
             foreach (var c in result.Customers) Customers.Add(c);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    public async Task SelectCustomerAsync(string customerId)
+    {
+        SelectedCustomerId = customerId;
+        try
+        {
+            var loyalty = await _api.GetCustomerLoyaltyAsync(customerId);
+            LoyaltySummary =
+                $"{loyalty.Name} · loyalty {loyalty.LoyaltyPoints} pts · store credit {Money.Aud(loyalty.StoreCreditCents)}";
+        }
+        catch (Exception ex)
+        {
+            LoyaltySummary = ex.Message;
+            Error = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task IssueCreditAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedCustomerId)) throw new InvalidOperationException("Select a customer.");
+            if (!decimal.TryParse(CreditAmount, out var dollars)) throw new InvalidOperationException("Enter credit amount.");
+            await _api.IssueStoreCreditAsync(SelectedCustomerId, (long)Math.Round(dollars * 100m), "Counter credit");
+            Info = "Store credit issued.";
+            await SelectCustomerAsync(SelectedCustomerId);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task AdjustLoyaltyAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedCustomerId)) throw new InvalidOperationException("Select a customer.");
+            if (!int.TryParse(LoyaltyPointsAdjust, out var pts)) throw new InvalidOperationException("Enter points.");
+            await _api.AdjustLoyaltyAsync(SelectedCustomerId, pts, "Counter adjustment");
+            Info = "Loyalty points updated.";
+            await SelectCustomerAsync(SelectedCustomerId);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ConvertLoyaltyAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedCustomerId)) throw new InvalidOperationException("Select a customer.");
+            if (!int.TryParse(LoyaltyPointsAdjust, out var pts) || pts <= 0)
+                throw new InvalidOperationException("Enter positive points to convert (1 pt = 1¢).");
+            await _api.ConvertLoyaltyAsync(SelectedCustomerId, pts);
+            Info = "Loyalty converted to store credit.";
+            await SelectCustomerAsync(SelectedCustomerId);
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -2934,8 +3000,15 @@ public partial class PosViewModel : ObservableObject
     [ObservableProperty] private string tradeImei = "";
     [ObservableProperty] private string tradeGrade = "B";
     [ObservableProperty] private string tradePayout = "0";
+    [ObservableProperty] private string buyBrand = "Apple";
+    [ObservableProperty] private string buyModel = "";
+    [ObservableProperty] private string buyStorage = "128GB";
+    [ObservableProperty] private string buyGrade = "B";
+    [ObservableProperty] private string buyGuide = "400.00";
+    [ObservableProperty] private string buybackHint = "Grade guide loads from the server.";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
+    public ObservableCollection<string> GradeLines { get; } = new();
 
     [RelayCommand]
     private async Task LoadTradeInsAsync()
@@ -2946,6 +3019,69 @@ public partial class PosViewModel : ObservableObject
             TradeIns.Clear();
             foreach (var row in result.TradeIns.Take(12))
                 TradeIns.Add($"{row.CustomerName} · {row.Model} · {row.Grade} · {Money.Aud(row.PayoutCents)}");
+            try
+            {
+                var grades = await _api.GetBuybackGradesAsync();
+                GradeLines.Clear();
+                foreach (var g in grades.Grades) GradeLines.Add(g.DisplayLine);
+                BuybackHint = "Pick A–D, enter retail guide $, then Quote payout.";
+            }
+            catch { /* optional */ }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task QuoteBuybackAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(BuyModel)) throw new InvalidOperationException("Enter the model.");
+            if (!decimal.TryParse(BuyGuide, out var guide)) throw new InvalidOperationException("Enter retail guide $.");
+            var quote = await _api.BuybackQuoteAsync(new
+            {
+                brand = BuyBrand.Trim(),
+                model = BuyModel.Trim(),
+                storage = BuyStorage.Trim(),
+                grade = BuyGrade.Trim(),
+                guideCents = (long)Math.Round(guide * 100m),
+                customerName = TradeName.Trim(),
+                customerPhone = TradePhone.Trim(),
+                imei = TradeImei.Trim(),
+                createTradeIn = false,
+            });
+            TradePayout = (quote.PayoutCents / 100m).ToString("0.00");
+            TradeModel = $"{BuyBrand.Trim()} {BuyModel.Trim()} {BuyStorage.Trim()}".Trim();
+            TradeGrade = quote.Grade;
+            Info = $"{quote.GradeLabel} → suggested payout {quote.PayoutLabel}. Save trade-in to lock it in.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveBuybackAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(BuyModel)) throw new InvalidOperationException("Enter the model.");
+            if (!decimal.TryParse(BuyGuide, out var guide)) throw new InvalidOperationException("Enter retail guide $.");
+            var quote = await _api.BuybackQuoteAsync(new
+            {
+                brand = BuyBrand.Trim(),
+                model = BuyModel.Trim(),
+                storage = BuyStorage.Trim(),
+                grade = BuyGrade.Trim(),
+                guideCents = (long)Math.Round(guide * 100m),
+                customerName = string.IsNullOrWhiteSpace(TradeName) ? "Buy-back customer" : TradeName.Trim(),
+                customerPhone = TradePhone.Trim(),
+                imei = TradeImei.Trim(),
+                createTradeIn = true,
+            });
+            Info = $"Buy-back saved · {quote.PayoutLabel} · {quote.GradeLabel}.";
+            TradePayout = (quote.PayoutCents / 100m).ToString("0.00");
+            await LoadTradeInsAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5204,8 +5340,12 @@ public partial class TechBoardViewModel : ObservableObject
     public TechBoardViewModel(ApiClient api) => _api = api;
     public ObservableCollection<TechWorkloadDto> Techs { get; } = new();
     public ObservableCollection<TechJobDto> Unassigned { get; } = new();
+    public ObservableCollection<RosterStaffDto> Roster { get; } = new();
     [ObservableProperty] private string assignJobId = "";
     [ObservableProperty] private string? selectedTechId;
+    [ObservableProperty] private string rosterDay = "";
+    [ObservableProperty] private string rosterUserId = "";
+    [ObservableProperty] private string rosterStation = "bench";
     [ObservableProperty] private string? info;
     [ObservableProperty] private string? error;
 
@@ -5222,6 +5362,14 @@ public partial class TechBoardViewModel : ObservableObject
             foreach (var job in board.Unassigned) Unassigned.Add(job);
             if (string.IsNullOrWhiteSpace(SelectedTechId) && Techs.Count > 0)
                 SelectedTechId = Techs[0].Id;
+            try
+            {
+                var roster = await _api.GetRosterAsync(string.IsNullOrWhiteSpace(RosterDay) ? null : RosterDay.Trim());
+                RosterDay = roster.Day;
+                Roster.Clear();
+                foreach (var s in roster.Staff) Roster.Add(s);
+            }
+            catch { Roster.Clear(); }
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5239,6 +5387,20 @@ public partial class TechBoardViewModel : ObservableObject
             await _api.AssignJobAsync(AssignJobId.Trim(), SelectedTechId);
             Info = "Job assigned.";
             AssignJobId = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveRosterAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(RosterUserId)) throw new InvalidOperationException("Enter a staff user id.");
+            await _api.SetRosterAsync(RosterUserId.Trim(), RosterStation.Trim(), string.IsNullOrWhiteSpace(RosterDay) ? null : RosterDay.Trim());
+            Info = "Roster updated.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -5357,7 +5519,13 @@ public partial class BayMapViewModel : ObservableObject
     private readonly ApiClient _api;
     public BayMapViewModel(ApiClient api) => _api = api;
     public ObservableCollection<TrayCellDto> Trays { get; } = new();
+    public ObservableCollection<string> MissingLines { get; } = new();
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string? info;
+    [ObservableProperty] private string auditId = "";
+    [ObservableProperty] private string scanTray = "";
+    [ObservableProperty] private string scanJob = "";
+    [ObservableProperty] private string auditStatus = "No tray audit running.";
 
     [RelayCommand]
     private async Task LoadAsync()
@@ -5367,6 +5535,62 @@ public partial class BayMapViewModel : ObservableObject
             var result = await _api.GetTraysAsync();
             Trays.Clear();
             foreach (var tray in result.Trays) Trays.Add(tray);
+            try
+            {
+                var latest = await _api.GetLatestTrayAuditAsync();
+                if (latest.Audit is { Open: true } open)
+                {
+                    AuditId = open.Id;
+                    AuditStatus = $"Audit open · expected {open.ExpectedCount} · found {open.FoundCount}";
+                }
+            }
+            catch { /* optional */ }
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task StartAuditAsync()
+    {
+        try
+        {
+            var started = await _api.StartTrayAuditAsync();
+            AuditId = started.Id;
+            MissingLines.Clear();
+            AuditStatus = $"Audit started · {started.ExpectedCount} trays expected. Scan trays/job numbers.";
+            Info = AuditStatus;
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ScanAuditAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(AuditId)) throw new InvalidOperationException("Start a tray audit first.");
+            await _api.ScanTrayAuditAsync(
+                AuditId,
+                string.IsNullOrWhiteSpace(ScanTray) ? null : ScanTray.Trim(),
+                string.IsNullOrWhiteSpace(ScanJob) ? null : ScanJob.Trim());
+            Info = $"Scanned {ScanTray}{ScanJob}.";
+            ScanTray = ScanJob = "";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task FinishAuditAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(AuditId)) throw new InvalidOperationException("Start a tray audit first.");
+            var result = await _api.FinishTrayAuditAsync(AuditId);
+            AuditStatus = result.SummaryLine;
+            Info = result.SummaryLine;
+            MissingLines.Clear();
+            foreach (var m in result.Missing) MissingLines.Add(m.DisplayLine);
+            AuditId = "";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -5583,6 +5807,17 @@ public partial class OwnerHubViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RunQuoteChaseAsync()
+    {
+        try
+        {
+            await _api.RunQuoteExpiryChaseAsync();
+            Info = "Quote expiry chase finished (SMS for expired issued quotes).";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
     private async Task SeedDemoAsync()
     {
         try
@@ -5753,6 +5988,18 @@ public partial class PartsEtaViewModel : ObservableObject
             await _api.ReceiveSupplierOrderAsync(order.Id, qty);
             Info = $"Received {qty} · {order.PartName}.";
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task BatchLabelsAsync(SupplierBoardOrderDto? order)
+    {
+        try
+        {
+            if (order is null) throw new InvalidOperationException("Pick a PO.");
+            await _api.BatchPoLabelsAsync(order.Id);
+            Info = $"Part barcode labels queued for {order.PartName} / {order.Sku}.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
@@ -6015,6 +6262,27 @@ public partial class RefurbViewModel : ObservableObject
             Info = "Return logged — unit in review queue (not Ready for Sale).";
             await SelectUnitAsync(SelectedUnitId);
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [ObservableProperty] private string marketplaceDraft = "";
+
+    [RelayCommand]
+    private async Task MarketplaceFacebookAsync() => await BuildMarketplaceAsync("facebook");
+
+    [RelayCommand]
+    private async Task MarketplaceEbayAsync() => await BuildMarketplaceAsync("ebay");
+
+    private async Task BuildMarketplaceAsync(string channel)
+    {
+        Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedUnitId)) throw new InvalidOperationException("Select a unit.");
+            var draft = await _api.MarketplaceDraftAsync(SelectedUnitId, channel);
+            MarketplaceDraft = draft.Body;
+            Info = $"{channel} draft ready — copy from the box below.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

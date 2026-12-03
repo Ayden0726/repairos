@@ -33,4 +33,10 @@ public sealed partial class PartsEtaPage : Page
         if (sender is Button { Tag: SupplierBoardOrderDto order })
             await ViewModel.ReceivePoCommand.ExecuteAsync(order);
     }
+
+    private async void BatchLabels_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: SupplierBoardOrderDto order })
+            await ViewModel.BatchLabelsCommand.ExecuteAsync(order);
+    }
 }

@@ -6,9 +6,32 @@
   <ScrollViewer Padding="20">
     <StackPanel Spacing="16">
       <TextBlock Text="Bay / tray map" FontSize="26" FontWeight="SemiBold" />
-      <TextBlock Text="Where each open job is sitting. Overdue promise dates stay on the ticket."
+      <TextBlock Text="Where each open job is sitting. Run a nightly tray audit to flag missing devices."
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
       <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" />
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Tray audit" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.AuditStatus, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Start audit" Command="{x:Bind ViewModel.StartAuditCommand}" Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Finish audit" Command="{x:Bind ViewModel.FinishAuditCommand}" />
+            <Button Content="Refresh map" Command="{x:Bind ViewModel.LoadCommand}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Header="Scan tray" Width="140" Text="{x:Bind ViewModel.ScanTray, Mode=TwoWay}" />
+            <TextBox Header="Or job number" Width="180" Text="{x:Bind ViewModel.ScanJob, Mode=TwoWay}" />
+            <Button Content="Scan" Command="{x:Bind ViewModel.ScanAuditCommand}" VerticalAlignment="Bottom" />
+          </StackPanel>
+          <TextBlock Text="Missing after finish" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <ListView ItemsSource="{x:Bind ViewModel.MissingLines, Mode=OneWay}" MaxHeight="140" SelectionMode="None" />
+        </StackPanel>
+      </Border>
+
       <ItemsControl ItemsSource="{x:Bind ViewModel.Trays, Mode=OneWay}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>

@@ -20,14 +20,39 @@
         <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                 BorderThickness="1" Padding="14" CornerRadius="10" Margin="0,12,0,0">
           <StackPanel Spacing="8">
-            <TextBlock Text="Trade-in / buy phone" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="Buy-back grading wizard" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="{x:Bind ViewModel.BuybackHint, Mode=OneWay}" FontSize="12"
+                       Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
+            <ListView ItemsSource="{x:Bind ViewModel.GradeLines, Mode=OneWay}" MaxHeight="100" SelectionMode="None" />
+            <Grid ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Brand" Text="{x:Bind ViewModel.BuyBrand, Mode=TwoWay}" />
+              <TextBox Grid.Column="1" Header="Model" Text="{x:Bind ViewModel.BuyModel, Mode=TwoWay}" />
+            </Grid>
+            <Grid ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Header="Storage" Text="{x:Bind ViewModel.BuyStorage, Mode=TwoWay}" />
+              <TextBox Grid.Column="1" Header="Grade A–D" Text="{x:Bind ViewModel.BuyGrade, Mode=TwoWay}" />
+              <TextBox Grid.Column="2" Header="Retail guide A$" Text="{x:Bind ViewModel.BuyGuide, Mode=TwoWay}" />
+            </Grid>
             <TextBox Header="Customer" Text="{x:Bind ViewModel.TradeName, Mode=TwoWay}" />
             <TextBox Header="Phone" Text="{x:Bind ViewModel.TradePhone, Mode=TwoWay}" />
-            <TextBox Header="Model" Text="{x:Bind ViewModel.TradeModel, Mode=TwoWay}" />
             <TextBox Header="IMEI" Text="{x:Bind ViewModel.TradeImei, Mode=TwoWay}" />
-            <TextBox Header="Grade" Text="{x:Bind ViewModel.TradeGrade, Mode=TwoWay}" />
-            <TextBox Header="Payout A$" Text="{x:Bind ViewModel.TradePayout, Mode=TwoWay}" />
-            <Button Content="Save trade-in" Command="{x:Bind ViewModel.SaveTradeInCommand}" HorizontalAlignment="Left" />
+            <TextBox Header="Suggested payout A$" Text="{x:Bind ViewModel.TradePayout, Mode=TwoWay}" IsReadOnly="True" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Quote payout" Command="{x:Bind ViewModel.QuoteBuybackCommand}" Style="{StaticResource AccentButtonStyle}" />
+              <Button Content="Save buy-back" Command="{x:Bind ViewModel.SaveBuybackCommand}" />
+              <Button Content="Save manual trade-in" Command="{x:Bind ViewModel.SaveTradeInCommand}" />
+            </StackPanel>
+            <TextBox Header="Manual model (trade-in)" Text="{x:Bind ViewModel.TradeModel, Mode=TwoWay}" />
+            <TextBox Header="Manual grade" Text="{x:Bind ViewModel.TradeGrade, Mode=TwoWay}" />
             <ListView ItemsSource="{x:Bind ViewModel.TradeIns, Mode=OneWay}" MaxHeight="160" />
           </StackPanel>
         </Border>

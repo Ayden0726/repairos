@@ -176,7 +176,11 @@
             <Button Content="List for sale + POS SKU" Command="{x:Bind ViewModel.ListForSaleCommand}" Style="{StaticResource AccentButtonStyle}" />
             <Button Content="Print device card" Command="{x:Bind ViewModel.PrintCardCommand}" />
             <Button Content="Generate listing" Command="{x:Bind ViewModel.GenerateListingCommand}" />
+            <Button Content="FB draft" Command="{x:Bind ViewModel.MarketplaceFacebookCommand}" />
+            <Button Content="eBay draft" Command="{x:Bind ViewModel.MarketplaceEbayCommand}" />
           </StackPanel>
+          <TextBox Header="Marketplace draft (copy/paste)" Text="{x:Bind ViewModel.MarketplaceDraft, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" Height="120" />
 
           <TextBlock Text="Return / review" FontWeight="SemiBold" Margin="0,8,0,0" />
           <TextBox Header="Return reason" Text="{x:Bind ViewModel.ReturnReason, Mode=TwoWay}" />

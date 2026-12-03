@@ -65,6 +65,7 @@
                 Style="{StaticResource AccentButtonStyle}" />
         <Button Content="Restore-test latest" Command="{x:Bind ViewModel.RestoreTestLatestCommand}" />
         <Button Content="Run collection nudges" Command="{x:Bind ViewModel.RunCollectionNudgesCommand}" />
+        <Button Content="Chase expired quotes" Command="{x:Bind ViewModel.RunQuoteChaseCommand}" />
       </StackPanel>
       <ListView ItemsSource="{x:Bind ViewModel.BackupLines, Mode=OneWay}" SelectionMode="None" MaxHeight="120" />
 

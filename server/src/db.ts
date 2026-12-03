@@ -95,6 +95,8 @@ export async function migrate(db: Db): Promise<void> {
   await ensureTechBenchNqSchema(db);
   const { ensureShopFloorPackSchema } = await import("./shop-floor-pack.js");
   await ensureShopFloorPackSchema(db);
+  const { ensureCounterPackSchema } = await import("./counter-pack.js");
+  await ensureCounterPackSchema(db);
 }
 
 type PgQueryable = {

@@ -546,6 +546,148 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     return floor.familyVisitDetail(db, params.id);
   });
 
+  app.post("/api/tray-audits", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    return pack.startTrayAudit(db, user);
+  });
+  app.get("/api/tray-audits/latest", async (request) => {
+    await actor(request);
+    const pack = await import("./counter-pack.js");
+    return pack.latestTrayAudit(db);
+  });
+  app.post("/api/tray-audits/:id/scan", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ tray: z.string().nullish(), jobNumber: z.string().nullish() }).parse(request.body ?? {});
+    return pack.scanTrayAudit(db, user, params.id, {
+      tray: body.tray ?? undefined,
+      jobNumber: body.jobNumber ?? undefined,
+    });
+  });
+  app.post("/api/tray-audits/:id/finish", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ note: z.string().nullish() }).parse(request.body ?? {});
+    return pack.finishTrayAudit(db, user, params.id, body.note ?? undefined);
+  });
+
+  app.get("/api/customers/:id/loyalty", async (request) => {
+    await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return pack.customerLoyalty(db, params.id);
+  });
+  app.post("/api/customers/:id/loyalty", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ points: z.number().int(), note: z.string().nullish(), kind: z.string().nullish() }).parse(request.body ?? {});
+    return pack.adjustLoyalty(db, user, params.id, {
+      points: body.points,
+      note: body.note ?? undefined,
+      kind: body.kind ?? undefined,
+    });
+  });
+  app.post("/api/customers/:id/loyalty/convert", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ points: z.number().int().positive() }).parse(request.body ?? {});
+    return pack.convertLoyaltyToCredit(db, user, params.id, body.points);
+  });
+
+  app.get("/api/roster", async (request) => {
+    await actor(request);
+    const pack = await import("./counter-pack.js");
+    const q = z.object({ day: z.string().optional() }).parse(request.query);
+    return pack.getRoster(db, q.day);
+  });
+  app.put("/api/roster", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const body = z
+      .object({
+        day: z.string().optional(),
+        userId: z.string(),
+        station: z.enum(["counter", "bench", "off", "owner"]),
+        note: z.string().nullish(),
+      })
+      .parse(request.body ?? {});
+    return pack.setRosterEntry(db, user, {
+      day: body.day,
+      userId: body.userId,
+      station: body.station,
+      note: body.note ?? undefined,
+    });
+  });
+
+  app.post("/api/refurbished/:id/marketplace-draft", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ channel: z.enum(["ebay", "facebook"]).default("facebook") }).parse(request.body ?? {});
+    return pack.marketplaceDraft(db, user, params.id, body.channel);
+  });
+
+  app.post("/api/supplier-orders/:id/batch-labels", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const params = z.object({ id: z.string() }).parse(request.params);
+    return pack.enqueuePoPartLabels(db, user, params.id);
+  });
+
+  app.post("/api/quotes/expiry-chase", async (request) => {
+    const user = await actor(request);
+    if (user.role !== "owner" && user.role !== "admin") {
+      throw new HttpError(403, "Only owner or admin can run quote chase.");
+    }
+    const pack = await import("./counter-pack.js");
+    return pack.runQuoteExpiryChase(db, user);
+  });
+
+  app.post("/api/buyback/quote", async (request) => {
+    const user = await actor(request);
+    const pack = await import("./counter-pack.js");
+    const body = z
+      .object({
+        brand: z.string().min(1),
+        model: z.string().min(1),
+        storage: z.string().nullish(),
+        grade: z.string().min(1),
+        guideCents: z.number().int().positive(),
+        imei: z.string().nullish(),
+        customerId: z.string().nullish(),
+        customerName: z.string().nullish(),
+        customerPhone: z.string().nullish(),
+        notes: z.string().nullish(),
+        createTradeIn: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    return pack.buybackQuote(db, user, {
+      brand: body.brand,
+      model: body.model,
+      storage: body.storage ?? undefined,
+      grade: body.grade,
+      guideCents: body.guideCents,
+      imei: body.imei ?? undefined,
+      customerId: body.customerId ?? undefined,
+      customerName: body.customerName ?? undefined,
+      customerPhone: body.customerPhone ?? undefined,
+      notes: body.notes ?? undefined,
+      createTradeIn: body.createTradeIn,
+    });
+  });
+
+  app.get("/api/buyback/grades", async (request) => {
+    await actor(request);
+    const pack = await import("./counter-pack.js");
+    const settings = await pack.getCounterPackSettings(db);
+    return { grades: settings.buybackGrades };
+  });
+
   app.get("/api/discovery", async (request) => {
     const host = `${request.protocol}://${request.headers.host ?? `127.0.0.1:${process.env.PORT ?? 4781}`}`;
     return discoveryPayload(db, host);

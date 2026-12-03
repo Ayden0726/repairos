@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v2",
-  "version": "2.2.0",
-  "codename": "Shop Floor Pack",
+  "version": "2.3.0",
+  "codename": "Counter Pack",
   "released": "2026-12-03",
-  "notes": "Print health, family visits, photo gate, PO receive, collection auto-nudge, refurb ageing/price drop, bench timers UI, backup restore-test, client update check."
+  "notes": "Tray audit, loyalty/credit, staff roster, marketplace drafts, PO batch labels, quote expiry chase, buy-back grading wizard."
 }

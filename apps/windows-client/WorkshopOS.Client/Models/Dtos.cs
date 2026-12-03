@@ -2371,3 +2371,96 @@ public sealed class EmailTemplatesDto
     [JsonPropertyName("deposit")] public string Deposit { get; set; } = "";
     [JsonPropertyName("accepted")] public string Accepted { get; set; } = "";
 }
+
+public sealed class TrayAuditStartDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("expectedCount")] public int ExpectedCount { get; set; }
+}
+
+public sealed class TrayAuditLatestDto
+{
+    [JsonPropertyName("audit")] public TrayAuditInfoDto? Audit { get; set; }
+}
+
+public sealed class TrayAuditInfoDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("open")] public bool Open { get; set; }
+    [JsonPropertyName("expectedCount")] public int ExpectedCount { get; set; }
+    [JsonPropertyName("foundCount")] public int FoundCount { get; set; }
+    [JsonPropertyName("missingCount")] public int MissingCount { get; set; }
+}
+
+public sealed class TrayAuditResultDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("summaryLine")] public string SummaryLine { get; set; } = "";
+    [JsonPropertyName("missingCount")] public int MissingCount { get; set; }
+    [JsonPropertyName("missing")] public List<TrayAuditMissingDto> Missing { get; set; } = new();
+}
+
+public sealed class TrayAuditMissingDto
+{
+    [JsonPropertyName("jobId")] public string JobId { get; set; } = "";
+    [JsonPropertyName("number")] public string Number { get; set; } = "";
+    [JsonPropertyName("tray")] public string Tray { get; set; } = "";
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
+    public string DisplayLine => $"{Number} · tray {Tray} · {Device}";
+}
+
+public sealed class CustomerLoyaltyDto
+{
+    [JsonPropertyName("customerId")] public string CustomerId { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("loyaltyPoints")] public int LoyaltyPoints { get; set; }
+    [JsonPropertyName("storeCreditCents")] public long StoreCreditCents { get; set; }
+}
+
+public sealed class RosterDto
+{
+    [JsonPropertyName("day")] public string Day { get; set; } = "";
+    [JsonPropertyName("staff")] public List<RosterStaffDto> Staff { get; set; } = new();
+}
+
+public sealed class RosterStaffDto
+{
+    [JsonPropertyName("userId")] public string UserId { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("station")] public string Station { get; set; } = "";
+    [JsonPropertyName("note")] public string Note { get; set; } = "";
+    public string DisplayLine => $"{Name} · {Station} · {Role}";
+}
+
+public sealed class MarketplaceDraftDto
+{
+    [JsonPropertyName("channel")] public string Channel { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("priceLabel")] public string PriceLabel { get; set; } = "";
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+}
+
+public sealed class BuybackGradesDto
+{
+    [JsonPropertyName("grades")] public List<BuybackGradeDto> Grades { get; set; } = new();
+}
+
+public sealed class BuybackGradeDto
+{
+    [JsonPropertyName("grade")] public string Grade { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("payoutBps")] public int PayoutBps { get; set; }
+    [JsonPropertyName("notes")] public string Notes { get; set; } = "";
+    public string DisplayLine => $"{Label} · {(PayoutBps / 100.0):0.#}% of guide · {Notes}";
+}
+
+public sealed class BuybackQuoteDto
+{
+    [JsonPropertyName("grade")] public string Grade { get; set; } = "";
+    [JsonPropertyName("gradeLabel")] public string GradeLabel { get; set; } = "";
+    [JsonPropertyName("guideCents")] public long GuideCents { get; set; }
+    [JsonPropertyName("payoutCents")] public long PayoutCents { get; set; }
+    [JsonPropertyName("payoutLabel")] public string PayoutLabel { get; set; } = "";
+    [JsonPropertyName("tradeInId")] public string? TradeInId { get; set; }
+}
