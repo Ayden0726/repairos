@@ -16,7 +16,20 @@ public sealed partial class HomePage : Page
         ViewModel = App.Services.GetRequiredService<HomeViewModel>();
         _session = App.Services.GetRequiredService<AuthSession>();
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.LoadCommand.ExecuteAsync(null);
+        Loaded += OnLoaded;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "HomePage.Load");
+            ViewModel.Error = ex.Message;
+        }
     }
 
     private void NewTicket_Click(object sender, RoutedEventArgs e) => Frame?.Navigate(typeof(NewJobPage));

@@ -40,21 +40,58 @@ public sealed partial class ShellPage : Page
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        ViewModel.SetBreadcrumbForTag("dashboard");
-        ContentFrame.Navigate(typeof(HomePage));
-        _ = ViewModel.StartAsync();
-        ApplyModuleNavVisibility();
+        try
+        {
+            ViewModel.SetBreadcrumbForTag("dashboard");
+            ContentFrame.Navigate(typeof(HomePage));
+            ApplyModuleNavVisibility();
+            _ = StartShellAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ShellPage.OnLoaded");
+            CrashLog.ShowFatal(
+                "Workshop OS stopped",
+                "Workshop OS hit an error opening the main workspace.\n\n"
+                + $"{ex.Message}\n\nDetails: {CrashLog.LogPath}",
+                ex);
+        }
+    }
+
+    private async Task StartShellAsync()
+    {
+        try
+        {
+            await ViewModel.StartAsync();
+            ApplyModuleNavVisibility();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ShellPage.StartAsync");
+            CrashLog.ShowFatal(
+                "Workshop OS stopped",
+                "Workshop OS hit an error starting the workspace.\n\n"
+                + $"{ex.Message}\n\nDetails: {CrashLog.LogPath}",
+                ex);
+        }
     }
 
     private void ApplyModuleNavVisibility()
     {
-        var modules = ViewModel.BusinessModules;
-        foreach (var item in NavView.MenuItems)
+        try
         {
-            if (item is NavigationViewItem nvi)
-                ApplyNavItemVisibility(nvi, modules);
-            else if (item is NavigationViewItemHeader header)
-                header.Visibility = Visibility.Visible;
+            var modules = ViewModel.BusinessModules ?? new BusinessModulesDto();
+            foreach (var item in NavView.MenuItems)
+            {
+                if (item is NavigationViewItem nvi)
+                    ApplyNavItemVisibility(nvi, modules);
+                else if (item is NavigationViewItemHeader header)
+                    header.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ShellPage.ApplyModuleNavVisibility");
         }
     }
 

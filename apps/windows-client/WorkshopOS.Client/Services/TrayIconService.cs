@@ -6,7 +6,7 @@ namespace WorkshopOS.Client.Services;
 /// <summary>Lightweight Win32 tray tip for ready jobs / low stock / offline.</summary>
 public sealed class TrayIconService : IDisposable
 {
-    private readonly DispatcherQueue _queue = DispatcherQueue.GetForCurrentThread();
+    private readonly DispatcherQueue? _queue = DispatcherQueue.GetForCurrentThread();
     private NOTIFYICONDATA _data;
     private bool _added;
     private IntPtr _hwnd;
@@ -46,7 +46,7 @@ public sealed class TrayIconService : IDisposable
             _data.dwInfoFlags = 1;
             Shell_NotifyIcon(NIM_MODIFY, ref _data);
         }
-        if (_queue.HasThreadAccess) show();
+        if (_queue is null || _queue.HasThreadAccess) show();
         else _queue.TryEnqueue(show);
     }
 

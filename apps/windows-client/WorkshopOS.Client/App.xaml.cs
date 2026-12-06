@@ -20,7 +20,8 @@ public partial class App : Application
             e.Handled = true;
             CrashLog.ShowFatal(
                 "Workshop OS stopped",
-                $"Workshop OS hit an error and recovered the process.\n\n{e.Exception.Message}\n\nDetails: {CrashLog.LogPath}");
+                $"Workshop OS hit an error and recovered the process.\n\n{e.Exception.Message}\n\nDetails: {CrashLog.LogPath}",
+                e.Exception);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {

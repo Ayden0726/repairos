@@ -35,7 +35,7 @@ public sealed partial class AppNotificationItem : ObservableObject
 public sealed class NotificationCenter
 {
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
-    private readonly DispatcherQueue _queue = DispatcherQueue.GetForCurrentThread();
+    private readonly DispatcherQueue? _queue = DispatcherQueue.GetForCurrentThread();
     private readonly IAppSettingsStore _settings;
     private string? _lastSince;
     private string? _viewerRole;
@@ -70,8 +70,7 @@ public sealed class NotificationCenter
             Raised?.Invoke(item);
             if (toastOs && !IsMuted(kind)) WindowsNotify.TryShow(title, body);
         }
-        if (_queue.HasThreadAccess) add();
-        else _queue.TryEnqueue(add);
+        RunOnUi(add);
     }
 
     public void MarkAllRead()
@@ -86,8 +85,9 @@ public sealed class NotificationCenter
         Changed?.Invoke();
     }
 
-    public void IngestServer(IEnumerable<NotificationDto> notes)
+    public void IngestServer(IEnumerable<NotificationDto>? notes)
     {
+        if (notes is null) return;
         foreach (var note in notes)
         {
             if (!ShouldShow(note.Kind)) continue;
@@ -122,8 +122,7 @@ public sealed class NotificationCenter
                     WindowsNotify.TryShow(note.Title, note.Body);
                 }
             }
-            if (_queue.HasThreadAccess) add();
-            else _queue.TryEnqueue(add);
+            RunOnUi(add);
             if (string.CompareOrdinal(note.CreatedAt, _lastSince ?? "") > 0)
                 _lastSince = note.CreatedAt;
         }
@@ -136,12 +135,18 @@ public sealed class NotificationCenter
             Raise("Server offline", "Showing cached data. Queued changes will sync when the server answers.", "offline", null, "local:offline", toastOs: true);
             return;
         }
-        foreach (var job in inbox.Ready)
+        foreach (var job in inbox.Ready ?? Enumerable.Empty<InboxReadyDto>())
             Raise($"Ready · {job.Number}", $"{job.CustomerName} · {job.Device}", "ready", $"job:{job.Id}", $"inbox-ready:{job.Id}", toastOs: true);
-        foreach (var part in inbox.LowStock)
+        foreach (var part in inbox.LowStock ?? Enumerable.Empty<InboxStockDto>())
             Raise($"Low stock · {part.Sku}", $"{part.Name} · {part.Available} left", "stock", $"part:{part.Id}", $"inbox-stock:{part.Id}", toastOs: true);
-        foreach (var walk in inbox.WalkIns)
+        foreach (var walk in inbox.WalkIns ?? Enumerable.Empty<WalkInDto>())
             Raise("Walk-in waiting", $"{walk.Name}{(string.IsNullOrWhiteSpace(walk.Device) ? "" : $" · {walk.Device}")}", "walk_in", $"walkin:{walk.Id}", $"inbox-walk:{walk.Id}", toastOs: true);
+    }
+
+    private void RunOnUi(Action action)
+    {
+        if (_queue is null || _queue.HasThreadAccess) action();
+        else _queue.TryEnqueue(() => action());
     }
 
     public string? Since => _lastSince;

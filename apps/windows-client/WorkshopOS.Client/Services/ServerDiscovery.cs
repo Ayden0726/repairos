@@ -98,7 +98,8 @@ public static class ServerDiscovery
         if (local is not null &&
             string.Equals(NormalizePairingCode(local.PairingCode), want, StringComparison.OrdinalIgnoreCase))
         {
-            var url = local.SuggestedUrls.FirstOrDefault() ?? ClientBrand.DefaultServerUrl;
+            var url = local.SuggestedUrls?.FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
+                      ?? ClientBrand.DefaultServerUrl;
             return new DiscoveredServer(url, local.ShopName, local.SetupNeeded, local.PairingCode);
         }
 

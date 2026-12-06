@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
+using WorkshopOS.Client.Services;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -14,8 +15,21 @@ public sealed partial class LoginPage : Page
     {
         ViewModel = App.Services.GetRequiredService<LoginViewModel>();
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.LoadStaffAsync();
+        Loaded += OnLoaded;
         ViewModel.MfaCodeFocusRequested += () => MfaCodeBox?.Focus(FocusState.Programmatic);
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ViewModel.LoadStaffAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "LoginPage.LoadStaffAsync");
+            ViewModel.StaffHint = ex.Message;
+        }
     }
 
     private async void MfaCode_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -42,10 +56,11 @@ public sealed partial class LoginPage : Page
         }
     }
 
-    private void Staff_ItemClick(object sender, ItemClickEventArgs e)
+    private void StaffButton_Click(object sender, RoutedEventArgs e)
     {
-        if (e.ClickedItem is StaffPickItem item)
+        try
         {
+            if (sender is not Button { Tag: StaffPickItem item }) return;
             ViewModel.SelectStaff(item);
             if (item.HasPin)
             {
@@ -53,6 +68,11 @@ public sealed partial class LoginPage : Page
                 ViewModel.Pin = "";
                 PinBox.Focus(FocusState.Programmatic);
             }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "LoginPage.StaffButton_Click");
+            ViewModel.Error = ex.Message;
         }
     }
 

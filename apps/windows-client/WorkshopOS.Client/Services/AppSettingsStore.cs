@@ -275,7 +275,14 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     public IReadOnlyList<string> RecentServers
     {
-        get { lock (Gate) return _data.RecentServers.ToList(); }
+        get
+        {
+            lock (Gate)
+            {
+                EnsureCollections(_data);
+                return _data.RecentServers.ToList();
+            }
+        }
     }
 
     public bool HasServerUrl
@@ -303,10 +310,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
         url = ServerDiscovery.NormalizeUrl(url);
         lock (Gate)
         {
+            EnsureCollections(_data);
             _data.ServerUrl = url;
             if (!string.IsNullOrWhiteSpace(shopName)) _data.LastShopName = shopName.Trim();
             _data.RecentServers = _data.RecentServers
-                .Where(s => !string.Equals(s, url, StringComparison.OrdinalIgnoreCase))
+                .Where(s => !string.IsNullOrWhiteSpace(s)
+                            && !string.Equals(s, url, StringComparison.OrdinalIgnoreCase))
                 .Prepend(url)
                 .Take(5)
                 .ToList();
@@ -329,8 +338,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
         {
             lock (Gate)
             {
+                EnsureCollections(_data);
                 return _data.PinnedNav
-                    .Where(p => !string.IsNullOrWhiteSpace(p.Tag))
+                    .Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Tag))
                     .Select(p => new ShellPinnedNavItem { Tag = p.Tag.Trim(), Label = string.IsNullOrWhiteSpace(p.Label) ? p.Tag.Trim() : p.Label.Trim() })
                     .ToList();
             }
@@ -341,7 +351,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         tag = (tag ?? "").Trim();
         lock (Gate)
-            return _data.PinnedNav.Any(p => string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
+        {
+            EnsureCollections(_data);
+            return _data.PinnedNav.Any(p => p is not null && string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     public void TogglePinnedNav(string tag, string label)
@@ -351,7 +364,8 @@ public sealed class AppSettingsStore : IAppSettingsStore
         if (string.IsNullOrWhiteSpace(tag)) return;
         lock (Gate)
         {
-            var idx = _data.PinnedNav.FindIndex(p => string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
+            EnsureCollections(_data);
+            var idx = _data.PinnedNav.FindIndex(p => p is not null && string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
             if (idx >= 0)
                 _data.PinnedNav.RemoveAt(idx);
             else
@@ -366,7 +380,9 @@ public sealed class AppSettingsStore : IAppSettingsStore
         {
             lock (Gate)
             {
+                EnsureCollections(_data);
                 return _data.OpenRecords
+                    .Where(r => r is not null)
                     .Select(MapOpenRecord)
                     .Where(r => r is not null)
                     .Cast<ShellOpenRecordItem>()
@@ -379,6 +395,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         lock (Gate)
         {
+            EnsureCollections(_data);
             _data.OpenRecords = tabs
                 .Take(8)
                 .Select(t => new OpenRecordDto
@@ -397,6 +414,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         var key = NormalizeEmployeeKey(employeeId);
         lock (Gate)
         {
+            EnsureCollections(_data);
             if (!_data.HomeDashboardByEmployee.TryGetValue(key, out var raw) || raw is null)
                 return DefaultHomeDashboardLayout();
             return SanitizeLayout(raw);
@@ -408,11 +426,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
         var key = NormalizeEmployeeKey(employeeId);
         lock (Gate)
         {
+            EnsureCollections(_data);
             _data.HomeDashboardByEmployee[key] = new HomeDashboardLayoutDto
             {
-                Row1Order = layout.Row1Order.ToList(),
-                Row2Order = layout.Row2Order.ToList(),
-                Hidden = layout.Hidden
+                Row1Order = layout.Row1Order?.ToList() ?? HomeDashboardWidgets.DefaultRow1.ToList(),
+                Row2Order = layout.Row2Order?.ToList() ?? HomeDashboardWidgets.DefaultRow2.ToList(),
+                Hidden = (layout.Hidden ?? new List<string>())
                     .Where(h => !string.IsNullOrWhiteSpace(h))
                     .Select(h => h.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -427,6 +446,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         var key = NormalizeEmployeeKey(employeeId);
         lock (Gate)
         {
+            EnsureCollections(_data);
             _data.HomeDashboardByEmployee.Remove(key);
             Save();
         }
@@ -437,9 +457,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
         actionId = (actionId ?? "").Trim();
         if (string.IsNullOrWhiteSpace(actionId)) return null;
         lock (Gate)
+        {
+            EnsureCollections(_data);
             return _data.ShortcutOverrides.TryGetValue(actionId, out var binding) && !string.IsNullOrWhiteSpace(binding)
                 ? binding.Trim()
                 : null;
+        }
     }
 
     public void SetShortcutOverride(string actionId, string? binding)
@@ -448,6 +471,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         if (string.IsNullOrWhiteSpace(actionId)) return;
         lock (Gate)
         {
+            EnsureCollections(_data);
             if (string.IsNullOrWhiteSpace(binding))
                 _data.ShortcutOverrides.Remove(actionId);
             else
@@ -460,6 +484,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         lock (Gate)
         {
+            EnsureCollections(_data);
             _data.ShortcutOverrides.Clear();
             Save();
         }
@@ -470,7 +495,10 @@ public sealed class AppSettingsStore : IAppSettingsStore
         kind = (kind ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(kind)) return false;
         lock (Gate)
+        {
+            EnsureCollections(_data);
             return _data.MutedNotificationKinds.Any(k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     public void SetNotificationKindMuted(string kind, bool muted)
@@ -479,6 +507,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         if (string.IsNullOrWhiteSpace(kind)) return;
         lock (Gate)
         {
+            EnsureCollections(_data);
             var idx = _data.MutedNotificationKinds.FindIndex(k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase));
             if (muted)
             {
@@ -553,14 +582,15 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         lock (Gate)
         {
+            EnsureCollections(_data);
             var email = _data.RememberEmail ? _data.RememberedEmail : null;
             var remember = _data.RememberEmail;
-            var recent = _data.RecentServers;
-            var pinned = _data.PinnedNav;
-            var openRecords = _data.OpenRecords;
-            var homeDashboard = _data.HomeDashboardByEmployee;
-            var shortcutOverrides = _data.ShortcutOverrides;
-            var mutedNotifications = _data.MutedNotificationKinds;
+            var recent = _data.RecentServers.ToList();
+            var pinned = _data.PinnedNav.ToList();
+            var openRecords = _data.OpenRecords.ToList();
+            var homeDashboard = new Dictionary<string, HomeDashboardLayoutDto>(_data.HomeDashboardByEmployee);
+            var shortcutOverrides = new Dictionary<string, string>(_data.ShortcutOverrides);
+            var mutedNotifications = _data.MutedNotificationKinds.ToList();
             var theme = _data.ThemeMode;
             var accent = _data.AccentColor;
             var density = _data.InterfaceDensity;
@@ -602,6 +632,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 ShortcutOverrides = shortcutOverrides,
                 MutedNotificationKinds = mutedNotifications,
             };
+            EnsureCollections(_data);
             Save();
         }
     }
@@ -609,12 +640,29 @@ public sealed class AppSettingsStore : IAppSettingsStore
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    /// <summary>
+    /// System.Text.Json sets collection properties to null when the JSON value is null,
+    /// even when the C# property has a <c>= new()</c> initializer. Guard every load/use.
+    /// </summary>
+    private static void EnsureCollections(SettingsDto data)
+    {
+        data.RecentServers ??= new List<string>();
+        data.PinnedNav ??= new List<PinnedNavDto>();
+        data.OpenRecords ??= new List<OpenRecordDto>();
+        data.HomeDashboardByEmployee ??= new Dictionary<string, HomeDashboardLayoutDto>();
+        data.ShortcutOverrides ??= new Dictionary<string, string>();
+        data.MutedNotificationKinds ??= new List<string>();
+    }
+
     private SettingsDto Load()
     {
         try
         {
             if (!File.Exists(SettingsFilePath)) return new SettingsDto();
-            return JsonSerializer.Deserialize<SettingsDto>(File.ReadAllText(SettingsFilePath), JsonOptions) ?? new SettingsDto();
+            var loaded = JsonSerializer.Deserialize<SettingsDto>(File.ReadAllText(SettingsFilePath), JsonOptions)
+                         ?? new SettingsDto();
+            EnsureCollections(loaded);
+            return loaded;
         }
         catch
         {
@@ -624,6 +672,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     private void Save()
     {
+        EnsureCollections(_data);
         Directory.CreateDirectory(SettingsDirectory);
         File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(_data, JsonOptions));
     }

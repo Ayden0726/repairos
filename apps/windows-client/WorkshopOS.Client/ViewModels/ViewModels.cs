@@ -29,8 +29,9 @@ public partial class ServerConnectViewModel : ObservableObject
         SavedServerLabel = settings.HasServerUrl
             ? FormatServerLabel(settings.LastShopName, settings.ServerUrl)
             : "";
-        foreach (var url in settings.RecentServers)
+        foreach (var url in settings.RecentServers ?? Array.Empty<string>())
         {
+            if (string.IsNullOrWhiteSpace(url)) continue;
             RecentServers.Add(new ServerEntry { Label = url, Url = url });
         }
         HasRecentServers = RecentServers.Count > 0;
@@ -431,12 +432,15 @@ public partial class ServerConnectViewModel : ObservableObject
                 try
                 {
                     var me = await _api.MeAsync();
+                    if (me is null)
+                        throw new InvalidOperationException("Session user missing.");
                     StatusText = $"Signed in to {shopName}.";
                     frame.Navigate(me.MustChangePassword ? typeof(AccountSetupPage) : typeof(ShellPage));
                     return;
                 }
                 catch
                 {
+                    _settings.ClearTokens();
                     /* fall through to login */
                 }
             }
@@ -882,7 +886,8 @@ public partial class LoginViewModel : ObservableObject
     {
         _mfaChallengeToken = pending.ChallengeToken;
         _mfaPendingLogin = pending;
-        MfaUserLabel = $"{pending.User.Name} · enter authenticator code";
+        var who = string.IsNullOrWhiteSpace(pending.User?.Name) ? "Your account" : pending.User!.Name;
+        MfaUserLabel = $"{who} · enter authenticator code";
         MfaChallengeActive = true;
         MfaCode = "";
         Error = null;
@@ -908,13 +913,14 @@ public partial class LoginViewModel : ObservableObject
         {
             var list = await _api.GetStaffForLoginAsync();
             Staff.Clear();
-            foreach (var person in list.Staff)
+            foreach (var person in list.Staff ?? Enumerable.Empty<UserDto>())
             {
+                if (person is null || string.IsNullOrWhiteSpace(person.Id)) continue;
                 Staff.Add(new StaffPickItem
                 {
                     Id = person.Id,
-                    Name = person.Name,
-                    Role = person.Role,
+                    Name = person.Name ?? "",
+                    Role = person.Role ?? "",
                     HasPin = person.HasPin,
                 });
             }
@@ -1098,6 +1104,8 @@ public partial class LoginViewModel : ObservableObject
     private static void NavigateAfterLogin(LoginResponseDto session)
     {
         if (App.MainWindowInstance is not MainWindow w) return;
+        if (session.User is null)
+            throw new InvalidOperationException("Sign-in succeeded but the server returned no user.");
         var needsSetup = session.RequiresSetup || session.User.MustChangePassword;
         w.AppRootFrame.Navigate(needsSetup ? typeof(AccountSetupPage) : typeof(ShellPage));
     }
@@ -1552,15 +1560,33 @@ public partial class ShellViewModel : ObservableObject
     {
         if (_started) return;
         _started = true;
-        LoadChromeState();
+        try
+        {
+            LoadChromeState();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ShellViewModel.LoadChromeState");
+        }
         await RefreshBusinessModulesAsync();
         WindowsNotify.EnsureIdentity();
-        if (App.MainWindowInstance is MainWindow window)
+        try
         {
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
-            _tray.Attach(hwnd);
+            if (App.MainWindowInstance is MainWindow window)
+            {
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                _tray.Attach(hwnd);
+            }
         }
-        _timer.Tick += async (_, _) => await PollAsync();
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ShellViewModel.TrayAttach");
+        }
+        _timer.Tick += async (_, _) =>
+        {
+            try { await PollAsync(); }
+            catch (Exception ex) { CrashLog.Write(ex, "ShellViewModel.PollAsync"); }
+        };
         _timer.Start();
         await PollAsync();
     }
@@ -1638,7 +1664,7 @@ public partial class ShellViewModel : ObservableObject
     public async Task<List<JobRowDto>> FindJobsAsync(string q)
     {
         var result = await _api.GetJobsAsync(q);
-        return result.Jobs;
+        return result.Jobs ?? new List<JobRowDto>();
     }
 
     public void RefreshUnread()
@@ -5975,28 +6001,33 @@ public partial class HomeViewModel : ObservableObject
         try
         {
             var home = await _api.GetHomeAsync();
+            var counts = home.Counts ?? new HomeCountsDto();
+            var appointments = home.Appointments ?? new List<HomeAppointmentDto>();
+            var dueJobs = home.DueJobs ?? new List<HomeJobDto>();
+            var openJobs = home.OpenJobs ?? new List<HomeJobDto>();
+            var reminders = home.Reminders ?? new List<HomeReminderDto>();
             Subtitle = string.IsNullOrWhiteSpace(RoleFocus)
-                ? $"Brisbane · {home.Day} · {home.Counts.Open} open · {home.Counts.Ready} ready · {home.Counts.Appointments} bookings"
+                ? $"Brisbane · {home.Day} · {counts.Open} open · {counts.Ready} ready · {counts.Appointments} bookings"
                 : $"{RoleFocus} · Brisbane · {home.Day}";
             SelectedCalendarDay = home.Day;
-            AppointmentsHeader = home.Appointments.Count == 0 ? $"No appointments · {home.Day}" : $"{home.Appointments.Count} booking(s) · {home.Day}";
-            OpenHeader = $"{home.Counts.Open} on the floor";
-            ReadyHeader = BuildReadyHeader(home.Counts);
+            AppointmentsHeader = appointments.Count == 0 ? $"No appointments · {home.Day}" : $"{appointments.Count} booking(s) · {home.Day}";
+            OpenHeader = $"{counts.Open} on the floor";
+            ReadyHeader = BuildReadyHeader(counts);
             Appointments.Clear();
-            foreach (var row in home.Appointments) Appointments.Add(row);
+            foreach (var row in appointments) Appointments.Add(row);
             DueJobs.Clear();
-            foreach (var row in home.DueJobs) DueJobs.Add(row);
+            foreach (var row in dueJobs) DueJobs.Add(row);
             try
             {
                 var week = await _api.GetHomeCalendarAsync(home.Day);
                 CalendarDays.Clear();
-                foreach (var day in week.Days) CalendarDays.Add(day);
+                foreach (var day in week.Days ?? Enumerable.Empty<HomeCalendarDayDto>()) CalendarDays.Add(day);
             }
             catch { /* calendar strip optional */ }
             OpenJobs.Clear();
-            foreach (var row in home.OpenJobs) OpenJobs.Add(row);
+            foreach (var row in openJobs) OpenJobs.Add(row);
             Reminders.Clear();
-            foreach (var row in FilterRemindersForRole(home.Reminders)) Reminders.Add(row);
+            foreach (var row in FilterRemindersForRole(reminders)) Reminders.Add(row);
 
             if (IsWidgetShown(HomeDashboardWidgets.Floor) && PromiseSectionVisibility == Visibility.Visible)
             {
@@ -6004,7 +6035,7 @@ public partial class HomeViewModel : ObservableObject
                 {
                     var nudges = await _api.GetPromiseNudgesAsync();
                     PromiseNudges.Clear();
-                    foreach (var row in nudges.Jobs)
+                    foreach (var row in nudges.Jobs ?? Enumerable.Empty<HomeJobDto>())
                     {
                         PromiseNudges.Add(new HomeJobDto
                         {

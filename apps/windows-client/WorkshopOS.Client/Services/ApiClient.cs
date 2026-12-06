@@ -354,7 +354,10 @@ public sealed class ApiClient
     public async Task<UserDto> MeAsync()
     {
         var me = await GetAsync<MeResponseDto>("/api/auth/me");
+        if (me?.User is null)
+            throw new InvalidOperationException("Server returned no user for this session. Sign in again.");
         _session.SetUser(me.User);
+        BindOfflineEmployee(me.User);
         return me.User;
     }
 

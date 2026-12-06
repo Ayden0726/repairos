@@ -34,22 +34,27 @@
           <!-- PIN mode -->
           <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.PinModeVisibility, Mode=OneWay}">
             <TextBlock Text="Who is signing in?" FontWeight="SemiBold" />
-            <ListView ItemsSource="{x:Bind ViewModel.Staff, Mode=OneWay}"
-                      SelectionMode="None"
-                      IsItemClickEnabled="True"
-                      ItemClick="Staff_ItemClick">
-              <ListView.ItemTemplate>
+            <!-- ItemsControl (not ListView): same WinUI cast-crash class as the connect screen. -->
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Staff, Mode=OneWay}" MaxHeight="220">
+              <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:StaffPickItem" xmlns:vm="using:WorkshopOS.Client.ViewModels">
-                  <StackPanel Padding="4,8" Spacing="2">
-                    <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" />
-                    <TextBlock Text="{x:Bind RoleLabel}" FontSize="12"
-                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-                    <TextBlock Text="{x:Bind PinHint}" FontSize="11"
-                               Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-                  </StackPanel>
+                  <Button Tag="{x:Bind}"
+                          Click="StaffButton_Click"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left"
+                          Margin="0,2"
+                          Padding="10,8">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" />
+                      <TextBlock Text="{x:Bind RoleLabel}" FontSize="12"
+                                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                      <TextBlock Text="{x:Bind PinHint}" FontSize="11"
+                                 Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                    </StackPanel>
+                  </Button>
                 </DataTemplate>
-              </ListView.ItemTemplate>
-            </ListView>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <TextBlock Text="{x:Bind ViewModel.SelectedStaffLabel, Mode=OneWay}" FontWeight="SemiBold" />
             <PasswordBox x:Name="PinBox" Header="PIN" PasswordChanged="Pin_PasswordChanged"

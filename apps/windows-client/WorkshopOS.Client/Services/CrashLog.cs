@@ -48,16 +48,45 @@ public static class CrashLog
         }
     }
 
-    public static void ShowFatal(string title, string body)
+    public static void ShowFatal(string title, string body, Exception? ex = null)
     {
         try
         {
-            MessageBoxW(IntPtr.Zero, body, title, 0x00000010u /* MB_ICONERROR */);
+            var text = body;
+            if (ex is not null)
+            {
+                var frame = FirstUsefulFrame(ex);
+                if (!string.IsNullOrWhiteSpace(frame))
+                    text += $"\n\nAt: {frame}";
+            }
+            MessageBoxW(IntPtr.Zero, text, title, 0x00000010u /* MB_ICONERROR */);
         }
         catch
         {
             /* best effort */
         }
+    }
+
+    private static string? FirstUsefulFrame(Exception ex)
+    {
+        try
+        {
+            var stack = ex.StackTrace;
+            if (string.IsNullOrWhiteSpace(stack)) return null;
+            foreach (var line in stack.Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0) continue;
+                if (trimmed.Contains("CrashLog", StringComparison.Ordinal)) continue;
+                if (trimmed.Contains("UnhandledException", StringComparison.Ordinal)) continue;
+                return trimmed.Length > 180 ? trimmed[..180] + "…" : trimmed;
+            }
+        }
+        catch
+        {
+            /* ignore */
+        }
+        return null;
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
