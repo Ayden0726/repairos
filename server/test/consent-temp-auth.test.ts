@@ -253,59 +253,176 @@ describe("3.1.1 terminal consent fallback", () => {
   });
 });
 
-describe("3.1 consent repair gates", () => {
-  it("blocks pending consent, allows signed consent, and keeps legacy terms fallback", async () => {
+const SIGNATURE_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+async function createJobForGate(label: string) {
+  const job = await api("POST", "/api/jobs", ownerToken, {
+    customer: { name: label, phone: "0400000099" },
+    deviceType: "phone",
+    brand: "Apple",
+    model: "iPhone 13",
+    fault: "Consent gate test",
+    intakeMode: "repair",
+  });
+  expect(job.status).toBe(200);
+  return job.json.id as string;
+}
+
+async function signConsent(jobId: string, consentType: string, quoteId?: string) {
+  const created = await api("POST", `/api/jobs/${jobId}/consents`, ownerToken, {
+    consentType,
+    method: "qr_web",
+    deviceCategory: "phone",
+    conditionFlags: ["physical_damage"],
+    ...(quoteId ? { quoteId } : {}),
+  });
+  expect(created.status).toBe(200);
+  const warningIds = (created.json.document.warnings ?? []).map((w: { id: string }) => w.id);
+  const sign = await api("POST", `/api/public/consent/${created.json.signingToken}/sign`, null, {
+    signerName: "Gate Customer",
+    signatureImage: SIGNATURE_PNG,
+    acknowledgements: warningIds,
+  });
+  expect(sign.status).toBe(200);
+  return { created, sign };
+}
+
+describe("3.1.1 consent repair gates", () => {
+  // Ensure sibling suites that opt into the legacy env escape cannot leak into these negatives.
+  beforeAll(() => {
+    delete process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
+  });
+
+  it("rejects legacy terms_delivered_at by default and only allows it when explicitly authorised", async () => {
+    const { assertConsentAllowsRepairProgress, isLegacyTermsConsentGateAllowed } = await import(
+      "../src/consent.js"
+    );
+    const { putSetting } = await import("../src/util.js");
+
+    const jobId = await createJobForGate("Legacy Gate Customer");
+
+    await expect(assertConsentAllowsRepairProgress(db, jobId, null)).rejects.toMatchObject({ status: 409 });
+    await expect(
+      assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await isLegacyTermsConsentGateAllowed(db)).toBe(false);
+
+    const previousEnv = process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
+    process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = "1";
+    try {
+      expect(await isLegacyTermsConsentGateAllowed(db)).toBe(true);
+      await expect(
+        assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z"),
+      ).resolves.toBeUndefined();
+    } finally {
+      if (previousEnv === undefined) delete process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
+      else process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = previousEnv;
+    }
+
+    await putSetting(db, "consent_policy", { allowLegacyTermsGate: true });
+    expect(await isLegacyTermsConsentGateAllowed(db)).toBe(true);
+    await expect(
+      assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z"),
+    ).resolves.toBeUndefined();
+    await putSetting(db, "consent_policy", { allowLegacyTermsGate: false });
+  });
+
+  it("does not let signed intake satisfy repair authorisation", async () => {
     const { assertConsentAllowsRepairProgress } = await import("../src/consent.js");
+    const jobId = await createJobForGate("Intake Only Customer");
 
-    const job = await api("POST", "/api/jobs", ownerToken, {
-      customer: { name: "Gate Customer", phone: "0400000099" },
-      deviceType: "phone",
-      brand: "Apple",
-      model: "iPhone 13",
-      fault: "Consent gate test",
-      intakeMode: "repair",
-    });
-    expect(job.status).toBe(200);
-    const jobId = job.json.id as string;
-
-    await expect(assertConsentAllowsRepairProgress(db, jobId, null)).rejects.toMatchObject({
-      status: 409,
-    });
-    await expect(assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z")).resolves.toBeUndefined();
-
-    const created = await api("POST", `/api/jobs/${jobId}/consents`, ownerToken, {
+    const pending = await api("POST", `/api/jobs/${jobId}/consents`, ownerToken, {
       consentType: "intake",
       method: "qr_web",
       deviceCategory: "phone",
-      conditionFlags: ["physical_damage"],
     });
-    expect(created.status).toBe(200);
+    expect(pending.status).toBe(200);
 
-    await expect(assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z")).rejects.toMatchObject({
+    await expect(assertConsentAllowsRepairProgress(db, jobId, null)).rejects.toMatchObject({
       status: 409,
+      message: expect.stringMatching(/pending|consent/i),
     });
 
-    // HTTP path: move into in_repair via SQL then try testing while consent is pending.
     await db.query(`UPDATE jobs SET status = 'in_repair', updated_at = $2 WHERE id = $1`, [
       jobId,
       new Date().toISOString(),
     ]);
-    const blocked = await api("POST", `/api/jobs/${jobId}/status`, ownerToken, { status: "testing" });
-    expect(blocked.status).toBe(409);
-    expect(String(blocked.json.error || blocked.json.message || "")).toMatch(/consent|pending|sign/i);
+    const blockedPending = await api("POST", `/api/jobs/${jobId}/status`, ownerToken, { status: "testing" });
+    expect(blockedPending.status).toBe(409);
 
-    const warningIds = (created.json.document.warnings ?? []).map((w: { id: string }) => w.id);
-    const sign = await api("POST", `/api/public/consent/${created.json.signingToken}/sign`, null, {
-      signerName: "Gate Customer",
-      signatureImage:
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    const warningIds = (pending.json.document.warnings ?? []).map((w: { id: string }) => w.id);
+    const sign = await api("POST", `/api/public/consent/${pending.json.signingToken}/sign`, null, {
+      signerName: "Intake Only Customer",
+      signatureImage: SIGNATURE_PNG,
       acknowledgements: warningIds,
     });
     expect(sign.status).toBe(200);
-    expect(sign.json.consent.status).toBe("signed");
 
+    await expect(assertConsentAllowsRepairProgress(db, jobId, null)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/intake|repair authorisation/i),
+    });
+
+    const blockedIntake = await api("POST", `/api/jobs/${jobId}/status`, ownerToken, { status: "testing" });
+    expect(blockedIntake.status).toBe(409);
+    expect(String(blockedIntake.json.error || blockedIntake.json.message || "")).toMatch(
+      /intake|authorisation|consent/i,
+    );
+  });
+
+  it("allows repair progress only after signed repair_authorisation", async () => {
+    const { assertConsentAllowsRepairProgress } = await import("../src/consent.js");
+    const jobId = await createJobForGate("Repair Auth Customer");
+
+    await signConsent(jobId, "repair_authorisation");
     await expect(assertConsentAllowsRepairProgress(db, jobId, null)).resolves.toBeUndefined();
+
+    await db.query(`UPDATE jobs SET status = 'in_repair', updated_at = $2 WHERE id = $1`, [
+      jobId,
+      new Date().toISOString(),
+    ]);
     const allowed = await api("POST", `/api/jobs/${jobId}/status`, ownerToken, { status: "testing" });
     expect(allowed.status).toBe(200);
+  });
+
+  it("requires quote-bound authorisation when charges/scope are on a quote", async () => {
+    const { assertConsentAllowsRepairProgress } = await import("../src/consent.js");
+    const jobId = await createJobForGate("Quote Bind Customer");
+
+    const quoteId = `quote-${Date.now()}`;
+    const otherQuoteId = `quote-other-${Date.now()}`;
+    await db.query(
+      `INSERT INTO quotes(id, job_id, version, status, total_cents, gst_cents, created_at)
+       VALUES ($1,$2,1,'issued',15000,1364,$3)`,
+      [quoteId, jobId, new Date().toISOString()],
+    );
+
+    await signConsent(jobId, "repair_authorisation");
+    await expect(
+      assertConsentAllowsRepairProgress(db, jobId, null, {
+        operation: "approve_quote",
+        quoteId,
+        quoteVersion: 1,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    await signConsent(jobId, "repair_authorisation", otherQuoteId);
+    await expect(
+      assertConsentAllowsRepairProgress(db, jobId, null, {
+        operation: "approve_quote",
+        quoteId,
+        quoteVersion: 1,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    await signConsent(jobId, "repair_authorisation", quoteId);
+    await expect(
+      assertConsentAllowsRepairProgress(db, jobId, null, {
+        operation: "approve_quote",
+        quoteId,
+        quoteVersion: 1,
+      }),
+    ).resolves.toBeUndefined();
   });
 });

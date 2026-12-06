@@ -607,7 +607,9 @@ export async function changeStatus(db: Db, actor: Actor, jobId: string, status: 
     if (!TRANSITIONS[from]?.includes(status)) throw new HttpError(409, `${JOB_STATUS_LABEL[from]} cannot move to ${JOB_STATUS_LABEL[status]}.`);
     if (status === "in_repair" || status === "testing") {
       const { assertConsentAllowsRepairProgress } = await import("./consent.js");
-      await assertConsentAllowsRepairProgress(tx, str(job.id), job.terms_delivered_at);
+      await assertConsentAllowsRepairProgress(tx, str(job.id), job.terms_delivered_at, {
+        operation: "repair_progress",
+      });
     }
     if (status === "cancelled") await releaseReservations(tx, str(job.id), actor.id);
     await tx.query(`UPDATE jobs SET status = $2, next_action = $3, updated_at = $4 WHERE id = $1`, [
@@ -1028,12 +1030,16 @@ export async function issueQuote(db: Db, actor: Actor, jobId: string) {
 export async function approveQuote(db: Db, actor: Actor | null, jobId: string, key: string | undefined) {
   return withKey(db, key, async (tx) => {
     const job = await lockJob(tx, jobId);
-    {
-      const { assertConsentAllowsRepairProgress } = await import("./consent.js");
-      await assertConsentAllowsRepairProgress(tx, str(job.id), job.terms_delivered_at);
-    }
     const quote = await one(tx, `SELECT * FROM quotes WHERE job_id = $1 AND status = 'issued' ORDER BY version DESC LIMIT 1`, [str(job.id)]);
     if (!quote) throw new HttpError(409, "There is no issued quote to approve.");
+    {
+      const { assertConsentAllowsRepairProgress } = await import("./consent.js");
+      await assertConsentAllowsRepairProgress(tx, str(job.id), job.terms_delivered_at, {
+        operation: "approve_quote",
+        quoteId: str(quote.id),
+        quoteVersion: num(quote.version),
+      });
+    }
     if (quote.expires_on && str(quote.expires_on) < brisbaneToday()) {
       throw new HttpError(409, "This quote has expired. Reissue it so prices are current, then approve again.");
     }

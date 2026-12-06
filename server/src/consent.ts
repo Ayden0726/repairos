@@ -12,6 +12,7 @@ import {
   nowIso,
   num,
   one,
+  setting,
   sha256,
   str,
   type Actor,
@@ -426,44 +427,182 @@ export async function deactivateConsentWarning(db: Db, actor: Actor, warningId: 
   return { warning: publicWarning(row!) };
 }
 
+/** Consent types that authorise paid/scoped repair work. Intake alone never qualifies. */
+export const REPAIR_AUTHORISING_CONSENT_TYPES = [
+  "repair_authorisation",
+  "revised_scope",
+  "additional_charges",
+] as const;
+
+/** Pending requests of these types block repair progress until resolved. */
+const REPAIR_BLOCKING_PENDING_TYPES = new Set<string>([
+  "intake",
+  "diagnostic",
+  ...REPAIR_AUTHORISING_CONSENT_TYPES,
+]);
+
+export type ConsentRepairOperation = "repair_progress" | "approve_quote";
+
+export type ConsentRepairOpts = {
+  /** Why the gate is evaluated — drives messaging and quote binding. */
+  operation?: ConsentRepairOperation;
+  /** When set (or when an approved/issued quote carries charges/scope), signed consent must reference this quote. */
+  quoteId?: string | null;
+  quoteVersion?: number | null;
+};
+
+export type ConsentPolicySettings = {
+  /**
+   * Explicit opt-in to the pre-3.1.1 `terms_delivered_at` gate.
+   * Default false — shops must set this (or WOS_ALLOW_LEGACY_TERMS_CONSENT=1) to skip modern consent types.
+   */
+  allowLegacyTermsGate?: boolean;
+};
+
+export const DEFAULT_CONSENT_POLICY: ConsentPolicySettings = {
+  allowLegacyTermsGate: false,
+};
+
+/** True only when env or shop setting explicitly authorises the legacy terms_delivered_at escape. */
+export async function isLegacyTermsConsentGateAllowed(db: Db): Promise<boolean> {
+  if (process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT === "1") return true;
+  const policy = await setting(db, "consent_policy", DEFAULT_CONSENT_POLICY);
+  return policy?.allowLegacyTermsGate === true;
+}
+
+function isAuthorisingConsentType(consentType: string): boolean {
+  return (REPAIR_AUTHORISING_CONSENT_TYPES as readonly string[]).includes(consentType);
+}
+
 /**
- * Gate repair progress (in_repair / testing / approve into repair):
- * 1) Block while any intake/repair_authorisation consent is still pending.
- * 2) If the job has ever had such a consent request, require at least one signed.
- * 3) Otherwise keep the legacy terms_delivered_at gate (setup / older jobs / acceptance tests).
+ * Gate repair progress (in_repair / testing) and quote approval into repair.
+ *
+ * Rules (Workshop OS 3.1.1):
+ * 1) Block while intake/diagnostic/repair-authorising consent is still pending.
+ * 2) Require a signed consent of an authorising type (`repair_authorisation`,
+ *    `revised_scope`, or `additional_charges`). Signed **intake alone does not qualify**.
+ * 3) When charges/scope are tied to a quote, the signed authorisation must bind to that quote id
+ *    (and matching version when provided).
+ * 4) Legacy `terms_delivered_at` escape is **opt-in only** via
+ *    `WOS_ALLOW_LEGACY_TERMS_CONSENT=1` or shop setting `consent_policy.allowLegacyTermsGate`.
  */
 export async function assertConsentAllowsRepairProgress(
   db: Db,
   jobId: string,
   termsDeliveredAt: unknown,
+  opts?: ConsentRepairOpts,
 ): Promise<void> {
   const rows = await many(
     db,
-    `SELECT status
+    `SELECT id, status, consent_type, quote_id
      FROM consent_requests
-     WHERE job_id = $1
-       AND consent_type IN ('intake', 'repair_authorisation')`,
+     WHERE job_id = $1`,
     [jobId],
   );
-  const statuses = rows.map((r) => str(r.status).toLowerCase());
-  if (statuses.includes("pending")) {
+
+  const pending = rows.filter((r) => {
+    const status = str(r.status).toLowerCase();
+    const type = str(r.consent_type).toLowerCase();
+    return status === "pending" && REPAIR_BLOCKING_PENDING_TYPES.has(type);
+  });
+  if (pending.length > 0) {
     throw new HttpError(
       409,
       "Customer consent is still pending. Complete signing (QR or Terminal) before starting repair.",
     );
   }
-  if (statuses.length > 0) {
-    if (!statuses.includes("signed")) {
-      throw new HttpError(
-        409,
-        "Customer consent must be signed before starting repair. Open Consent on the job and send for signing.",
-      );
+
+  let bindQuoteId = str(opts?.quoteId || "").trim();
+  let bindQuoteVersion =
+    opts?.quoteVersion != null && Number.isFinite(Number(opts.quoteVersion))
+      ? Math.trunc(Number(opts.quoteVersion))
+      : null;
+
+  // When callers omit quote context, bind to the active issued/approved quote if present
+  // (charges/scope require authorisation against that version).
+  if (!bindQuoteId) {
+    const activeQuote = await one<{ id: string; version: number; status: string; total_cents: number }>(
+      db,
+      `SELECT id, version, status, total_cents
+       FROM quotes
+       WHERE job_id = $1 AND status IN ('issued', 'approved')
+       ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'issued' THEN 1 ELSE 2 END, version DESC
+       LIMIT 1`,
+      [jobId],
+    );
+    if (activeQuote) {
+      const needsScopeBind =
+        opts?.operation === "approve_quote" ||
+        str(activeQuote.status) === "approved" ||
+        num(activeQuote.total_cents) > 0;
+      if (needsScopeBind) {
+        bindQuoteId = str(activeQuote.id);
+        bindQuoteVersion = num(activeQuote.version);
+      }
     }
+  }
+
+  const signedAuthorising = rows.filter((r) => {
+    const status = str(r.status).toLowerCase();
+    const type = str(r.consent_type).toLowerCase();
+    return status === "signed" && isAuthorisingConsentType(type);
+  });
+
+  if (bindQuoteId) {
+    const bound = signedAuthorising.filter((r) => r.quote_id != null && str(r.quote_id) === bindQuoteId);
+    if (bound.length > 0) {
+      if (bindQuoteVersion != null) {
+        const quoteRow = await one<{ version: number }>(
+          db,
+          `SELECT version FROM quotes WHERE id = $1`,
+          [bindQuoteId],
+        );
+        if (quoteRow && num(quoteRow.version) !== bindQuoteVersion) {
+          throw new HttpError(
+            409,
+            `Repair authorisation must match quote version ${bindQuoteVersion}. Re-issue consent for the current quote.`,
+          );
+        }
+      }
+      return;
+    }
+  } else if (signedAuthorising.length > 0) {
     return;
   }
-  if (!termsDeliveredAt) {
+
+  // Explicit legacy escape (env or shop setting) — never the default path.
+  if (await isLegacyTermsConsentGateAllowed(db)) {
+    if (termsDeliveredAt) return;
     throw new HttpError(409, "Give the customer the written terms and repair notice before the repair starts.");
   }
+
+  if (bindQuoteId) {
+    if (signedAuthorising.length > 0) {
+      throw new HttpError(
+        409,
+        "Repair authorisation on file is not bound to this quote version. Send a new consent for the current quote before continuing.",
+      );
+    }
+    throw new HttpError(
+      409,
+      "Signed repair authorisation for this quote is required before charges or scoped repair can proceed.",
+    );
+  }
+
+  const signedIntakeOnly = rows.some(
+    (r) => str(r.status).toLowerCase() === "signed" && str(r.consent_type).toLowerCase() === "intake",
+  );
+  if (signedIntakeOnly) {
+    throw new HttpError(
+      409,
+      "Intake consent is on file, but repair authorisation is required before starting repair. Open Consent and request repair authorisation.",
+    );
+  }
+
+  throw new HttpError(
+    409,
+    "Customer repair authorisation must be signed before starting repair. Open Consent on the job and send for signing.",
+  );
 }
 
 /** Keep consent_terms_templates in sync when legacy Settings Publish Terms runs. */

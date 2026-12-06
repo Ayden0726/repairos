@@ -36,6 +36,8 @@ async function api(method: string, url: string, token: string | null, body?: unk
 beforeAll(async () => {
   process.env.ALLOW_INSECURE_CUSTOMER_LINKS = "1";
   process.env.SQUARE_WEBHOOK_SECRET = "test-webhook-secret";
+  // Legacy terms gate for NQ floor flows; strict consent typing covered in consent-temp-auth.
+  process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = "1";
   delete process.env.SQUARE_ACCESS_TOKEN;
   db = await openMemory();
   app = await createApp(db, { dataDir: path.join(os.tmpdir(), `workshop-nq-${Date.now()}`) });
@@ -69,6 +71,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
   await app.close();
 });
 

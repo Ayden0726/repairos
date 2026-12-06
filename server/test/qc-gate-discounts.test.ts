@@ -54,6 +54,8 @@ async function jobThroughTesting(token: string, jobId: string) {
 }
 
 beforeAll(async () => {
+  // Pre-3.1.1 path uses terms delivery; consent-temp-auth covers the strict 3.1.1 gate.
+  process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = "1";
   db = await openMemory();
   app = await createApp(db, { dataDir: path.join(os.tmpdir(), `wos-qc-disc-${Date.now()}`) });
   await app.ready();
@@ -97,6 +99,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
   await app.close();
 });
 

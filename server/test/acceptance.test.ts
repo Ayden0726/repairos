@@ -38,6 +38,8 @@ async function api(method: string, url: string, token: string | null, body?: unk
 beforeAll(async () => {
   process.env.ALLOW_INSECURE_CUSTOMER_LINKS = "1";
   process.env.SQUARE_WEBHOOK_SECRET = "test-webhook-secret";
+  // Pre-3.1.1 suites still exercise terms_delivered_at; modern consent gates are covered in consent-temp-auth.
+  process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = "1";
   delete process.env.SQUARE_ACCESS_TOKEN;
   delete process.env.SMS_API_URL;
   const db = await openMemory();
@@ -128,6 +130,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
   await app.close();
 });
 

@@ -2,6 +2,8 @@
 
 Track every 3.1 master-prompt requirement. Mark **done** only when implemented (not planned).
 
+For **3.1.1 Stability & Completion**, see `docs/WOS311_IMPLEMENTATION_CHECKLIST.md` and `docs/FEATURE_TRACEABILITY_3.1.1.md`.
+
 Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardware/external
 
 ## Meta
@@ -37,7 +39,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 ## 6. Training isolation
 - [x] Training mode disables live payments/SMS/email (manual + Terminal + SMS provider)
 - [x] Isolated training database proxy + demo seed + reset endpoint
-- [~] Postgres multi-DB via TRAINING_DATABASE_URL (falls back to memory sandbox)
+- [x] Postgres multi-DB via TRAINING_DATABASE_URL (3.1.1: required on Postgres; no shared memory sandbox)
 
 ## 7–8. Visual redesign + navigation
 - [~] Dark tokens partially applied
@@ -63,6 +65,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Owner Settings UI for terms/warnings CRUD
 - [x] Repair ticket Consent tab in WinUI
 - [x] Mandatory consent gates on status transitions
+- [x] 3.1.1: intake ≠ repair authorisation; quote-bound auth; legacy terms gate opt-in only
 - [x] Signed consent PDF generation (`GET /api/consents/:id/pdf`)
 - [x] Integrity hash retained on signed snapshots (re-hash on sign)
 
@@ -87,7 +90,7 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Immutable document_json + document_hash on request + integrity_hash on sign
 - [x] PDF generate/download
 - [x] Consent & Documents tab
-- [ ] Server-enforced consent prerequisites by service
+- [x] Server-enforced consent prerequisites by authorising type + quote bind (3.1.1)
 
 ## 33–40. Payments, POS, inventory, refurb, remaining 3.0, print, comms, backup
 - [~] Portal deposit security from 3.0 retained
