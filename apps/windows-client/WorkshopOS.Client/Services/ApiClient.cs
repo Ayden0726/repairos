@@ -1094,6 +1094,32 @@ public sealed class ApiClient
             conditionFlags = conditionFlags?.ToArray(),
         });
 
+    /// <summary>
+    /// Prefer Square Terminal SIGNATURE; server falls back to qr_web when Terminal is unavailable.
+    /// POST /api/jobs/:id/consents/terminal
+    /// </summary>
+    public Task<TerminalConsentResultDto> RequestTerminalConsentAsync(
+        string jobId,
+        string consentType,
+        string? deviceId = null,
+        string? title = null,
+        string? body = null,
+        string? deviceCategory = null,
+        IEnumerable<string>? conditionFlags = null) =>
+        PostAsync<TerminalConsentResultDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/consents/terminal", new
+        {
+            consentType,
+            deviceId,
+            title,
+            body,
+            deviceCategory,
+            conditionFlags = conditionFlags?.ToArray(),
+        });
+
+    /// <summary>Poll Square Terminal action and mark consent signed when COMPLETED.</summary>
+    public Task<TerminalConsentSyncDto> SyncTerminalConsentAsync(string consentId) =>
+        PostAsync<TerminalConsentSyncDto>($"/api/consents/{Uri.EscapeDataString(consentId)}/terminal-sync", new { });
+
     public Task CancelConsentAsync(string consentId) =>
         PostAsync($"/api/consents/{Uri.EscapeDataString(consentId)}/cancel", new { });
 

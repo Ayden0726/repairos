@@ -2777,6 +2777,10 @@ public partial class NewJobViewModel : ObservableObject
 public partial class JobDetailViewModel : ObservableObject
 {
     private readonly ApiClient _api;
+    private DispatcherTimer? _consentPollTimer;
+    private string? _pendingTerminalConsentId;
+    private bool _consentPollBusy;
+
     public JobDetailViewModel(ApiClient api) => _api = api;
 
     public string JobId { get; set; } = "";
@@ -2855,6 +2859,8 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string photoGateHint = "Handover photos recommended before ready (enable the shop rule in Settings).";
     [ObservableProperty] private string consentStatusHint = "Consent requests will appear here.";
     [ObservableProperty] private string consentSigningUrl = "";
+    [ObservableProperty] private string consentQrNote = "Signing link ready for the customer. On-screen QR image comes in a later build — open or share the link for now.";
+    [ObservableProperty] private Visibility consentQrNoteVisibility = Visibility.Collapsed;
     public ObservableCollection<string> ConsentLines { get; } = new();
 
     partial void OnShowLabourChooserChanged(bool value) =>
@@ -3200,17 +3206,25 @@ public partial class JobDetailViewModel : ObservableObject
         {
             var list = await _api.GetJobConsentsAsync(JobId);
             ConsentLines.Clear();
+            var pending = 0;
             foreach (var c in list.Consents)
             {
+                if (string.Equals(c.Status, "pending", StringComparison.OrdinalIgnoreCase)) pending++;
                 ConsentLines.Add(
                     $"{c.ConsentType} · {c.Status}"
                     + (string.IsNullOrWhiteSpace(c.Method) ? "" : $" · {c.Method}")
                     + (string.IsNullOrWhiteSpace(c.SignerName) ? "" : $" · {c.SignerName}")
                     + (string.IsNullOrWhiteSpace(c.CompletedAt) ? "" : $" · {c.CompletedAt}"));
             }
-            ConsentStatusHint = list.Consents.Count == 0
-                ? "No consent requests yet on this ticket."
-                : $"{list.Consents.Count} consent record(s). Pending items update when the customer signs.";
+            if (list.Consents.Count == 0)
+                ConsentStatusHint = "No consent requests yet on this ticket.";
+            else if (pending > 0)
+                ConsentStatusHint = $"{list.Consents.Count} consent record(s) · {pending} pending — refreshes automatically when signed.";
+            else
+                ConsentStatusHint = $"{list.Consents.Count} consent record(s). All complete.";
+
+            if (pending == 0 && string.IsNullOrWhiteSpace(_pendingTerminalConsentId))
+                StopConsentPolling();
         }
         catch
         {
@@ -3218,30 +3232,165 @@ public partial class JobDetailViewModel : ObservableObject
         }
     }
 
+    /// <summary>Stop Terminal/QR consent polling (call when leaving the job page).</summary>
+    public void StopConsentPolling()
+    {
+        if (_consentPollTimer is not null)
+        {
+            _consentPollTimer.Stop();
+            _consentPollTimer.Tick -= OnConsentPollTick;
+            _consentPollTimer = null;
+        }
+        _pendingTerminalConsentId = null;
+        _consentPollBusy = false;
+    }
+
+    private void StartConsentPolling(string? terminalConsentId = null)
+    {
+        StopConsentPolling();
+        _pendingTerminalConsentId = terminalConsentId;
+        _consentPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _consentPollTimer.Tick += OnConsentPollTick;
+        _consentPollTimer.Start();
+    }
+
+    private async void OnConsentPollTick(object? sender, object e)
+    {
+        if (_consentPollBusy || string.IsNullOrWhiteSpace(JobId)) return;
+        _consentPollBusy = true;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_pendingTerminalConsentId))
+            {
+                try
+                {
+                    var sync = await _api.SyncTerminalConsentAsync(_pendingTerminalConsentId);
+                    var status = sync.Status ?? "";
+                    if (status.Equals("signed", StringComparison.OrdinalIgnoreCase)
+                        || status.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
+                        || status.Equals("expired", StringComparison.OrdinalIgnoreCase)
+                        || status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (status.Equals("signed", StringComparison.OrdinalIgnoreCase)
+                            || status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Info = "Customer signed on Square Terminal.";
+                            ConsentStatusHint = "Terminal signature captured.";
+                        }
+                        _pendingTerminalConsentId = null;
+                    }
+                }
+                catch
+                {
+                    // Keep polling; Terminal may still be pending or network blipped.
+                }
+            }
+
+            await RefreshConsentsCoreAsync();
+        }
+        finally
+        {
+            _consentPollBusy = false;
+        }
+    }
+
     [RelayCommand]
     private async Task RefreshConsentsAsync() => await RefreshConsentsCoreAsync();
 
     [RelayCommand]
-    private async Task RequestIntakeConsentAsync() => await RequestConsentAsync("intake");
+    private async Task RequestIntakeConsentTerminalAsync() =>
+        await RequestConsentAsync("intake", preferTerminal: true);
 
     [RelayCommand]
-    private async Task RequestRepairConsentAsync() => await RequestConsentAsync("repair_authorisation");
+    private async Task RequestRepairConsentTerminalAsync() =>
+        await RequestConsentAsync("repair_authorisation", preferTerminal: true);
 
-    private async Task RequestConsentAsync(string consentType)
+    [RelayCommand]
+    private async Task RequestIntakeConsentQrAsync() =>
+        await RequestConsentAsync("intake", preferTerminal: false);
+
+    [RelayCommand]
+    private async Task RequestRepairConsentQrAsync() =>
+        await RequestConsentAsync("repair_authorisation", preferTerminal: false);
+
+    // Keep older command names wired for any leftover XAML bindings.
+    [RelayCommand]
+    private async Task RequestIntakeConsentAsync() => await RequestConsentAsync("intake", preferTerminal: true);
+
+    [RelayCommand]
+    private async Task RequestRepairConsentAsync() => await RequestConsentAsync("repair_authorisation", preferTerminal: true);
+
+    private async Task RequestConsentAsync(string consentType, bool preferTerminal)
     {
         try
         {
             Error = null;
+            ConsentQrNoteVisibility = Visibility.Collapsed;
+
+            if (preferTerminal)
+            {
+                string? deviceId = null;
+                try
+                {
+                    var square = await _api.GetSquareStatusAsync();
+                    deviceId = square.Devices
+                        .Where(d =>
+                            !string.IsNullOrWhiteSpace(d.Id)
+                            && !d.Id.StartsWith("code_", StringComparison.OrdinalIgnoreCase)
+                            && (string.IsNullOrWhiteSpace(d.Status)
+                                || d.Status.Equals("paired", StringComparison.OrdinalIgnoreCase)))
+                        .Select(d => d.Id)
+                        .FirstOrDefault();
+                }
+                catch
+                {
+                    // Square status optional — server will fall back to QR if Terminal is unavailable.
+                }
+
+                var result = await _api.RequestTerminalConsentAsync(
+                    JobId,
+                    consentType,
+                    deviceId: deviceId,
+                    deviceCategory: Bundle?.Job.DeviceType);
+
+                if (string.Equals(result.Mode, "square_terminal", StringComparison.OrdinalIgnoreCase))
+                {
+                    ConsentSigningUrl = "";
+                    ConsentStatusHint =
+                        "Sent to Square Terminal. Waiting for the customer to sign — this list updates automatically.";
+                    Info = "Consent sent to Square Terminal.";
+                    await RefreshConsentsCoreAsync();
+                    StartConsentPolling(result.ConsentId);
+                    return;
+                }
+
+                // QR fallback — ordinary intake still works without Square.
+                if (!string.IsNullOrWhiteSpace(result.SigningToken))
+                {
+                    ConsentSigningUrl = _api.ConsentSigningPageUrl(result.SigningToken);
+                    ConsentQrNoteVisibility = Visibility.Visible;
+                }
+                ConsentStatusHint = string.IsNullOrWhiteSpace(result.Reason)
+                    ? "Terminal unavailable. Ask the customer to open the signing link."
+                    : result.Reason;
+                Info = "Using QR / web signing (Terminal unavailable).";
+                await RefreshConsentsCoreAsync();
+                StartConsentPolling();
+                return;
+            }
+
             var created = await _api.CreateJobConsentAsync(
                 JobId,
                 consentType,
                 method: "qr_web",
                 deviceCategory: Bundle?.Job.DeviceType);
             ConsentSigningUrl = _api.ConsentSigningPageUrl(created.SigningToken);
+            ConsentQrNoteVisibility = Visibility.Visible;
             ConsentStatusHint =
-                "Ask the customer to scan or open the signing link. Terminal signing falls back to this QR page when Square custom workflows are unavailable.";
-            Info = "Consent request created.";
+                "Ask the customer to open the signing link. On-screen QR image comes next; use the URL for now.";
+            Info = "QR / web consent request created.";
             await RefreshConsentsCoreAsync();
+            StartConsentPolling();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

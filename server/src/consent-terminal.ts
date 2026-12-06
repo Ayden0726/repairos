@@ -4,7 +4,7 @@
  */
 import type { Db } from "./db.js";
 import { createConsentRequest, type ConsentType } from "./consent.js";
-import { getSquareCredentials, squareHost } from "./square.js";
+import { getSquareCredentials, pickSquareDeviceId, squareHost } from "./square.js";
 import { HttpError, assertCan, audit, id, nowIso, one, str, type Actor } from "./util.js";
 
 export type TerminalConsentResult =
@@ -56,9 +56,9 @@ export async function requestConsentWithTerminalFallback(
 ): Promise<TerminalConsentResult> {
   assertCan(actor, "jobs.edit");
   const creds = await getSquareCredentials(db);
-  const deviceId = str(input.deviceId).trim();
+  const deviceId = str(input.deviceId).trim() || str((await pickSquareDeviceId(db)) ?? "").trim();
 
-  if (!creds.accessToken || !deviceId) {
+  if (!creds.accessToken || !deviceId || deviceId.startsWith("code_")) {
     const created = await createConsentRequest(db, actor, {
       jobId: input.jobId,
       consentType: input.consentType,
@@ -72,7 +72,7 @@ export async function requestConsentWithTerminalFallback(
       signingToken: created.signingToken,
       reason: !creds.accessToken
         ? "Square is not connected. Use the QR signing link."
-        : "No Square Terminal selected. Use the QR signing link.",
+        : "No paired Square Terminal available. Use the QR signing link.",
     };
   }
 

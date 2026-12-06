@@ -623,6 +623,25 @@ public sealed class ConsentCreateResultDto
     [JsonPropertyName("signingToken")] public string SigningToken { get; set; } = "";
 }
 
+/// <summary>Result of POST /api/jobs/:id/consents/terminal (Square SIGNATURE or QR fallback).</summary>
+public sealed class TerminalConsentResultDto
+{
+    [JsonPropertyName("mode")] public string Mode { get; set; } = "";
+    [JsonPropertyName("consentId")] public string ConsentId { get; set; } = "";
+    [JsonPropertyName("actionId")] public string? ActionId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("deviceId")] public string? DeviceId { get; set; }
+    [JsonPropertyName("signingToken")] public string? SigningToken { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+}
+
+/// <summary>Result of POST /api/consents/:id/terminal-sync.</summary>
+public sealed class TerminalConsentSyncDto
+{
+    [JsonPropertyName("consentId")] public string ConsentId { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+}
+
 public sealed class ConsentWarningDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";

@@ -21,6 +21,7 @@ public sealed partial class JobDetailPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        ViewModel.StopConsentPolling();
         ViewModel.JobId = e.Parameter?.ToString() ?? "";
         await ViewModel.LoadCommand.ExecuteAsync(null);
         var shell = ShellPage.FindInTree(this);
@@ -30,6 +31,12 @@ public sealed partial class JobDetailPage : Page
             : $"{number} · {ViewModel.CustomerName}".Trim(' ', '·');
         if (shell is not null && !string.IsNullOrWhiteSpace(ViewModel.JobId))
             shell.RegisterOpenRecord(ShellOpenRecordKind.Job, ViewModel.JobId, string.IsNullOrWhiteSpace(title) ? ViewModel.JobId : title);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        ViewModel.StopConsentPolling();
+        base.OnNavigatedFrom(e);
     }
 
     private void OpenQuoteBuilder_Click(object sender, RoutedEventArgs e)

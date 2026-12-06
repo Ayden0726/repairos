@@ -219,6 +219,40 @@ describe("3.1 consent warning CRUD", () => {
   });
 });
 
+describe("3.1.1 terminal consent fallback", () => {
+  it("falls back to QR when Square Terminal is not configured", async () => {
+    const job = await api("POST", "/api/jobs", ownerToken, {
+      customer: { name: "Terminal Fallback", phone: "0400000111" },
+      deviceType: "phone",
+      brand: "Samsung",
+      model: "S22",
+      fault: "Battery",
+      intakeMode: "assessment",
+    });
+    expect(job.status).toBe(200);
+    const jobId = job.json.id as string;
+
+    const terminal = await api("POST", `/api/jobs/${jobId}/consents/terminal`, ownerToken, {
+      consentType: "intake",
+      deviceCategory: "phone",
+    });
+    expect(terminal.status).toBe(200);
+    expect(terminal.json.mode).toBe("qr_fallback");
+    expect(terminal.json.consentId).toBeTruthy();
+    expect(terminal.json.signingToken).toBeTruthy();
+    expect(String(terminal.json.reason || "")).toMatch(/Square|QR|Terminal/i);
+
+    const listed = await api("GET", `/api/jobs/${jobId}/consents`, ownerToken);
+    expect(listed.status).toBe(200);
+    expect((listed.json.consents as { id: string; method: string }[]).some((c) => c.id === terminal.json.consentId)).toBe(
+      true,
+    );
+
+    const sync = await api("POST", `/api/consents/${terminal.json.consentId}/terminal-sync`, ownerToken, {});
+    expect(sync.status).toBe(400);
+  });
+});
+
 describe("3.1 consent repair gates", () => {
   it("blocks pending consent, allows signed consent, and keeps legacy terms fallback", async () => {
     const { assertConsentAllowsRepairProgress } = await import("../src/consent.js");
