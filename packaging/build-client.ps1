@@ -86,10 +86,31 @@ if ($LASTEXITCODE -ne 0) {
     foreach ($f in $xamlOut) {
         Write-Host "XamlCompiler output: $($f.FullName)" -ForegroundColor Yellow
         try {
-            $json = Get-Content $f.FullName -Raw | ConvertFrom-Json
-            if ($json.Errors) { $json.Errors | ForEach-Object { Write-Host $_ -ForegroundColor Red } }
-            if ($json.CodeGenErrors) { $json.CodeGenErrors | ForEach-Object { Write-Host $_ -ForegroundColor Red } }
-        } catch { }
+            $raw = Get-Content $f.FullName -Raw -ErrorAction Stop
+            if ([string]::IsNullOrWhiteSpace($raw)) {
+                Write-Host "(empty output.json)" -ForegroundColor Yellow
+                continue
+            }
+            # Always dump a readable slice — WinAppSDK 1.6 often hides structured Errors.
+            $slice = if ($raw.Length -gt 6000) { $raw.Substring(0, 6000) + "`n... (truncated)" } else { $raw }
+            Write-Host $slice -ForegroundColor Red
+            try {
+                $json = $raw | ConvertFrom-Json
+                if ($json.PSObject.Properties.Name -contains "Errors" -and $json.Errors) {
+                    $json.Errors | ForEach-Object { Write-Host ("Error: " + ($_ | ConvertTo-Json -Compress -Depth 6)) -ForegroundColor Red }
+                }
+                if ($json.PSObject.Properties.Name -contains "CodeGenErrors" -and $json.CodeGenErrors) {
+                    $json.CodeGenErrors | ForEach-Object { Write-Host ("CodeGen: " + ($_ | ConvertTo-Json -Compress -Depth 6)) -ForegroundColor Red }
+                }
+            } catch { }
+        } catch {
+            Write-Host "Could not read $($f.FullName): $_" -ForegroundColor Yellow
+        }
+    }
+    $xamlIn = Get-ChildItem -Path (Join-Path $Root "apps\windows-client") -Recurse -Filter "input.json" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($xamlIn) {
+        Write-Host "XamlCompiler input: $($xamlIn.FullName)" -ForegroundColor Yellow
     }
     throw @"
 dotnet publish failed. See $PublishLog

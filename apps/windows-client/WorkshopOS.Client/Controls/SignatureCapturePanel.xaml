@@ -7,11 +7,18 @@
                Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
     <TextBox x:Name="SignerBox" Header="Signer name" Text="{x:Bind SignerName, Mode=TwoWay}"
              PlaceholderText="Customer full name" />
-    <!-- InkCanvas has no Background property in WinUI 3 — white comes from the Border. -->
+    <!-- InkCanvas is experimental-only in WinUI 3; use Canvas + pointer strokes instead. -->
     <Border Background="White" BorderBrush="{ThemeResource WorkshopBorderBrush}" BorderThickness="1"
             CornerRadius="8" Padding="2" MinHeight="160">
-      <InkCanvas x:Name="Pad"
-                 VerticalAlignment="Stretch" HorizontalAlignment="Stretch" />
+      <Canvas x:Name="Pad"
+              Background="Transparent"
+              Height="160"
+              HorizontalAlignment="Stretch"
+              PointerPressed="Pad_PointerPressed"
+              PointerMoved="Pad_PointerMoved"
+              PointerReleased="Pad_PointerReleased"
+              PointerCanceled="Pad_PointerCanceled"
+              PointerCaptureLost="Pad_PointerCaptureLost" />
     </Border>
     <StackPanel Orientation="Horizontal" Spacing="8">
       <Button Content="Clear" Click="Clear_Click" />

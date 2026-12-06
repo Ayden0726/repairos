@@ -32,7 +32,7 @@
           </StackPanel>
           <ListView ItemsSource="{x:Bind ViewModel.LookupMatches, Mode=OneWay}" MaxHeight="120"
                     IsItemClickEnabled="True" ItemClick="Match_Click" SelectionMode="None"
-                    Visibility="{x:Bind ViewModel.LookupMatchesVisible, Mode=OneWay}">
+                    Visibility="{x:Bind ViewModel.LookupMatchesVisibility, Mode=OneWay}">
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="models:PickupDeskMatchDto">
                 <TextBlock Text="{x:Bind DisplayLine}" Padding="0,4" />
@@ -121,7 +121,7 @@
             <TextBox Header="Discrepancies" Text="{x:Bind ViewModel.HandoverDiscrepancies, Mode=TwoWay}" AcceptsReturn="True" Height="60" />
             <CheckBox Content="Authorised release with balance owing (manager/counter approval)"
                       IsChecked="{x:Bind ViewModel.BalanceAcknowledged, Mode=TwoWay}"
-                      Visibility="{x:Bind ViewModel.BalanceAcknowledgementVisible, Mode=OneWay}" />
+                      Visibility="{x:Bind ViewModel.BalanceAcknowledgementVisibility, Mode=OneWay}" />
             <TextBlock Text="{x:Bind ViewModel.HandoverGateHint, Mode=OneWay}" FontSize="12"
                        Foreground="{ThemeResource WorkshopWarningBrush}" TextWrapping="Wrap" />
             <Button Content="Complete handover" Command="{x:Bind ViewModel.HandoverDeskCommand}"
