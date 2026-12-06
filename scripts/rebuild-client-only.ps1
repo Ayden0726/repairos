@@ -1,0 +1,21 @@
+# Rebuild the Windows client only (no bundle download, no GitHub push, no API restart).
+# Use this when iterating on XAML / C# build fixes.
+#
+#   cd $env:USERPROFILE\WorkshopOS
+#   powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-only.ps1
+#
+# If publish fails, read:
+#   packaging\out\logs\publish-last.log
+#   packaging\out\logs\xaml-errors.json
+# Look for lines containing "error WMC" or "error CS" - those name the file and line.
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
+Write-Host "Workshop OS - client rebuild only" -ForegroundColor Cyan
+Write-Host "  Folder: $Root"
+& (Join-Path $Root "scripts\build-setup.ps1")
+if ($LASTEXITCODE -ne 0) { throw "Client build failed." }
+Write-Host ""
+Write-Host "Done. Run the client from packaging\out\client\WorkshopOS.Client.exe" -ForegroundColor Green
+Write-Host "API (if needed): powershell -ExecutionPolicy Bypass -File .\scripts\start-server-windows.ps1"

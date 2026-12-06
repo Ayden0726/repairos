@@ -111,7 +111,7 @@ if ($LASTEXITCODE -ne 0) {
                 $json.CodeGenErrors | ForEach-Object { Write-Host ("CodeGen: " + ($_ | ConvertTo-Json -Compress -Depth 8)) -ForegroundColor Red }
             }
             if (-not $json.Errors -and -not $json.CodeGenErrors) {
-                Write-Host "No Errors/CodeGenErrors in output.json — see $PublishLog for WMC#### lines (WinAppSDK 1.8+)." -ForegroundColor Yellow
+                Write-Host "No Errors/CodeGenErrors in output.json - see $PublishLog for WMC error lines (WinAppSDK 1.8+)." -ForegroundColor Yellow
             }
         } catch {
             Write-Host "Could not parse $($f.FullName): $_" -ForegroundColor Yellow
