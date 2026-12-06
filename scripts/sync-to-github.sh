@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Push Workshop OS v2 from this clone to GitHub (Ayden0726/repairos).
+# Push Workshop OS tip from this clone to GitHub (Ayden0726/repairos).
 #
 #   ./scripts/sync-to-github.sh
-#   ./scripts/sync-to-github.sh --tag v2.0.2
-#   ./scripts/sync-to-github.sh --force-main   # replace GitHub main with this tree (v2 rewrite)
+#   ./scripts/sync-to-github.sh --tag v3.1.0
+#   ./scripts/sync-to-github.sh --force-main   # replace GitHub main with this tip
 #   ./scripts/sync-to-github.sh --dry-run
 #
 # Requires GitHub auth on YOUR machine (gh auth login, credential manager, or PAT).
-# This Cloud Agent Origin remote is separate — run this script locally after pull/clone.
+# Cloud Agents push Origin only — run this script locally after pull-bundle.
 #
 set -euo pipefail
 

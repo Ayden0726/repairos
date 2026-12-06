@@ -1,9 +1,8 @@
-# Push Workshop OS v2 to GitHub (Ayden0726/repairos).
+# Push Workshop OS tip to GitHub (Ayden0726/repairos).
 # Run on YOUR machine with GitHub auth (gh auth login or Git Credential Manager).
-# Works after a git-bundle install - does not need an Origin remote.
 #
-#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1
-#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.17
+#   powershell -ExecutionPolicy Bypass -File .\scripts\pull-bundle.ps1
+#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain
 
 param(
     [string]$RemoteUrl = "https://github.com/Ayden0726/repairos.git",
@@ -31,19 +30,19 @@ if (-not $Tag -and (Test-Path .\VERSION.json)) {
     $meta = Get-Content .\VERSION.json -Raw | ConvertFrom-Json
     $Tag = "v$($meta.version)"
     if (-not $Message) {
-        $Message = "Workshop OS $($meta.version) - $($meta.codename): functional v2 client/server for TechBench NQ"
+        $Message = "Workshop OS $($meta.version) - $($meta.codename)"
     }
 }
-if (-not $Message) { $Message = "Workshop OS v2 sync" }
+if (-not $Message) { $Message = "Workshop OS sync" }
 
 Write-Host ""
-Write-Host "Workshop OS v2 -> GitHub" -ForegroundColor Cyan
+Write-Host "Workshop OS -> GitHub" -ForegroundColor Cyan
 Write-Host "  Remote: $RemoteUrl"
 Write-Host "  Branch: $Branch"
 Write-Host "  Tag:    $Tag"
+Write-Host "  HEAD:   $((git log -1 --oneline))"
 Write-Host ""
 
-# Ensure we are on a branch (bundle fetch can leave HEAD detached)
 $head = (git rev-parse --abbrev-ref HEAD 2>$null)
 if (-not $head -or $head -eq "HEAD") {
     Write-Host "  Detached HEAD - checking out $Branch" -ForegroundColor Yellow
@@ -58,7 +57,6 @@ if ($remotes -notcontains "github") {
     git remote set-url github $RemoteUrl
 }
 
-# Prefer gh credentials when available
 $gh = Get-Command gh -ErrorAction SilentlyContinue
 if ($gh) {
     $auth = & gh auth status 2>&1 | Out-String
@@ -98,7 +96,7 @@ Fix auth, then re-run:
 } else {
     git push -u github "HEAD:$Branch"
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Push rejected. Re-run with -ForceMain once you are sure you want to replace Repair OS 1.2.x with Workshop OS v2." -ForegroundColor Yellow
+        Write-Host "Push rejected. Re-run with -ForceMain to replace GitHub main with this tip." -ForegroundColor Yellow
         exit 1
     }
 }
@@ -112,4 +110,4 @@ if (-not $SkipTag -and $Tag) {
 
 Write-Host ""
 Write-Host "Done. https://github.com/Ayden0726/repairos"
-Write-Host "Linux install: curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash"
+Write-Host "Confirm tip: git ls-remote github HEAD"

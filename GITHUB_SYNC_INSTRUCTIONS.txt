@@ -1,60 +1,28 @@
-Workshop OS v2 → GitHub (Ayden0726/repairos)
+Workshop OS 3.1 → GitHub (Ayden0726/repairos)
 =============================================
-Product: 2.0.2 — Shop Ready
-Origin:  ayden-meyer/workshop-os
+Product: 3.1.0 — Consent & Polish
 GitHub:  https://github.com/Ayden0726/repairos
 
-This Cloud Agent pushes to Origin. To publish the public GitHub repo
-(one-liner install + Releases), run the sync on YOUR machine with GitHub auth.
+Cloud Agents push to Cursor Origin. GitHub publish is done from YOUR PC
+(with `gh auth login`).
 
 ────────────────────────────────────────────────────────────
-1) Get this tree locally
+One-liner (Windows, from WorkshopOS folder)
 ────────────────────────────────────────────────────────────
 
-  # From Origin (Cursor):
-  origin repo clone ayden-meyer/workshop-os
-  cd workshop-os
+  cd $env:USERPROFILE\WorkshopOS
+  Remove-Item $env:TEMP\workshopos-latest.bundle -ErrorAction SilentlyContinue
+  powershell -ExecutionPolicy Bypass -File .\scripts\pull-bundle.ps1
+  git log -1 --oneline
+  powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain
 
-  # Or pull if you already have it
-
-────────────────────────────────────────────────────────────
-2) Push to GitHub (replaces main with Workshop OS v2)
-────────────────────────────────────────────────────────────
-
-  gh auth login   # once
-
-  chmod +x scripts/*.sh
-  ./scripts/sync-to-github.sh --force-main --tag v2.0.2
-
-  # PowerShell:
-  # powershell -ExecutionPolicy Bypass -File .\scripts\sync-to-github.ps1 -ForceMain -Tag v2.0.2
+First time only:
+  winget install --id GitHub.cli -e
+  gh auth login
 
 ────────────────────────────────────────────────────────────
-3) Build Windows Setup.exe (on a Windows PC)
+Expect
 ────────────────────────────────────────────────────────────
 
-  powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
-
-  Upload packaging\dist\WorkshopOS-Setup-2.0.2.exe to the GitHub Release
-  if Actions did not produce the Inno installer.
-
-────────────────────────────────────────────────────────────
-4) Install a shop server
-────────────────────────────────────────────────────────────
-
-  curl -fsSL https://raw.githubusercontent.com/Ayden0726/repairos/main/scripts/get-workshopos.sh | bash
-
-Docs: docs/GITHUB_SYNC.md · docs/INSTALL.md · README.md
-
-────────────────────────────────────────────────────────────
-Floor Flow 2.0.11 (if GitHub is still on 2.0.4)
-────────────────────────────────────────────────────────────
-
-On Windows, from your repairos clone:
-
-  powershell -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri https://h.uguu.se/ZBJiVoXprvfN.bin -OutFile $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle; Set-Location $HOME\repairos; git fetch $HOME\Downloads\workshop-os-2.0.11-floor-flow.bundle +main:floor-flow; git checkout main; git reset --hard floor-flow; git push origin main --force; git tag -f v2.0.11; git push origin v2.0.11 --force; powershell -ExecutionPolicy Bypass -File .\scripts\rebuild-client-2.0.11.ps1"
-
-Or after the tree is on disk:
-
-  powershell -ExecutionPolicy Bypass -File .\scripts\import-floor-flow-from-bundle.ps1
-
+  GitHub main == local tip (3.1.0 Consent & Polish)
+  Tag v3.1.0 force-updated
