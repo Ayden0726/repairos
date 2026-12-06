@@ -114,7 +114,7 @@ import {
   ownerIdFromBearer,
   regeneratePairingCode,
 } from "./pairing.js";
-import { APP_VERSION, versionLabel } from "./version.js";
+import { APP_VERSION, versionLabel, versionPayload } from "./version.js";
 import {
   cashUp,
   createTradeIn,
@@ -526,6 +526,9 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
       version: APP_VERSION.version,
       codename: APP_VERSION.codename,
       versionLabel: versionLabel(),
+      apiCompatibility: APP_VERSION.apiCompatibility,
+      buildCommit: process.env.WORKSHOPOS_GIT_SHA || process.env.GIT_COMMIT || null,
+      discoveryPort: Number(process.env.DISCOVERY_PORT ?? 4782),
       shopName: (shop.name || "").trim() || "Workshop",
       pairingCode,
       setupNeeded: !owner,
@@ -537,8 +540,7 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
   });
 
   app.get("/api/version", async () => ({
-    ...APP_VERSION,
-    versionLabel: versionLabel(),
+    ...versionPayload(),
   }));
 
   app.get("/api/client-update", async (request) => {
