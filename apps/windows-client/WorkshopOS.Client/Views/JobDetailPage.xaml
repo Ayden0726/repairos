@@ -352,7 +352,7 @@
                           <ColumnDefinition Width="*" />
                           <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <CheckBox IsChecked="{x:Bind IsDone, Mode=OneWay}" Tag="{x:Bind Id}"
+                        <CheckBox IsChecked="{x:Bind IsDone, Mode=OneTime}" Tag="{x:Bind Id}"
                                   Checked="CheckBox_Checked" Unchecked="CheckBox_Unchecked" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         <TextBlock Grid.Column="2" Text="{x:Bind ResultLabel}" FontSize="11"

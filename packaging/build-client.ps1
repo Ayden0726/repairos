@@ -61,28 +61,92 @@ Write-Host "  Project: $Proj"
 Write-Host "  Output:  $PublishDir"
 Write-Host "  dotnet:  $($dotnet.Source)"
 
-$publishArgs = @(
-    "publish", $Proj,
-    "-c", $Configuration,
-    "-r", "win-x64",
-    "--self-contained", "true",
-    "-p:Platform=x64",
-    "-p:WindowsPackageType=None",
-    "-p:PublishReadyToRun=true",
-    "-p:Version=$Version",
-    "-p:InformationalVersion=$Label",
-    "-o", $PublishDir
-)
+# WinAppSDK 1.8 XamlCompiler.exe has a resource-name bug that surfaces as WMC9999
+# ("ErrorMessages.resources") on non-en-US Windows when using dotnet/Core MSBuild.
+# Prefer Visual Studio's full-framework MSBuild (in-process compiler) and force en-US.
+try {
+    $en = [System.Globalization.CultureInfo]::GetCultureInfo("en-US")
+    [System.Globalization.CultureInfo]::DefaultThreadCurrentCulture = $en
+    [System.Globalization.CultureInfo]::DefaultThreadCurrentUICulture = $en
+    [System.Threading.Thread]::CurrentThread.CurrentCulture = $en
+    [System.Threading.Thread]::CurrentThread.CurrentUICulture = $en
+} catch { }
+$env:DOTNET_CLI_UI_LANGUAGE = "en-US"
+$env:LANG = "en-US"
+$env:LC_ALL = "en-US"
 
-# Clean stale WinAppSDK 1.6 obj artifacts so 1.8 XamlCompiler runs cleanly
+function Find-VsMsBuild {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $vswhere)) { return $null }
+    $found = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" 2>$null |
+        Select-Object -First 1
+    if ($found -and (Test-Path $found)) { return $found }
+    return $null
+}
+
+$msbuild = Find-VsMsBuild
+if ($msbuild) {
+    Write-Host "  msbuild: $msbuild (preferred - avoids XamlCompiler.exe WMC9999)" -ForegroundColor DarkGray
+} else {
+    Write-Host "  msbuild: not found - falling back to dotnet publish" -ForegroundColor Yellow
+}
+
+# Clean stale WinAppSDK obj artifacts so XamlCompiler runs cleanly
 $objDir = Join-Path $Root "apps\windows-client\WorkshopOS.Client\obj"
 if (Test-Path $objDir) {
     Write-Host "Cleaning previous client obj/ ..." -ForegroundColor DarkGray
     Remove-Item -Recurse -Force $objDir -ErrorAction SilentlyContinue
 }
 
-& dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
-if ($LASTEXITCODE -ne 0) {
+$publishOk = $false
+if ($msbuild) {
+    $publishDirMsbuild = $PublishDir
+    if (-not $publishDirMsbuild.EndsWith("\") -and -not $publishDirMsbuild.EndsWith("/")) {
+        $publishDirMsbuild = $publishDirMsbuild + "\"
+    }
+    $msbArgs = @(
+        $Proj,
+        "/restore",
+        "/t:Publish",
+        "/p:Configuration=$Configuration",
+        "/p:Platform=x64",
+        "/p:RuntimeIdentifier=win-x64",
+        "/p:TargetFramework=net8.0-windows10.0.19041.0",
+        "/p:SelfContained=true",
+        "/p:WindowsPackageType=None",
+        "/p:PublishReadyToRun=true",
+        "/p:Version=$Version",
+        "/p:InformationalVersion=$Label",
+        "/p:PublishDir=$publishDirMsbuild",
+        "/v:m",
+        "/nologo"
+    )
+    Write-Host "Publishing via Visual Studio MSBuild ..." -ForegroundColor Cyan
+    & $msbuild @msbArgs 2>&1 | Tee-Object -FilePath $PublishLog
+    if ($LASTEXITCODE -eq 0) { $publishOk = $true }
+}
+
+if (-not $publishOk) {
+    if ($msbuild) {
+        Write-Host "MSBuild publish failed or incomplete; retrying with dotnet publish ..." -ForegroundColor Yellow
+    }
+    $publishArgs = @(
+        "publish", $Proj,
+        "-c", $Configuration,
+        "-r", "win-x64",
+        "--self-contained", "true",
+        "-p:Platform=x64",
+        "-p:WindowsPackageType=None",
+        "-p:PublishReadyToRun=true",
+        "-p:Version=$Version",
+        "-p:InformationalVersion=$Label",
+        "-o", $PublishDir
+    )
+    & dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
+    if ($LASTEXITCODE -eq 0) { $publishOk = $true }
+}
+
+if (-not $publishOk) {
     Write-Host ""
     Write-Host "---- XAML / build errors ----" -ForegroundColor Yellow
     if (Test-Path $PublishLog) {
