@@ -20,7 +20,7 @@ if (-not $BundleUrl) {
     if (Test-Path $urlFile) { $BundleUrl = (Get-Content $urlFile -Raw).Trim() }
 }
 if (-not $BundleUrl) {
-    $BundleUrl = "https://filebin.net/wos300541884/wos-3.0.0.bundle"
+    throw "No bundle URL. Pass -BundleUrl or create scripts\LATEST_BUNDLE.url with the current tip URL."
 }
 
 if (-not $ExpectSha) {
@@ -65,8 +65,6 @@ $short = (git log -1 --oneline)
 Write-Host "HEAD is now: $short" -ForegroundColor Green
 
 if ($ExpectSha -and ($headSha -ne $ExpectSha) -and -not $headSha.StartsWith($ExpectSha) -and -not $ExpectSha.StartsWith($headSha)) {
-    Write-Host "WARNING: expected tip $ExpectSha but got $headSha" -ForegroundColor Yellow
-    Write-Host "Filebin may still be serving a cached older bundle. Wait ~30s and re-run pull-bundle.ps1." -ForegroundColor Yellow
-} else {
-    Write-Host "Tip matches expected SHA." -ForegroundColor Green
+    throw "ExpectSha mismatch: expected tip $ExpectSha but got $headSha. Filebin may still be serving a cached older bundle; wait ~30s and re-run pull-bundle.ps1."
 }
+Write-Host "Tip matches expected SHA." -ForegroundColor Green

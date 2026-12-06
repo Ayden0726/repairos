@@ -1,0 +1,459 @@
+#!/usr/bin/env bash
+# Workshop OS unified management CLI (Linux / WSL)
+#
+#   ./scripts/workshopos status|version|info|doctor|update|restart|logs|backup|restore
+#   ./scripts/workshopos update --version 3.1.1
+#
+# Prefers existing helpers: get-workshopos.sh, restart-workshopos.sh.
+# Never runs docker compose down -v.
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ENV_FILE="$ROOT/.env"
+SCRIPT_DIR="$ROOT/scripts"
+API_PORT="${API_PORT:-4781}"
+DISCOVERY_PORT="${DISCOVERY_PORT:-4782}"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+fail() { echo "[ERROR] $1" >&2; exit 1; }
+ok() { echo "  OK   $1"; }
+bad() { echo "  FAIL $1"; }
+warn() { echo "  WARN $1"; }
+
+json_str() {
+  local json="$1" key="$2"
+  printf '%s' "$json" | sed -n "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" | head -1
+}
+
+json_bool() {
+  local json="$1" key="$2"
+  printf '%s' "$json" | sed -n "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\\(true\\|false\\).*/\\1/p" | head -1
+}
+
+read_env_ports() {
+  if [[ -f "$ENV_FILE" ]]; then
+    if grep -q '^PORT=' "$ENV_FILE" 2>/dev/null; then
+      API_PORT="$(grep '^PORT=' "$ENV_FILE" | head -1 | cut -d= -f2-)"
+      API_PORT="${API_PORT:-4781}"
+    fi
+    if grep -q '^DISCOVERY_PORT=' "$ENV_FILE" 2>/dev/null; then
+      DISCOVERY_PORT="$(grep '^DISCOVERY_PORT=' "$ENV_FILE" | head -1 | cut -d= -f2-)"
+      DISCOVERY_PORT="${DISCOVERY_PORT:-4782}"
+    fi
+  fi
+}
+
+compose_cmd() {
+  if [[ -f "$ENV_FILE" ]]; then
+    docker compose --env-file "$ENV_FILE" "$@"
+  else
+    docker compose "$@"
+  fi
+}
+
+version_from_file() {
+  local file="$ROOT/VERSION.json"
+  if [[ -f "$file" ]]; then
+    json_str "$(cat "$file")" version
+  fi
+}
+
+codename_from_file() {
+  local file="$ROOT/VERSION.json"
+  if [[ -f "$file" ]]; then
+    json_str "$(cat "$file")" codename
+  fi
+}
+
+api_compat_from_file() {
+  local file="$ROOT/VERSION.json"
+  if [[ -f "$file" ]]; then
+    json_str "$(cat "$file")" apiCompatibility
+  fi
+}
+
+git_commit_short() {
+  if [[ -d "$ROOT/.git" ]]; then
+    git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true
+  fi
+}
+
+fetch_health() {
+  curl -fsS "http://127.0.0.1:${API_PORT}/health" 2>/dev/null || true
+}
+
+lan_ips() {
+  hostname -I 2>/dev/null || true
+}
+
+discovery_status() {
+  local port="$1"
+  if have ss; then
+    if ss -uln 2>/dev/null | grep -qE "[:.]${port}\\b"; then
+      echo "listening"
+      return 0
+    fi
+  elif have netstat; then
+    if netstat -uln 2>/dev/null | grep -qE "[:.]${port}\\b"; then
+      echo "listening"
+      return 0
+    fi
+  fi
+  if grep -q "${port}/udp" "$ROOT/docker-compose.yml" 2>/dev/null; then
+    echo "published (compose)"
+    return 0
+  fi
+  echo "unknown"
+}
+
+usage() {
+  cat <<'USAGE'
+Workshop OS management CLI
+
+Usage:
+  workshopos status
+  workshopos version
+  workshopos info
+  workshopos doctor
+  workshopos update [--version X.Y.Z]
+  workshopos restart
+  workshopos logs
+  workshopos backup [FILE]
+  workshopos restore FILE
+
+Commands:
+  status    Running containers + health summary
+  version   VERSION.json + running /health version
+  info      LAN URLs, ports, discovery, commit, client compatibility
+  doctor    Docker, compose, health JSON, version, ports 4781/4782, disk, .env
+  update    Safe update via get-workshopos.sh (DB preserved)
+  restart   Restart via restart-workshopos.sh
+  logs      Follow API container logs
+  backup    pg_dump into FILE (default: backups/workshopos-YYYYMMDD-HHMMSS.sql)
+  restore   Restore SQL dump into Postgres (asks for confirmation)
+
+Never uses docker compose down -v.
+USAGE
+}
+
+cmd_status() {
+  read_env_ports
+  echo ""
+  echo "Workshop OS status"
+  echo "------------------"
+  local ver cn commit
+  ver="$(version_from_file)"
+  cn="$(codename_from_file)"
+  commit="$(git_commit_short)"
+  echo "  Tree:     ${ver:-unknown}${cn:+ — $cn}${commit:+ ($commit)}"
+  echo "  API port: $API_PORT"
+  echo "  Discovery UDP: $DISCOVERY_PORT ($(discovery_status "$DISCOVERY_PORT"))"
+  echo ""
+  if have docker && docker compose version >/dev/null 2>&1; then
+    (cd "$ROOT" && compose_cmd ps) || true
+  else
+    warn "docker/compose not available"
+  fi
+  echo ""
+  local body
+  body="$(fetch_health)"
+  if [[ -n "$body" ]]; then
+    echo "  Health:   ok=$(json_bool "$body" ok) service=$(json_str "$body" service) version=$(json_str "$body" version) databaseOk=$(json_bool "$body" databaseOk)"
+  else
+    echo "  Health:   unreachable at http://127.0.0.1:${API_PORT}/health"
+  fi
+  echo ""
+}
+
+cmd_version() {
+  read_env_ports
+  local ver cn compat commit body
+  ver="$(version_from_file)"
+  cn="$(codename_from_file)"
+  compat="$(api_compat_from_file)"
+  commit="$(git_commit_short)"
+  echo "Workshop OS ${ver:-unknown}${cn:+ — $cn}"
+  echo "  apiCompatibility: ${compat:-unknown}"
+  [[ -n "$commit" ]] && echo "  commit: $commit"
+  body="$(fetch_health)"
+  if [[ -n "$body" ]]; then
+    echo "  running: $(json_str "$body" version) ($(json_str "$body" versionLabel))"
+  else
+    echo "  running: (API not reachable on ${API_PORT})"
+  fi
+}
+
+cmd_info() {
+  read_env_ports
+  local ver cn compat commit body disc ips primary
+  ver="$(version_from_file)"
+  cn="$(codename_from_file)"
+  compat="$(api_compat_from_file)"
+  commit="$(git_commit_short)"
+  disc="$(discovery_status "$DISCOVERY_PORT")"
+  ips="$(lan_ips)"
+  primary="$(echo "$ips" | awk '{print $1}')"
+  body="$(fetch_health)"
+
+  echo ""
+  echo "Workshop OS info"
+  echo "----------------"
+  echo "  Version:       ${ver:-unknown}${cn:+ — $cn}"
+  [[ -n "$commit" ]] && echo "  Commit:        $commit"
+  echo "  Client compat: API ${compat:-unknown}"
+  echo "  Install dir:   $ROOT"
+  echo "  API port:      $API_PORT"
+  echo "  Discovery:     UDP $DISCOVERY_PORT ($disc)"
+  echo "  Local API:     http://127.0.0.1:${API_PORT}"
+  echo "  Health:        http://127.0.0.1:${API_PORT}/health"
+  if [[ -n "$ips" ]]; then
+    echo "  LAN addresses:"
+    local ip
+    for ip in $ips; do
+      echo "    http://${ip}:${API_PORT}"
+    done
+  elif [[ -n "$primary" ]]; then
+    echo "  LAN:           http://${primary}:${API_PORT}"
+  fi
+  if [[ -n "$body" ]]; then
+    echo "  Pairing code:  $(json_str "$body" pairingCode)"
+    echo "  Shop:          $(json_str "$body" shopName)"
+    echo "  Health JSON:   ok=$(json_bool "$body" ok) databaseOk=$(json_bool "$body" databaseOk)"
+  fi
+  echo ""
+}
+
+cmd_doctor() {
+  read_env_ports
+  local fails=0
+  local expected ver_running
+  expected="$(version_from_file)"
+
+  echo ""
+  echo "Workshop OS doctor"
+  echo "------------------"
+
+  if have docker; then
+    if docker info >/dev/null 2>&1; then
+      ok "docker daemon"
+    else
+      bad "docker installed but daemon not usable"
+      fails=$((fails + 1))
+    fi
+  else
+    bad "docker not found"
+    fails=$((fails + 1))
+  fi
+
+  if have docker && docker compose version >/dev/null 2>&1; then
+    ok "docker compose v2 ($(docker compose version 2>/dev/null | head -1))"
+  else
+    bad "docker compose v2 missing"
+    fails=$((fails + 1))
+  fi
+
+  if [[ -f "$ENV_FILE" ]]; then
+    ok ".env present"
+    # Presence only — never print secret values
+    if grep -q '^POSTGRES_PASSWORD=' "$ENV_FILE" 2>/dev/null; then
+      local pw
+      pw="$(grep '^POSTGRES_PASSWORD=' "$ENV_FILE" | head -1 | cut -d= -f2-)"
+      if [[ -z "$pw" ]] || [[ "$pw" == "replace-with-a-long-password" ]]; then
+        bad ".env POSTGRES_PASSWORD is missing or still the placeholder"
+        fails=$((fails + 1))
+      else
+        ok ".env POSTGRES_PASSWORD is set (value hidden)"
+      fi
+    else
+      bad ".env missing POSTGRES_PASSWORD"
+      fails=$((fails + 1))
+    fi
+  else
+    bad ".env missing (copy from .env.example)"
+    fails=$((fails + 1))
+  fi
+
+  if [[ -f "$ROOT/VERSION.json" ]]; then
+    ok "VERSION.json = ${expected:-unknown}"
+  else
+    bad "VERSION.json missing"
+    fails=$((fails + 1))
+  fi
+
+  local body
+  body="$(fetch_health)"
+  if [[ -z "$body" ]]; then
+    bad "API /health unreachable on port $API_PORT"
+    fails=$((fails + 1))
+  else
+    local ok_v svc db_ok
+    ok_v="$(json_bool "$body" ok)"
+    svc="$(json_str "$body" service)"
+    ver_running="$(json_str "$body" version)"
+    db_ok="$(json_bool "$body" databaseOk)"
+    if [[ "$ok_v" == "true" && "$svc" == "workshop-os" && "$db_ok" == "true" ]]; then
+      ok "health JSON (ok, service=workshop-os, databaseOk)"
+    else
+      bad "health JSON checks failed (ok=$ok_v service=$svc databaseOk=$db_ok)"
+      fails=$((fails + 1))
+    fi
+    if [[ -n "$expected" && "$ver_running" == "$expected" ]]; then
+      ok "running version matches VERSION.json ($expected)"
+    else
+      bad "running version '${ver_running:-missing}' != VERSION.json '${expected:-missing}'"
+      fails=$((fails + 1))
+    fi
+  fi
+
+  if have ss; then
+    if ss -tln 2>/dev/null | grep -qE "[:.]${API_PORT}\\b"; then
+      ok "TCP port $API_PORT listening"
+    else
+      bad "TCP port $API_PORT not listening"
+      fails=$((fails + 1))
+    fi
+    local dstat
+    dstat="$(discovery_status "$DISCOVERY_PORT")"
+    if [[ "$dstat" == "listening" || "$dstat" == "published (compose)" ]]; then
+      ok "UDP discovery port $DISCOVERY_PORT ($dstat)"
+    else
+      warn "UDP discovery port $DISCOVERY_PORT status: $dstat"
+    fi
+  else
+    warn "ss not available; skipped live port bind checks (compose maps $API_PORT / UDP $DISCOVERY_PORT)"
+  fi
+
+  if have df; then
+    local avail
+    avail="$(df -Ph "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if [[ -n "$avail" ]]; then
+      ok "disk free on install volume: $avail"
+    else
+      warn "could not read disk free space"
+    fi
+    # Rough low-space hint via kilobytes available
+    local avail_k
+    avail_k="$(df -Pk "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if [[ -n "$avail_k" ]] && [[ "$avail_k" -lt 1048576 ]]; then
+      warn "less than ~1GiB free — consider freeing space before updates"
+    fi
+  fi
+
+  echo ""
+  if [[ "$fails" -eq 0 ]]; then
+    echo "Doctor result: PASS"
+    echo ""
+    return 0
+  fi
+  echo "Doctor result: FAIL ($fails check(s))"
+  echo ""
+  return 1
+}
+
+cmd_update() {
+  local version_arg=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --version) version_arg="$2"; shift 2 ;;
+      -h|--help)
+        echo "Usage: workshopos update [--version X.Y.Z]"
+        return 0
+        ;;
+      *) fail "Unknown update option: $1" ;;
+    esac
+  done
+  [[ -x "$SCRIPT_DIR/get-workshopos.sh" ]] || fail "missing $SCRIPT_DIR/get-workshopos.sh"
+  if [[ -n "$version_arg" ]]; then
+    exec bash "$SCRIPT_DIR/get-workshopos.sh" --dir "$ROOT" --update --version "$version_arg" --skip-deps
+  fi
+  exec bash "$SCRIPT_DIR/get-workshopos.sh" --dir "$ROOT" --update --skip-deps
+}
+
+cmd_restart() {
+  [[ -x "$SCRIPT_DIR/restart-workshopos.sh" ]] || fail "missing $SCRIPT_DIR/restart-workshopos.sh"
+  exec bash "$SCRIPT_DIR/restart-workshopos.sh"
+}
+
+cmd_logs() {
+  read_env_ports
+  have docker || fail "docker required"
+  cd "$ROOT"
+  compose_cmd logs -f api
+}
+
+cmd_backup() {
+  read_env_ports
+  have docker || fail "docker required"
+  local out="${1:-}"
+  local stamp
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$ROOT/backups"
+  if [[ -z "$out" ]]; then
+    out="$ROOT/backups/workshopos-${stamp}.sql"
+  fi
+  echo "Backing up Postgres to $out (volumes stay intact; not using compose down -v)"
+  cd "$ROOT"
+  # pg_dump via the running db service
+  if ! compose_cmd exec -T db pg_dump -U workshop workshop >"$out"; then
+    rm -f "$out"
+    fail "pg_dump failed — is the db container running? Try: workshopos status"
+  fi
+  local bytes
+  bytes="$(wc -c <"$out" | tr -d ' ')"
+  if [[ "${bytes:-0}" -lt 100 ]]; then
+    rm -f "$out"
+    fail "backup file too small (${bytes} bytes)"
+  fi
+  ok "wrote $out ($bytes bytes)"
+  echo "  Restore with: ./scripts/workshopos restore $out"
+}
+
+cmd_restore() {
+  read_env_ports
+  have docker || fail "docker required"
+  local file="${1:-}"
+  [[ -n "$file" ]] || fail "Usage: workshopos restore FILE.sql"
+  [[ -f "$file" ]] || fail "File not found: $file"
+  echo ""
+  echo "This will REPLACE the workshop database from:"
+  echo "  $file"
+  echo "Docker volumes are not deleted (no compose down -v)."
+  echo -n "Type YES to continue: "
+  local confirm
+  read -r confirm
+  [[ "$confirm" == "YES" ]] || fail "Aborted."
+  cd "$ROOT"
+  # Drop/recreate public schema then load dump
+  compose_cmd exec -T db psql -U workshop -d workshop -v ON_ERROR_STOP=1 \
+    -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO workshop; GRANT ALL ON SCHEMA public TO public;"
+  if ! compose_cmd exec -T db psql -U workshop -d workshop -v ON_ERROR_STOP=1 <"$file"; then
+    fail "restore failed"
+  fi
+  ok "restore complete"
+  echo "  Restart API if needed: ./scripts/workshopos restart"
+}
+
+main() {
+  local cmd="${1:-}"
+  shift || true
+  case "$cmd" in
+    status) cmd_status "$@" ;;
+    version) cmd_version "$@" ;;
+    info) cmd_info "$@" ;;
+    doctor) cmd_doctor "$@" ;;
+    update) cmd_update "$@" ;;
+    restart) cmd_restart "$@" ;;
+    logs) cmd_logs "$@" ;;
+    backup) cmd_backup "$@" ;;
+    restore) cmd_restore "$@" ;;
+    -h|--help|help|"") usage ;;
+    *)
+      echo "[ERROR] Unknown command: $cmd" >&2
+      usage
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"
