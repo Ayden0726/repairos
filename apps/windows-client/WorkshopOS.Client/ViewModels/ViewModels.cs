@@ -29,12 +29,15 @@ public partial class ServerConnectViewModel : ObservableObject
         SavedServerLabel = settings.HasServerUrl
             ? FormatServerLabel(settings.LastShopName, settings.ServerUrl)
             : "";
-        foreach (var url in settings.RecentServers) RecentServers.Add(url);
+        foreach (var url in settings.RecentServers)
+        {
+            RecentServers.Add(new ServerEntry { Label = url, Url = url });
+        }
         HasRecentServers = RecentServers.Count > 0;
     }
 
-    public ObservableCollection<string> FoundServers { get; } = new();
-    public ObservableCollection<string> RecentServers { get; } = new();
+    public ObservableCollection<ServerEntry> FoundServers { get; } = new();
+    public ObservableCollection<ServerEntry> RecentServers { get; } = new();
 
     [ObservableProperty] private string serverUrl = "";
     [ObservableProperty] private string pairingCode = "";
@@ -100,7 +103,14 @@ public partial class ServerConnectViewModel : ObservableObject
             StatusText = "Looking for Workshop OS on this Wi‑Fi…";
             FoundServers.Clear();
             var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(4));
-            foreach (var server in found) FoundServers.Add($"{server.ShopName} · {server.Url}");
+            foreach (var server in found)
+            {
+                FoundServers.Add(new ServerEntry
+                {
+                    Label = $"{NeutralShopName(server.ShopName)} · {server.Url}",
+                    Url = server.Url,
+                });
+            }
             HasFoundServers = FoundServers.Count > 0;
 
             if (found.Count == 1 && !_settings.HasServerUrl)
@@ -298,7 +308,14 @@ public partial class ServerConnectViewModel : ObservableObject
         try
         {
             var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(8));
-            foreach (var server in found) FoundServers.Add($"{server.ShopName} · {server.Url}");
+            foreach (var server in found)
+            {
+                FoundServers.Add(new ServerEntry
+                {
+                    Label = $"{NeutralShopName(server.ShopName)} · {server.Url}",
+                    Url = server.Url,
+                });
+            }
             HasFoundServers = FoundServers.Count > 0;
             if (found.Count == 0)
             {
@@ -338,6 +355,12 @@ public partial class ServerConnectViewModel : ObservableObject
         await ConnectToUrlAsync(ServerUrl);
     }
 
+    public async Task ConnectToFoundAsync(ServerEntry entry)
+    {
+        ServerUrl = entry.Url;
+        await ConnectToUrlAsync(entry.Url);
+    }
+
     public async Task ConnectToFoundAsync(string labelOrUrl)
     {
         var url = labelOrUrl.Contains(" · ", StringComparison.Ordinal)
@@ -362,14 +385,23 @@ public partial class ServerConnectViewModel : ObservableObject
             var url = ServerDiscovery.NormalizeUrl(rawUrl);
             ServerUrl = url;
             StatusText = quiet ? StatusText : "Connecting…";
-            var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(2.5));
+            var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(3.5));
             if (probe is null)
-                throw new InvalidOperationException("That address did not answer. Check the workshop server is running, and that this PC is on the same network.");
+                throw new InvalidOperationException(
+                    $"No Workshop OS API answered at {url}. On the server PC run scripts\\start-server-windows.ps1, allow port 4781 through the firewall, and confirm both PCs are on the same network.");
 
             var shopName = NeutralShopName(probe.ShopName);
             _settings.RememberServer(probe.Url, shopName);
             HasSavedServer = true;
             SavedServerLabel = FormatServerLabel(shopName, probe.Url);
+            // Keep Recent list in sync without using raw strings (WinUI ListView + string = IInspectable cast crash).
+            var existing = RecentServers.FirstOrDefault(r =>
+                string.Equals(r.Url, probe.Url, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null) RecentServers.Remove(existing);
+            RecentServers.Insert(0, new ServerEntry { Label = probe.Url, Url = probe.Url });
+            while (RecentServers.Count > 8) RecentServers.RemoveAt(RecentServers.Count - 1);
+            HasRecentServers = RecentServers.Count > 0;
+
             await _api.PingAsync();
 
             var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
@@ -402,12 +434,29 @@ public partial class ServerConnectViewModel : ObservableObject
             StatusText = $"Connected to {shopName}. Sign in to continue.";
             frame.Navigate(typeof(LoginPage));
         }
+        catch (InvalidCastException)
+        {
+            // Defensive: older WinUI ListView/string bugs must never block connect.
+            Error = "A display glitch interrupted connect. Tap Continue again — this build uses typed server rows to avoid it.";
+            StatusText = null;
+        }
         catch (Exception ex)
         {
-            Error = ex.Message;
+            Error = FriendlyConnectError(ex);
             StatusText = null;
         }
         finally { Busy = false; }
+    }
+
+    private static string FriendlyConnectError(Exception ex)
+    {
+        var message = ex.Message ?? "";
+        if (message.Contains("IInspectable", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("TextBlock", StringComparison.OrdinalIgnoreCase))
+        {
+            return "A display glitch interrupted connect. Update to Workshop OS 3.1.0 and try Continue again.";
+        }
+        return message;
     }
 }
 

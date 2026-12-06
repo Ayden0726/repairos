@@ -132,7 +132,13 @@
                 </StackPanel>
                 <TextBlock Text="Family / multi-device visit" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBlock Text="{x:Bind ViewModel.FamilyVisitText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
-                <ListView ItemsSource="{x:Bind ViewModel.FamilyJobLines, Mode=OneWay}" MaxHeight="80" SelectionMode="None" />
+                <ListView ItemsSource="{x:Bind ViewModel.FamilyJobLines, Mode=OneWay}" MaxHeight="80" SelectionMode="None">
+                  <ListView.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
                 <Button Content="Link / start family visit" Command="{x:Bind ViewModel.LinkFamilyVisitCommand}" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
@@ -385,7 +391,13 @@
                   <Button Content="Attach intake photo" Click="AttachPhoto_Click" HorizontalAlignment="Left" />
                   <Button Content="Attach handover photo" Click="AttachHandoverPhoto_Click" HorizontalAlignment="Left" />
                 </StackPanel>
-                <ListView ItemsSource="{x:Bind ViewModel.PhotoLabels, Mode=OneWay}" MaxHeight="100" />
+                <ListView ItemsSource="{x:Bind ViewModel.PhotoLabels, Mode=OneWay}" MaxHeight="100" SelectionMode="None">
+                  <ListView.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
                 <TextBlock Text="Photo compare (intake vs handover)" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBlock Text="{x:Bind ViewModel.PhotoCompareHeader, Mode=OneWay}" FontSize="12"
                            Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
@@ -460,7 +472,13 @@
                   </ListView.ItemTemplate>
                 </ListView>
                 <TextBlock Text="Handover rehearsal" FontWeight="SemiBold" />
-                <ListView ItemsSource="{x:Bind ViewModel.HandoverSteps, Mode=OneWay}" MaxHeight="120" />
+                <ListView ItemsSource="{x:Bind ViewModel.HandoverSteps, Mode=OneWay}" MaxHeight="120" SelectionMode="None">
+                  <ListView.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
                 <TextBox Header="Collected by" Text="{x:Bind ViewModel.CollectorName, Mode=TwoWay}" />
                 <Button Content="Handover" Command="{x:Bind ViewModel.HandoverCommand}" />
               </StackPanel>
@@ -510,7 +528,13 @@
                 <TextBlock Text="SMS" FontWeight="SemiBold" />
                 <TextBlock Text="{x:Bind ViewModel.SmsStatusHint, Mode=OneWay}" FontSize="12"
                            Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
-                <ListView ItemsSource="{x:Bind ViewModel.SmsLines, Mode=OneWay}" MaxHeight="80" SelectionMode="None" />
+                <ListView ItemsSource="{x:Bind ViewModel.SmsLines, Mode=OneWay}" MaxHeight="80" SelectionMode="None">
+                  <ListView.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
               </StackPanel>
             </Border>
 
@@ -518,7 +542,13 @@
                     BorderThickness="1" CornerRadius="10" Padding="12">
               <StackPanel Spacing="8">
                 <TextBlock Text="Customer history" FontWeight="SemiBold" />
-                <ListView ItemsSource="{x:Bind ViewModel.CustomerHistoryLines, Mode=OneWay}" MaxHeight="120" />
+                <ListView ItemsSource="{x:Bind ViewModel.CustomerHistoryLines, Mode=OneWay}" MaxHeight="120" SelectionMode="None">
+                  <ListView.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                    </DataTemplate>
+                  </ListView.ItemTemplate>
+                </ListView>
               </StackPanel>
             </Border>
           </StackPanel>

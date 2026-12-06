@@ -203,7 +203,13 @@
           </Border>
           <TextBlock Text="Recent backups" FontWeight="SemiBold" />
           <ListView ItemsSource="{x:Bind ViewModel.BackupHistoryLines, Mode=OneWay}"
-                    SelectionMode="None" MaxHeight="200" />
+                    SelectionMode="None" MaxHeight="200">
+            <ListView.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
           <TextBlock Text="Quick owner tasks also appear on Owner hub."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
         </StackPanel>

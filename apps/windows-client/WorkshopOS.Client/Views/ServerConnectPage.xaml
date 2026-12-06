@@ -1,6 +1,7 @@
 <Page x:Class="WorkshopOS.Client.Views.ServerConnectPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
   <Grid>
     <Border Width="16" HorizontalAlignment="Left"
@@ -67,16 +68,32 @@
           <ListView ItemsSource="{x:Bind ViewModel.FoundServers, Mode=OneWay}"
                     MaxHeight="140"
                     IsItemClickEnabled="True"
+                    SelectionMode="None"
                     ItemClick="FoundServer_Click"
-                    Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}" />
+                    Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:ServerEntry">
+                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Padding="4,8"
+                           Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
 
           <TextBlock Text="Recent" FontWeight="SemiBold"
                      Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}" />
           <ListView ItemsSource="{x:Bind ViewModel.RecentServers, Mode=OneWay}"
                     MaxHeight="120"
                     IsItemClickEnabled="True"
+                    SelectionMode="None"
                     ItemClick="RecentServer_Click"
-                    Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}" />
+                    Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:ServerEntry">
+                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Padding="4,8"
+                           Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
 
           <HyperlinkButton Content="Enter an address instead"
                            Command="{x:Bind ViewModel.ToggleAdvancedCommand}"

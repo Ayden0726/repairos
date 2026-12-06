@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using WorkshopOS.Client.Models;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -17,14 +18,32 @@ public sealed partial class ServerConnectPage : Page
 
     private async void FoundServer_Click(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is string label)
-            await ViewModel.ConnectToFoundAsync(label);
+        try
+        {
+            if (e.ClickedItem is ServerEntry entry)
+                await ViewModel.ConnectToFoundAsync(entry);
+            else if (e.ClickedItem is string label)
+                await ViewModel.ConnectToFoundAsync(label);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.Error = ex.Message;
+        }
     }
 
     private async void RecentServer_Click(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is string url)
-            await ViewModel.ConnectToRecentAsync(url);
+        try
+        {
+            if (e.ClickedItem is ServerEntry entry)
+                await ViewModel.ConnectToRecentAsync(entry.Url);
+            else if (e.ClickedItem is string url)
+                await ViewModel.ConnectToRecentAsync(url);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.Error = ex.Message;
+        }
     }
 
     private async void ServerUrl_KeyDown(object sender, KeyRoutedEventArgs e)
