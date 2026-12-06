@@ -135,6 +135,10 @@ describe("customer display mode", () => {
   });
 
   it("approves via display signature and closes the session", async () => {
+    const prevLegacy = process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
+    process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = "1";
+    try {
+
     const jobId = await issuedJob();
     const created = await api("POST", `/api/jobs/${jobId}/customer-display`, {});
     const displayToken = created.json.token as string;
@@ -160,6 +164,10 @@ describe("customer display mode", () => {
 
     const reopen = await app.inject({ method: "GET", url: `/d/${displayToken}` });
     expect(reopen.body).toMatch(/Saved|cleared|hand/i);
+    } finally {
+      if (prevLegacy === undefined) delete process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT;
+      else process.env.WOS_ALLOW_LEGACY_TERMS_CONSENT = prevLegacy;
+    }
   });
 
   it("does not expose other customers on the display page", async () => {
