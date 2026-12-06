@@ -4219,6 +4219,38 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     return cancelConsentRequest(db, user, params.id);
   });
 
+  app.post("/api/jobs/:id/consents/terminal", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const body = z
+      .object({
+        consentType: z.enum([
+          "intake",
+          "diagnostic",
+          "repair_authorisation",
+          "revised_scope",
+          "additional_charges",
+          "collection",
+          "custom",
+        ]),
+        deviceId: z.string().optional(),
+        title: z.string().optional(),
+        body: z.string().optional(),
+        deviceCategory: z.string().optional(),
+        conditionFlags: z.array(z.string()).optional(),
+      })
+      .parse(request.body ?? {});
+    const { requestConsentWithTerminalFallback } = await import("./consent-terminal.js");
+    return requestConsentWithTerminalFallback(db, user, { jobId: params.id, ...body });
+  });
+
+  app.post("/api/consents/:id/terminal-sync", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const { syncTerminalConsentAction } = await import("./consent-terminal.js");
+    return syncTerminalConsentAction(db, user, params.id);
+  });
+
   app.get("/api/public/consent/:token", async (request) => {
     const params = z.object({ token: z.string().min(10) }).parse(request.params);
     const { getPublicConsentByToken } = await import("./consent.js");

@@ -2737,6 +2737,9 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string familyVisitText = "";
     [ObservableProperty] private string activeTimerId = "";
     [ObservableProperty] private string photoGateHint = "Handover photos recommended before ready (enable the shop rule in Settings).";
+    [ObservableProperty] private string consentStatusHint = "Consent requests will appear here.";
+    [ObservableProperty] private string consentSigningUrl = "";
+    public ObservableCollection<string> ConsentLines { get; } = new();
 
     partial void OnShowLabourChooserChanged(bool value) =>
         LabourChooserVisibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -2944,9 +2947,62 @@ public partial class JobDetailViewModel : ObservableObject
             var script = await _api.GetHandoverScriptAsync();
             HandoverSteps.Clear();
             foreach (var step in script.Steps) HandoverSteps.Add(step);
+            await RefreshConsentsCoreAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
+    }
+
+    private async Task RefreshConsentsCoreAsync()
+    {
+        try
+        {
+            var list = await _api.GetJobConsentsAsync(JobId);
+            ConsentLines.Clear();
+            foreach (var c in list.Consents)
+            {
+                ConsentLines.Add(
+                    $"{c.ConsentType} · {c.Status}"
+                    + (string.IsNullOrWhiteSpace(c.Method) ? "" : $" · {c.Method}")
+                    + (string.IsNullOrWhiteSpace(c.SignerName) ? "" : $" · {c.SignerName}")
+                    + (string.IsNullOrWhiteSpace(c.CompletedAt) ? "" : $" · {c.CompletedAt}"));
+            }
+            ConsentStatusHint = list.Consents.Count == 0
+                ? "No consent requests yet on this ticket."
+                : $"{list.Consents.Count} consent record(s). Pending items update when the customer signs.";
+        }
+        catch
+        {
+            ConsentStatusHint = "Consent API unavailable on this server build.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshConsentsAsync() => await RefreshConsentsCoreAsync();
+
+    [RelayCommand]
+    private async Task RequestIntakeConsentAsync() => await RequestConsentAsync("intake");
+
+    [RelayCommand]
+    private async Task RequestRepairConsentAsync() => await RequestConsentAsync("repair_authorisation");
+
+    private async Task RequestConsentAsync(string consentType)
+    {
+        try
+        {
+            Error = null;
+            var created = await _api.CreateJobConsentAsync(
+                JobId,
+                consentType,
+                method: "qr_web",
+                deviceCategory: Bundle?.Job.DeviceType);
+            ConsentSigningUrl = _api.ConsentSigningPageUrl(created.SigningToken);
+            ConsentStatusHint =
+                "Ask the customer to scan or open the signing link. Terminal signing falls back to this QR page when Square custom workflows are unavailable.";
+            Info = "Consent request created.";
+            await RefreshConsentsCoreAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
     }
 
     [RelayCommand] private async Task SaveNoteAsync()
