@@ -258,6 +258,13 @@ describe("bench timer, access, barcodes, notices", () => {
     expect(can("manager", "reports.view")).toBe(true);
     expect(can("accounts", "reports.view")).toBe(true);
     expect(can("admin", "reports.view")).toBe(false);
+    expect(can("owner", "inventory.costs")).toBe(true);
+    expect(can("admin", "inventory.costs")).toBe(true);
+    expect(can("manager", "inventory.costs")).toBe(true);
+    expect(can("accounts", "inventory.costs")).toBe(true);
+    expect(can("counter", "inventory.costs")).toBe(false);
+    expect(can("technician", "inventory.costs")).toBe(false);
+    expect(can("inventory", "inventory.costs")).toBe(false);
     expect(can("admin", "pricing.manage")).toBe(true);
     expect(can("manager", "pricing.manage")).toBe(false);
     expect(can("manager", "users.manage")).toBe(false);

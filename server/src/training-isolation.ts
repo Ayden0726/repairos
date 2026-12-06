@@ -1,11 +1,18 @@
 /**
  * Workshop OS 3.1 — training mode uses a separate database so demo workflows
  * never mutate production customers, jobs, quotes, sales, payments, or inventory.
+ *
+ * Isolation is per-employee and per-app-instance: activating training for one
+ * staff member must not redirect production queries for anyone else, and
+ * parallel createApp() calls (e.g. vitest) must not share training state.
+ * On Postgres, TRAINING_DATABASE_URL is required — a shared in-memory sandbox
+ * is never used.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import type { Db } from "./db.js";
-import { openMemory, openPgliteFile } from "./db.js";
+import { openPgliteFile } from "./db.js";
 import { HttpError, audit, id, nowIso, one, putSetting, setting, str, type Actor } from "./util.js";
 
 export type TrainingModeSettings = {
@@ -14,6 +21,8 @@ export type TrainingModeSettings = {
   allowLivePayments: boolean;
   allowLiveSms: boolean;
   allowLiveEmail: boolean;
+  /** Employees currently routed to the training database (never process-global). */
+  trainingEmployeeIds?: string[];
 };
 
 export const DEFAULT_TRAINING: TrainingModeSettings = {
@@ -22,60 +31,146 @@ export const DEFAULT_TRAINING: TrainingModeSettings = {
   allowLivePayments: false,
   allowLiveSms: false,
   allowLiveEmail: false,
+  trainingEmployeeIds: [],
 };
 
 type IsolationState = {
   production: Db;
   training: Db | null;
-  active: "production" | "training";
+  /** Employees whose requests should hit the training DB. */
+  trainingEmployees: Set<string>;
   dataDir: string;
+  proxy: Db | null;
 };
 
-let state: IsolationState | null = null;
+type RequestStore = {
+  employeeId: string | null;
+  isolation: IsolationState | null;
+};
 
-function requireState(): IsolationState {
+const byProduction = new WeakMap<Db, IsolationState>();
+const byProxy = new WeakMap<Db, IsolationState>();
+const requestStore = new AsyncLocalStorage<RequestStore>();
+
+/** Last installed isolation — fallback for callers outside a request (legacy tests). */
+let latestIsolation: IsolationState | null = null;
+
+function requireState(explicit?: IsolationState | null): IsolationState {
+  const state = explicit ?? requestStore.getStore()?.isolation ?? latestIsolation;
   if (!state) throw new Error("Training isolation is not initialised.");
   return state;
 }
 
-export function isTrainingDbActive(): boolean {
-  return state?.active === "training";
+function resolveDb(state: IsolationState): Db {
+  const employeeId = requestStore.getStore()?.employeeId ?? null;
+  if (employeeId && state.trainingEmployees.has(employeeId) && state.training) {
+    return state.training;
+  }
+  return state.production;
 }
 
-export function getProductionDb(): Db {
-  return requireState().production;
+/**
+ * Start a request-scoped ALS context (call from Fastify onRequest with done()).
+ * Mutate the returned store from actor() — do not rely on enterWith across hooks.
+ */
+export function runWithTrainingRequestContext<T>(
+  isolation: IsolationState | null,
+  fn: () => T,
+): T {
+  return requestStore.run({ employeeId: null, isolation: isolation ?? latestIsolation }, fn);
 }
 
-export function getActiveBusinessDb(): Db {
-  const s = requireState();
-  if (s.active === "training" && s.training) return s.training;
-  return s.production;
+/** Bind the current request store to an employee (store must already exist from runWith…). */
+export function bindTrainingEmployee(employeeId: string | null): void {
+  const store = requestStore.getStore();
+  if (store) {
+    store.employeeId = employeeId;
+    return;
+  }
+  // Fallback for direct unit-test calls outside Fastify.
+  requestStore.enterWith({
+    employeeId,
+    isolation: latestIsolation,
+  });
 }
 
-/** Proxy Db that always routes to the active business database. */
-export function createTrainingAwareDb(production: Db): Db {
+/** @deprecated Prefer runWithTrainingRequestContext + bindTrainingEmployee. */
+export function enterTrainingRequestContext(employeeId: string | null, isolation?: IsolationState | null): void {
+  const current = requestStore.getStore();
+  if (current) {
+    current.employeeId = employeeId;
+    if (isolation) current.isolation = isolation;
+    return;
+  }
+  requestStore.enterWith({
+    employeeId,
+    isolation: isolation ?? latestIsolation,
+  });
+}
+
+export function currentTrainingEmployeeId(): string | null {
+  return requestStore.getStore()?.employeeId ?? null;
+}
+
+export function isolationForDb(db: Db): IsolationState | null {
+  return byProxy.get(db) ?? byProduction.get(db) ?? null;
+}
+
+export function isEmployeeInTraining(employeeId: string, isolation?: IsolationState | null): boolean {
+  const state = isolation ?? requestStore.getStore()?.isolation ?? latestIsolation;
+  return Boolean(state?.trainingEmployees.has(employeeId));
+}
+
+export function isTrainingDbActive(employeeId?: string | null, isolation?: IsolationState | null): boolean {
+  const state = isolation ?? requestStore.getStore()?.isolation ?? latestIsolation;
+  const id = employeeId === undefined ? currentTrainingEmployeeId() : employeeId;
+  if (!id || !state) return false;
+  return state.trainingEmployees.has(id) && state.training != null;
+}
+
+export function getProductionDb(isolation?: IsolationState | null): Db {
+  return requireState(isolation).production;
+}
+
+export function getActiveBusinessDb(isolation?: IsolationState | null): Db {
+  return resolveDb(requireState(isolation));
+}
+
+/** Proxy Db that always routes to the active business database for this request. */
+export function createTrainingAwareDb(state: IsolationState): Db {
   const proxy: Db = {
-    query: (text, params) => getActiveBusinessDb().query(text, params),
-    exec: (text) => getActiveBusinessDb().exec(text),
+    query: (text, params) => resolveDb(state).query(text, params),
+    exec: (text) => resolveDb(state).exec(text),
     tx: (fn) =>
-      getActiveBusinessDb().tx(async (inner) => {
+      resolveDb(state).tx(async (inner) => {
         // Inner tx already points at the correct physical DB.
         return fn(inner);
       }),
   };
+  state.proxy = proxy;
+  byProxy.set(proxy, state);
+  byProduction.set(state.production, state);
   return proxy;
 }
 
+export function trainingUnavailableOnPostgresMessage(): string {
+  return "Training mode requires TRAINING_DATABASE_URL on Postgres deployments. Shared in-memory training is disabled because it is not isolated across sessions.";
+}
+
+export function assertTrainingDatabaseConfigured(): void {
+  if (process.env.DATABASE_URL?.trim() && !process.env.TRAINING_DATABASE_URL?.trim()) {
+    throw new HttpError(503, trainingUnavailableOnPostgresMessage(), {
+      code: "training_db_required",
+    });
+  }
+}
+
 async function openTrainingDatabase(dataDir: string): Promise<Db> {
+  assertTrainingDatabaseConfigured();
   if (process.env.DATABASE_URL) {
-    // Postgres deployments: use a dedicated training database URL when provided,
-    // otherwise fall back to an in-memory sandbox for this process.
-    const trainingUrl = process.env.TRAINING_DATABASE_URL?.trim();
-    if (trainingUrl) {
-      const { openPostgres } = await import("./db.js");
-      return openPostgres(trainingUrl);
-    }
-    return openMemory();
+    const trainingUrl = process.env.TRAINING_DATABASE_URL!.trim();
+    const { openPostgres } = await import("./db.js");
+    return openPostgres(trainingUrl);
   }
   const dir = path.join(dataDir, "training-pglite");
   await mkdir(dir, { recursive: true });
@@ -173,83 +268,119 @@ async function syncUsersForTraining(production: Db, training: Db): Promise<void>
   }
 }
 
-export async function installTrainingIsolation(production: Db, dataDir: string): Promise<Db> {
-  state = {
-    production,
-    training: null,
-    active: "production",
-    dataDir,
-  };
-
-  const mode = await setting(production, "training_mode", DEFAULT_TRAINING);
-  if (mode.enabled) {
-    await activateTrainingDb();
-  }
-
-  return createTrainingAwareDb(production);
+async function persistTrainingEmployees(state: IsolationState): Promise<void> {
+  const current = await setting(state.production, "training_mode", DEFAULT_TRAINING);
+  const ids = [...state.trainingEmployees];
+  await putSetting(state.production, "training_mode", {
+    ...current,
+    enabled: ids.length > 0,
+    trainingEmployeeIds: ids,
+  });
 }
 
-async function activateTrainingDb(): Promise<Db> {
-  const s = requireState();
-  if (!s.training) {
-    s.training = await openTrainingDatabase(s.dataDir);
+async function ensureTrainingDb(state: IsolationState): Promise<Db> {
+  if (!state.training) {
+    state.training = await openTrainingDatabase(state.dataDir);
   }
-  await syncUsersForTraining(s.production, s.training);
-  await seedTrainingDemoData(s.training);
-  // Keep the training_mode flag true inside the training DB for UI reads.
-  await putSetting(s.training, "training_mode", {
+  await syncUsersForTraining(state.production, state.training);
+  await seedTrainingDemoData(state.training);
+  await putSetting(state.training, "training_mode", {
     ...DEFAULT_TRAINING,
     enabled: true,
   });
-  s.active = "training";
-  return s.training;
+  return state.training;
 }
 
-export async function deactivateTrainingDb(): Promise<void> {
-  const s = requireState();
-  s.active = "production";
-  await putSetting(s.production, "training_mode", {
-    ...(await setting(s.production, "training_mode", DEFAULT_TRAINING)),
-    enabled: false,
-  });
+export async function installTrainingIsolation(production: Db, dataDir: string): Promise<Db> {
+  const state: IsolationState = {
+    production,
+    training: null,
+    trainingEmployees: new Set(),
+    dataDir,
+    proxy: null,
+  };
+  latestIsolation = state;
+
+  const mode = await setting(production, "training_mode", DEFAULT_TRAINING);
+  const restored = Array.isArray(mode.trainingEmployeeIds)
+    ? mode.trainingEmployeeIds.map((value) => str(value)).filter(Boolean)
+    : [];
+  // Legacy shop-wide enabled without employee list: do not flip the whole process
+  // onto a shared training DB — wait for an explicit per-employee activation.
+  if (restored.length > 0) {
+    try {
+      await ensureTrainingDb(state);
+      for (const employeeId of restored) state.trainingEmployees.add(employeeId);
+    } catch (error) {
+      // Postgres without TRAINING_DATABASE_URL: leave everyone on production.
+      if (!(error instanceof HttpError && error.status === 503)) throw error;
+      state.trainingEmployees.clear();
+      await putSetting(production, "training_mode", {
+        ...mode,
+        enabled: false,
+        trainingEmployeeIds: [],
+      });
+    }
+  } else if (mode.enabled) {
+    // Clear stale process-global training flags from older builds.
+    await putSetting(production, "training_mode", {
+      ...mode,
+      enabled: false,
+      trainingEmployeeIds: [],
+    });
+  }
+
+  return createTrainingAwareDb(state);
 }
 
 export async function resetTrainingDatabase(actor: Actor): Promise<{ ok: true; mode: "training" | "production" }> {
-  const s = requireState();
+  const state = requireState();
   if (actor.role !== "owner" && actor.role !== "admin") {
     throw new HttpError(403, "Only owners/admins can reset training data.");
   }
   // Re-open a fresh training database by discarding the handle and recreating.
   if (!process.env.DATABASE_URL) {
-    const dir = path.join(s.dataDir, "training-pglite");
+    const dir = path.join(state.dataDir, "training-pglite");
     const { rm } = await import("node:fs/promises");
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
-  s.training = await openTrainingDatabase(s.dataDir);
-  await syncUsersForTraining(s.production, s.training);
-  // Force re-seed even if residual rows somehow remain (memory DB).
-  await s.training.exec(`DELETE FROM jobs`).catch(() => undefined);
-  await s.training.exec(`DELETE FROM customers`).catch(() => undefined);
-  await s.training.exec(`DELETE FROM parts`).catch(() => undefined);
-  await seedTrainingDemoData(s.training);
-  if (s.active === "training") {
-    await putSetting(s.training, "training_mode", { ...DEFAULT_TRAINING, enabled: true });
+  state.training = await openTrainingDatabase(state.dataDir);
+  await syncUsersForTraining(state.production, state.training);
+  await state.training.exec(`DELETE FROM jobs`).catch(() => undefined);
+  await state.training.exec(`DELETE FROM customers`).catch(() => undefined);
+  await state.training.exec(`DELETE FROM parts`).catch(() => undefined);
+  await seedTrainingDemoData(state.training);
+  if (state.trainingEmployees.size > 0) {
+    await putSetting(state.training, "training_mode", { ...DEFAULT_TRAINING, enabled: true });
   }
-  await audit(s.production, actor.id, "training.reset", "settings", "training_mode", {});
-  return { ok: true, mode: s.active };
+  await audit(state.production, actor.id, "training.reset", "settings", "training_mode", {});
+  return { ok: true, mode: isEmployeeInTraining(actor.id, state) ? "training" : "production" };
 }
 
 export async function applyTrainingModeSwitch(
   production: Db,
   next: TrainingModeSettings,
+  actor: Actor,
 ): Promise<void> {
-  // Always persist the toggle on production so leaving training is possible.
-  await putSetting(production, "training_mode", next);
+  const state = byProduction.get(production) ?? requireState();
   if (next.enabled) {
-    await activateTrainingDb();
+    // Fail closed on Postgres before touching any shared process state.
+    assertTrainingDatabaseConfigured();
+    await ensureTrainingDb(state);
+    state.trainingEmployees.add(actor.id);
   } else {
-    await deactivateTrainingDb();
+    state.trainingEmployees.delete(actor.id);
   }
+  const ids = [...state.trainingEmployees];
+  await putSetting(production, "training_mode", {
+    ...next,
+    enabled: ids.length > 0,
+    trainingEmployeeIds: ids,
+    // Hard safety flags stay off while anyone is training.
+    allowLivePayments: ids.length > 0 ? false : next.allowLivePayments,
+    allowLiveSms: ids.length > 0 ? false : next.allowLiveSms,
+    allowLiveEmail: ids.length > 0 ? false : next.allowLiveEmail,
+  });
 }
 
 export async function assertProductionUnchangedByTraining(

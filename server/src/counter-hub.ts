@@ -5,6 +5,7 @@ import { formatAud, can } from "@workshop/domain";
 import type { Db } from "./db.js";
 import { createJob } from "./commands.js";
 import { dayAgenda } from "./experience.js";
+import { redactInventoryCosts } from "./inventory-costs.js";
 import { pricePart, type PartRow } from "./readmodel.js";
 import { permits, DEFAULT_SHOP,
   HttpError,
@@ -381,6 +382,7 @@ export function photoPrompts() {
 
 export async function inventoryBrowse(
   db: Db,
+  actor: Actor,
   opts?: { q?: string; model?: string; lowOnly?: boolean; limit?: number; offset?: number },
 ) {
   const q = (opts?.q ?? "").trim();
@@ -411,28 +413,30 @@ export async function inventoryBrowse(
   const parts = [];
   for (const row of rows) {
     const priced = await pricePart(db, row as PartRow);
-    parts.push({
-      id: str(row.id),
-      sku: str(row.sku),
-      barcode: str(row.barcode ?? ""),
-      name: str(row.name),
-      models: str(row.models ?? ""),
-      grade: str(row.grade ?? ""),
-      supplier: str(row.supplier ?? ""),
-      bin: str(row.bin ?? ""),
-      locationId: row.location_id == null ? null : str(row.location_id),
-      locationCode: row.location_code == null ? null : str(row.location_code),
-      costCents: num(row.cost_cents),
-      sellCents: priced.sellCents,
-      priceSource: priced.source,
-      partMarkupBps: row.part_markup_bps == null ? null : num(row.part_markup_bps),
-      manualSellCents: row.manual_sell_cents == null ? null : num(row.manual_sell_cents),
-      onHand: num(row.on_hand),
-      reserved: num(row.reserved),
-      available: num(row.on_hand) - num(row.reserved),
-      reorderPoint: num(row.reorder_point),
-      low: num(row.on_hand) - num(row.reserved) <= num(row.reorder_point),
-    });
+    parts.push(
+      redactInventoryCosts(actor, {
+        id: str(row.id),
+        sku: str(row.sku),
+        barcode: str(row.barcode ?? ""),
+        name: str(row.name),
+        models: str(row.models ?? ""),
+        grade: str(row.grade ?? ""),
+        supplier: str(row.supplier ?? ""),
+        bin: str(row.bin ?? ""),
+        locationId: row.location_id == null ? null : str(row.location_id),
+        locationCode: row.location_code == null ? null : str(row.location_code),
+        costCents: num(row.cost_cents),
+        sellCents: priced.sellCents,
+        priceSource: priced.source,
+        partMarkupBps: row.part_markup_bps == null ? null : num(row.part_markup_bps),
+        manualSellCents: row.manual_sell_cents == null ? null : num(row.manual_sell_cents),
+        onHand: num(row.on_hand),
+        reserved: num(row.reserved),
+        available: num(row.on_hand) - num(row.reserved),
+        reorderPoint: num(row.reorder_point),
+        low: num(row.on_hand) - num(row.reserved) <= num(row.reorder_point),
+      }),
+    );
   }
   return { parts, limit, offset };
 }
@@ -488,17 +492,19 @@ export async function deadStockReport(db: Db, actor: Actor, days = 90) {
   );
   return {
     days,
-    parts: rows.map((row) => ({
-      id: str(row.id),
-      sku: str(row.sku),
-      name: str(row.name),
-      onHand: num(row.on_hand),
-      available: num(row.on_hand) - num(row.reserved),
-      bin: str(row.bin ?? ""),
-      costCents: num(row.cost_cents),
-      lastMove: row.last_move ? str(row.last_move) : null,
-      tiedUpCents: num(row.cost_cents) * num(row.on_hand),
-    })),
+    parts: rows.map((row) =>
+      redactInventoryCosts(actor, {
+        id: str(row.id),
+        sku: str(row.sku),
+        name: str(row.name),
+        onHand: num(row.on_hand),
+        available: num(row.on_hand) - num(row.reserved),
+        bin: str(row.bin ?? ""),
+        costCents: num(row.cost_cents),
+        lastMove: row.last_move ? str(row.last_move) : null,
+        tiedUpCents: num(row.cost_cents) * num(row.on_hand),
+      }),
+    ),
   };
 }
 

@@ -119,9 +119,9 @@ describe("training mode", () => {
   });
 
   it("keeps production customer/job counts unchanged after training workflows", async () => {
-    const { getProductionDb, productionCounts } = await import("../src/training-isolation.js");
-    const production = getProductionDb();
-    const before = await productionCounts(production);
+    // `db` is the production handle passed into createApp (not the request proxy).
+    const { productionCounts } = await import("../src/training-isolation.js");
+    const before = await productionCounts(db);
 
     const on = await api("PUT", "/api/training-mode", ownerToken, { enabled: true });
     expect(on.status).toBe(200);
@@ -136,14 +136,14 @@ describe("training mode", () => {
     });
     expect(create.status).toBe(200);
 
-    const afterTraining = await productionCounts(production);
+    const afterTraining = await productionCounts(db);
     expect(afterTraining.customers).toBe(before.customers);
     expect(afterTraining.jobs).toBe(before.jobs);
 
     const off = await api("PUT", "/api/training-mode", ownerToken, { enabled: false });
     expect(off.status).toBe(200);
 
-    const afterOff = await productionCounts(production);
+    const afterOff = await productionCounts(db);
     expect(afterOff.customers).toBe(before.customers);
     expect(afterOff.jobs).toBe(before.jobs);
   });
@@ -152,9 +152,29 @@ describe("training mode", () => {
     const on = await api("PUT", "/api/training-mode", ownerToken, { enabled: true });
     expect(on.status).toBe(200);
 
+    const { enterTrainingRequestContext, isolationForDb } = await import("../src/training-isolation.js");
     const { assertNotTrainingBlocked } = await import("../src/training-mode.js");
+    enterTrainingRequestContext(ownerActor.id, isolationForDb(db));
     await expect(assertNotTrainingBlocked(db, "payment")).rejects.toMatchObject({ status: 409 });
     await expect(assertNotTrainingBlocked(db, "sms")).rejects.toMatchObject({ status: 409 });
+
+    await api("PUT", "/api/training-mode", ownerToken, { enabled: false });
+    enterTrainingRequestContext(null);
+  });
+
+  it("keeps other employees on production when one employee enables training", async () => {
+    const on = await api("PUT", "/api/training-mode", ownerToken, { enabled: true });
+    expect(on.status).toBe(200);
+
+    const techView = await api("GET", "/api/training-mode", techToken);
+    expect(techView.status).toBe(200);
+    expect(techView.json.enabled).toBe(false);
+    expect(techView.json.isolatedDb).toBe(false);
+
+    const ownerView = await api("GET", "/api/training-mode", ownerToken);
+    expect(ownerView.status).toBe(200);
+    expect(ownerView.json.enabled).toBe(true);
+    expect(ownerView.json.isolatedDb).toBe(true);
 
     await api("PUT", "/api/training-mode", ownerToken, { enabled: false });
   });

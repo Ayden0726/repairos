@@ -3,29 +3,42 @@ import { HttpError, audit, permits, setting, type Actor } from "./util.js";
 import {
   DEFAULT_TRAINING,
   applyTrainingModeSwitch,
+  currentTrainingEmployeeId,
   getProductionDb,
+  isolationForDb,
+  isEmployeeInTraining,
   isTrainingDbActive,
   type TrainingModeSettings,
 } from "./training-isolation.js";
 
 export { DEFAULT_TRAINING, type TrainingModeSettings };
 
-export async function getTrainingMode(db: Db): Promise<TrainingModeSettings> {
+export async function getTrainingMode(db: Db, actor?: Actor): Promise<TrainingModeSettings & { isolatedDb?: boolean }> {
+  const isolation = isolationForDb(db);
   // Prefer production setting so the toggle remains authoritative even while the
   // active business DB is the isolated training database.
+  let stored: TrainingModeSettings;
   try {
-    const production = getProductionDb();
-    return setting(production, "training_mode", DEFAULT_TRAINING);
+    const production = getProductionDb(isolation);
+    stored = await setting(production, "training_mode", DEFAULT_TRAINING);
   } catch {
-    return setting(db, "training_mode", DEFAULT_TRAINING);
+    stored = await setting(db, "training_mode", DEFAULT_TRAINING);
   }
+  const employeeId = actor?.id ?? currentTrainingEmployeeId();
+  const enabled = employeeId ? isEmployeeInTraining(employeeId, isolation) : false;
+  return {
+    ...stored,
+    enabled,
+    isolatedDb: employeeId ? isTrainingDbActive(employeeId, isolation) : false,
+  };
 }
 
 export async function saveTrainingMode(db: Db, actor: Actor, patch: Partial<TrainingModeSettings>) {
   if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "Only owners/admins can change training mode.");
   }
-  const current = await getTrainingMode(db);
+  const isolation = isolationForDb(db);
+  const current = await getTrainingMode(db, actor);
   const next: TrainingModeSettings = {
     ...current,
     ...patch,
@@ -41,24 +54,31 @@ export async function saveTrainingMode(db: Db, actor: Actor, patch: Partial<Trai
   }
   let production = db;
   try {
-    production = getProductionDb();
+    production = getProductionDb(isolation);
   } catch {
     production = db;
   }
-  await applyTrainingModeSwitch(production, next);
+  await applyTrainingModeSwitch(production, next, actor);
   await audit(production, actor.id, "settings.training_mode", "settings", "training_mode", {
-    enabled: next.enabled,
-    isolatedDb: isTrainingDbActive(),
+    enabled: isEmployeeInTraining(actor.id, isolation),
+    isolatedDb: isTrainingDbActive(actor.id, isolation),
+    employeeId: actor.id,
   });
-  return { ...next, isolatedDb: isTrainingDbActive() };
+  return {
+    ...next,
+    enabled: isEmployeeInTraining(actor.id, isolation),
+    isolatedDb: isTrainingDbActive(actor.id, isolation),
+  };
 }
 
-export async function assertNotTrainingBlocked(
-  db: Db,
-  action: "payment" | "sms" | "email",
-) {
+export async function assertNotTrainingBlocked(db: Db, action: "payment" | "sms" | "email") {
+  const isolation = isolationForDb(db);
+  const employeeId = currentTrainingEmployeeId();
+  const inTraining =
+    isTrainingDbActive(employeeId, isolation) ||
+    (employeeId != null && isEmployeeInTraining(employeeId, isolation));
+  if (!inTraining) return;
   const mode = await getTrainingMode(db);
-  if (!mode.enabled) return;
   if (action === "payment" && !mode.allowLivePayments) {
     throw new HttpError(409, "Training mode is on — live payments are disabled.");
   }

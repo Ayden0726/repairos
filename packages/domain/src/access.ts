@@ -27,6 +27,8 @@ export const PERMISSIONS = {
   "stock.adjust": ["owner", "admin", "manager", "counter", "inventory"],
   "handover.record": ["owner", "admin", "manager", "counter"],
   "inventory.view": ["owner", "admin", "manager", "counter", "technician", "inventory", "trainee"],
+  /** Wholesale cost, markup, and margin fields on inventory / parts APIs. */
+  "inventory.costs": ["owner", "admin", "manager", "accounts"],
   "quotes.edit": ["owner", "admin", "manager", "counter", "technician", "inventory", "trainee"],
   /** Seller / acquisition PII on refurbished stock — owner & admin only. */
   "refurb.seller.view": ["owner", "admin"],
@@ -161,13 +163,13 @@ export function assertPermissionOverridesAllowed(
 
 /** Short counter-facing blurbs for the People settings screen. */
 export const ROLE_SUMMARY: Record<Role, string> = {
-  owner: "Full access: pricing, people, Square, backups, reports, terms, notices, refurb seller details.",
-  admin: "Run the shop: people, pricing, Square, refunds, labour overrides, refurb seller details. No backups/reports ownership.",
+  owner: "Full access: pricing, people, Square, backups, reports, inventory costs, terms, notices, refurb seller details.",
+  admin: "Run the shop: people, pricing, Square, refunds, labour overrides, inventory costs, refurb seller details. No backups/reports ownership.",
   manager:
-    "Floor lead: reports, refunds, expenses, tickets, till, stock, quotes. No pricing, people, Square, backups, or notices.",
-  counter: "Tickets, quotes, payments, POS, stock, handover. No pricing, Square keys, or seller PII.",
-  technician: "Tickets, quotes, inventory view, bench work. No till, people settings, or seller PII.",
-  inventory: "Parts and stock: inventory view, stock adjusts, quotes. No till or ticket ownership.",
-  accounts: "Money desk: reports, expenses, refunds. No floor tickets or stock.",
+    "Floor lead: reports, refunds, expenses, tickets, till, stock, inventory costs, quotes. No pricing, people, Square, backups, or notices.",
+  counter: "Tickets, quotes, payments, POS, stock, handover. No pricing, wholesale costs, Square keys, or seller PII.",
+  technician: "Tickets, quotes, inventory view, bench work. No till, wholesale costs, people settings, or seller PII.",
+  inventory: "Parts and stock: inventory view, stock adjusts, quotes. No till, wholesale costs, or ticket ownership.",
+  accounts: "Money desk: reports, expenses, refunds, inventory costs. No floor tickets or stock.",
   trainee: "Restricted: tickets, quotes, and inventory view only.",
 };

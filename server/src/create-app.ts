@@ -341,6 +341,7 @@ import {
   statusSnapshot,
   whosNext,
 } from "./standout-features.js";
+import { redactInventoryCosts } from "./inventory-costs.js";
 import { permits, DEFAULT_DIAGNOSTIC,
   DEFAULT_NOTICES,
   DEFAULT_PRICING,
@@ -365,7 +366,12 @@ import { permits, DEFAULT_DIAGNOSTIC,
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
 export async function createApp(incomingDb: Db, options: { dataDir: string } = { dataDir: "./data" }) {
-  const { installTrainingIsolation } = await import("./training-isolation.js");
+  const {
+    installTrainingIsolation,
+    isolationForDb,
+    runWithTrainingRequestContext,
+    bindTrainingEmployee,
+  } = await import("./training-isolation.js");
   const db = await installTrainingIsolation(incomingDb, options.dataDir);
   await ensureStandoutDefaults(db);
   await ensureBenchPackDefaults(db);
@@ -416,27 +422,36 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
     return reply.code(500).send({ error: "Something went wrong." });
   });
 
-  app.addHook("onRequest", async (request, reply) => {
-    const host = (request.headers.host ?? "").split(":")[0];
-    const publicHost = process.env.CUSTOMER_HOST;
-    if (!publicHost || host !== publicHost) return;
-    const url = request.url.split("?")[0] ?? "";
-    const allowed =
-      url.startsWith("/c/") ||
-      url.startsWith("/s/") ||
-      url.startsWith("/consent/") ||
-      url.startsWith("/p/") ||
-      url.startsWith("/d/") ||
-      url.startsWith("/api/public/consent/") ||
-      url.startsWith("/api/public-attachments/") ||
-      url === "/api/webhooks/square" ||
-      url === "/api/discovery" ||
-      url === "/connect" ||
-      url === "/health" ||
-      url === "/board" ||
-      url.startsWith("/w/") ||
-      url === "/api/board/session";
-    if (!allowed) return reply.code(404).send({ error: "Not found." });
+  app.addHook("onRequest", (request, reply, done) => {
+    // Establish ALS synchronously so the rest of this request stays inside the store.
+    runWithTrainingRequestContext(isolationForDb(db), () => {
+      const host = (request.headers.host ?? "").split(":")[0];
+      const publicHost = process.env.CUSTOMER_HOST;
+      if (publicHost && host === publicHost) {
+        const url = request.url.split("?")[0] ?? "";
+        const allowed =
+          url.startsWith("/c/") ||
+          url.startsWith("/s/") ||
+          url.startsWith("/consent/") ||
+          url.startsWith("/p/") ||
+          url.startsWith("/d/") ||
+          url.startsWith("/api/public/consent/") ||
+          url.startsWith("/api/public-attachments/") ||
+          url === "/api/webhooks/square" ||
+          url === "/api/discovery" ||
+          url === "/connect" ||
+          url === "/health" ||
+          url === "/board" ||
+          url.startsWith("/w/") ||
+          url === "/api/board/session";
+        if (!allowed) {
+          reply.code(404).send({ error: "Not found." });
+          done();
+          return;
+        }
+      }
+      done();
+    });
   });
 
   function escapeHtml(value: string): string {
@@ -465,6 +480,8 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
     const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
     const user = await actorFromToken(db, token);
     if (!user) throw new HttpError(401, "Sign in again.");
+    // Bind this request to the employee so training DB routing stays per-session.
+    bindTrainingEmployee(user.id);
     const pathOnly = (request.url || "").split("?")[0] || "";
     const setupAllowlist = new Set([
       "/api/auth/me",
@@ -2171,12 +2188,12 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
   });
 
   app.get("/api/jobs/:id", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
     const bundle = await jobBundle(db, params.id);
     if (!bundle) throw new HttpError(404, "Job not found.");
     const seconds = await benchReport(db, str(bundle.job.id));
-    const margin = await enrichJobMoney(db, str(bundle.job.id));
+    const margin = redactInventoryCosts(user, await enrichJobMoney(db, str(bundle.job.id)));
     const workflow = buildJobWorkflow(bundle.job as { status: string; next_action?: string; priority?: string; terms_delivered_at?: string | null });
     return { ...bundle, benchSeconds: seconds, margin, workflow };
   });
@@ -2585,7 +2602,7 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
   });
 
   app.get("/api/parts", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const query = request.query as { q?: string; limit?: string; offset?: string };
     const q = str(query.q ?? "");
     const page = parseListPagination(query, { defaultLimit: 200, maxLimit: 500 });
@@ -2616,36 +2633,38 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
       const reserved = num(row.reserved);
       const available = onHand - reserved;
       const reorder = num(row.reorder_point);
-      parts.push({
-        id: str(row.id),
-        sku: str(row.sku),
-        barcode: str(row.barcode),
-        name: str(row.name),
-        models: str(row.models),
-        supplier: str(row.supplier),
-        bin: str(row.bin),
-        locationId: row.location_id == null ? null : str(row.location_id),
-        locationCode: row.location_code == null ? null : str(row.location_code),
-        costCents: num(row.cost_cents),
-        sellCents: priced.sellCents,
-        priceSource: priced.source,
-        onHand,
-        reserved,
-        available,
-        reorderPoint: reorder,
-        low: available <= reorder,
-        // keep snake aliases for older clients
-        cost_cents: num(row.cost_cents),
-        sell_cents: priced.sellCents,
-        on_hand: onHand,
-        reorder_point: reorder,
-      });
+      parts.push(
+        redactInventoryCosts(user, {
+          id: str(row.id),
+          sku: str(row.sku),
+          barcode: str(row.barcode),
+          name: str(row.name),
+          models: str(row.models),
+          supplier: str(row.supplier),
+          bin: str(row.bin),
+          locationId: row.location_id == null ? null : str(row.location_id),
+          locationCode: row.location_code == null ? null : str(row.location_code),
+          costCents: num(row.cost_cents),
+          sellCents: priced.sellCents,
+          priceSource: priced.source,
+          onHand,
+          reserved,
+          available,
+          reorderPoint: reorder,
+          low: available <= reorder,
+          // keep snake aliases for older clients
+          cost_cents: num(row.cost_cents),
+          sell_cents: priced.sellCents,
+          on_hand: onHand,
+          reorder_point: reorder,
+        }),
+      );
     }
     return { parts, limit: page.limit, offset: page.offset };
   });
 
   app.post("/api/parts/preview", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const body = z
       .object({
         costCents: z.number().int().nonnegative(),
@@ -2674,7 +2693,12 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
       active: 1,
     };
     const priced = await pricePart(db, fake);
-    return { sellCents: priced.sellCents, source: priced.source, costCents: body.costCents, gstTreatment: "inclusive" };
+    return redactInventoryCosts(user, {
+      sellCents: priced.sellCents,
+      source: priced.source,
+      costCents: body.costCents,
+      gstTreatment: "inclusive",
+    });
   });
 
   app.post("/api/parts", async (request) => {
@@ -2723,7 +2747,7 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
     );
     const created = await one(db, `SELECT * FROM parts WHERE id = $1`, [partId]);
     const priced = created ? await pricePart(db, created as PartRow) : null;
-    return {
+    return redactInventoryCosts(user, {
       id: partId,
       sku,
       barcode,
@@ -2731,7 +2755,7 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
       sellCents: priced?.sellCents ?? null,
       priceSource: priced?.source ?? null,
       partMarkupBps: body.partMarkupBps ?? null,
-    };
+    });
   });
 
   app.patch("/api/parts/:id", async (request) => {
@@ -2767,7 +2791,12 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
     );
     const updated = await one<PartRow>(db, `SELECT * FROM parts WHERE id = $1`, [params.id]);
     const priced = await pricePart(db, updated!);
-    return { sellCents: priced.sellCents, source: priced.source, costCents: num(updated?.cost_cents), gstTreatment: updated?.gst_treatment };
+    return redactInventoryCosts(user, {
+      sellCents: priced.sellCents,
+      source: priced.source,
+      costCents: num(updated?.cost_cents),
+      gstTreatment: updated?.gst_treatment,
+    });
   });
 
   app.post("/api/parts/:id/stock", async (request) => {
@@ -3540,10 +3569,10 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   });
 
   app.get("/api/inventory", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const q = request.query as { q?: string; model?: string; lowOnly?: string; limit?: string; offset?: string };
     const page = parseListPagination(q, { defaultLimit: 300, maxLimit: 500 });
-    return inventoryBrowse(db, {
+    return inventoryBrowse(db, user, {
       q: q.q,
       model: q.model,
       lowOnly: q.lowOnly === "1" || q.lowOnly === "true",
@@ -3897,9 +3926,9 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
   });
 
   app.get("/api/jobs/:id/quote/explain", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const params = z.object({ id: z.string() }).parse(request.params);
-    return enrichJobMoney(db, params.id);
+    return redactInventoryCosts(user, await enrichJobMoney(db, params.id));
   });
 
   app.get("/api/reports/cash-drift", async (request) => {
@@ -4459,9 +4488,9 @@ document.getElementById('f').onsubmit=async(e)=>{
   });
 
   app.get("/api/training-mode", async (request) => {
-    await actor(request);
+    const user = await actor(request);
     const { getTrainingMode } = await import("./training-mode.js");
-    return getTrainingMode(db);
+    return getTrainingMode(db, user);
   });
 
   app.put("/api/training-mode", async (request) => {
