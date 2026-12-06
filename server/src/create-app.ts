@@ -4194,8 +4194,62 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.get("/api/consent/warnings", async (request) => {
     const user = await actor(request);
+    const query = z
+      .object({ includeInactive: z.union([z.literal("1"), z.literal("true"), z.literal("0"), z.literal("false")]).optional() })
+      .parse(request.query ?? {});
     const { listConsentWarnings } = await import("./consent.js");
-    return listConsentWarnings(db, user);
+    return listConsentWarnings(db, user, {
+      includeInactive: query.includeInactive === "1" || query.includeInactive === "true",
+    });
+  });
+
+  app.post("/api/consent/warnings", async (request) => {
+    const user = await actor(request);
+    const body = z
+      .object({
+        id: z.string().optional(),
+        title: z.string().min(1),
+        description: z.string().min(1),
+        shortDescription: z.string().optional(),
+        deviceCategories: z.array(z.string()).optional(),
+        repairServices: z.array(z.string()).optional(),
+        conditionFlags: z.array(z.string()).optional(),
+        mandatory: z.boolean().optional(),
+        requireAck: z.boolean().optional(),
+        displayOrder: z.number().int().optional(),
+        active: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    const { upsertConsentWarning } = await import("./consent.js");
+    return upsertConsentWarning(db, user, body);
+  });
+
+  app.put("/api/consent/warnings/:id", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const body = z
+      .object({
+        title: z.string().min(1),
+        description: z.string().min(1),
+        shortDescription: z.string().optional(),
+        deviceCategories: z.array(z.string()).optional(),
+        repairServices: z.array(z.string()).optional(),
+        conditionFlags: z.array(z.string()).optional(),
+        mandatory: z.boolean().optional(),
+        requireAck: z.boolean().optional(),
+        displayOrder: z.number().int().optional(),
+        active: z.boolean().optional(),
+      })
+      .parse(request.body ?? {});
+    const { upsertConsentWarning } = await import("./consent.js");
+    return upsertConsentWarning(db, user, { ...body, id: params.id });
+  });
+
+  app.delete("/api/consent/warnings/:id", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const { deactivateConsentWarning } = await import("./consent.js");
+    return deactivateConsentWarning(db, user, params.id);
   });
 
   app.get("/api/jobs/:id/consents", async (request) => {

@@ -60,9 +60,9 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Default AU draft terms + example warnings (legal-review labelled)
 - [x] Create/list/cancel consent APIs
 - [x] QR public signing page `/consent/:token` + JSON APIs
-- [ ] Owner Settings UI for terms/warnings CRUD
+- [x] Owner Settings UI for terms/warnings CRUD
 - [x] Repair ticket Consent tab in WinUI
-- [ ] Mandatory consent gates on status transitions
+- [x] Mandatory consent gates on status transitions
 - [x] Signed consent PDF generation (`GET /api/consents/:id/pdf`)
 - [x] Integrity hash retained on signed snapshots (re-hash on sign)
 

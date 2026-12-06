@@ -707,6 +707,47 @@
               BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
+          <TextBlock Text="Consent warnings" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Warnings shown on QR / Terminal consent before repair starts. Use device categories (phone, tablet, laptop) and condition flags (physical_damage, liquid) as comma lists. Leave categories blank for all devices."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <ListView ItemsSource="{x:Bind ViewModel.ConsentWarnings, Mode=OneWay}" MaxHeight="280" SelectionMode="None">
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="models:ConsentWarningDto" xmlns:models="using:WorkshopOS.Client.Models">
+                <StackPanel Spacing="6" Padding="0,8">
+                  <TextBlock Text="{Binding SummaryLine}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="12"
+                             Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Edit" Tag="{Binding}" Click="ConsentWarningEdit_Click" Padding="10,4" />
+                    <Button Content="Deactivate" Tag="{Binding}" Click="ConsentWarningDeactivate_Click" Padding="10,4" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <TextBlock Text="Add or edit warning" FontWeight="SemiBold" Margin="0,4,0,0" />
+          <TextBox Header="Title" Text="{x:Bind ViewModel.WarningTitle, Mode=TwoWay}" />
+          <TextBox Header="Short label" Text="{x:Bind ViewModel.WarningShortDescription, Mode=TwoWay}" />
+          <TextBox Header="Customer description" Text="{x:Bind ViewModel.WarningDescription, Mode=TwoWay}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
+          <TextBox Header="Device categories (comma list)" Text="{x:Bind ViewModel.WarningDeviceCategories, Mode=TwoWay}" />
+          <TextBox Header="Condition flags (comma list)" Text="{x:Bind ViewModel.WarningConditionFlags, Mode=TwoWay}" />
+          <TextBox Header="Display order" Text="{x:Bind ViewModel.WarningDisplayOrder, Mode=TwoWay}" Width="120" HorizontalAlignment="Left" />
+          <CheckBox Content="Mandatory" IsChecked="{x:Bind ViewModel.WarningMandatory, Mode=TwoWay}" />
+          <CheckBox Content="Require acknowledgement" IsChecked="{x:Bind ViewModel.WarningRequireAck, Mode=TwoWay}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save warning" Command="{x:Bind ViewModel.SaveConsentWarningCommand}"
+                    Style="{StaticResource AccentButtonStyle}" />
+            <Button Content="Clear editor" Command="{x:Bind ViewModel.ClearConsentWarningEditorCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{ThemeResource WorkshopSurfaceBrush}"
+              BorderBrush="{ThemeResource WorkshopBorderBrush}"
+              BorderThickness="1" Padding="16" CornerRadius="12"
+              Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
+        <StackPanel Spacing="10">
           <TextBlock Text="SMS templates" FontSize="16" FontWeight="SemiBold" />
           <TextBlock Text="Use {{shop}} {{number}} {{device}} {{eta}} {{balance}}."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />

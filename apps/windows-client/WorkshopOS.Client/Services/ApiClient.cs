@@ -1097,6 +1097,18 @@ public sealed class ApiClient
     public string ConsentSigningPageUrl(string signingToken) =>
         $"{BaseUrl.TrimEnd('/')}/consent/{Uri.EscapeDataString(signingToken)}";
 
+    public Task<ConsentWarningListDto> GetConsentWarningsAsync(bool includeInactive = true) =>
+        GetAsync<ConsentWarningListDto>($"/api/consent/warnings?includeInactive={(includeInactive ? "1" : "0")}");
+
+    public Task<ConsentWarningSaveResultDto> SaveConsentWarningAsync(object body) =>
+        PostAsync<ConsentWarningSaveResultDto>("/api/consent/warnings", body);
+
+    public Task<ConsentWarningSaveResultDto> UpdateConsentWarningAsync(string id, object body) =>
+        PutAsync<ConsentWarningSaveResultDto>($"/api/consent/warnings/{Uri.EscapeDataString(id)}", body);
+
+    public Task DeactivateConsentWarningAsync(string id) =>
+        DeleteAsync($"/api/consent/warnings/{Uri.EscapeDataString(id)}");
+
     public Task ConfirmPendingDepositAsync(string paymentId) =>
         PostAsync($"/api/payments/{Uri.EscapeDataString(paymentId)}/confirm-deposit", new { });
 

@@ -146,4 +146,16 @@ public sealed partial class SettingsPage : Page
         if (sender is Button { Tag: CustomRoleDto role })
             await ViewModel.DeleteCustomRoleCommand.ExecuteAsync(role);
     }
+
+    private void ConsentWarningEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ConsentWarningDto warning })
+            ViewModel.EditConsentWarning(warning);
+    }
+
+    private async void ConsentWarningDeactivate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ConsentWarningDto warning })
+            await ViewModel.DeactivateConsentWarningCommand.ExecuteAsync(warning);
+    }
 }

@@ -165,3 +165,113 @@ describe("3.1 consent QR flow", () => {
     expect([404, 409, 410]).toContain(reuse.status);
   });
 });
+
+describe("3.1 consent warning CRUD", () => {
+  it("creates, lists, updates, and deactivates owner warnings", async () => {
+    const created = await api("POST", "/api/consent/warnings", ownerToken, {
+      title: "Liquid ingress risk",
+      description: "Liquid damage may reappear after repair. Further faults may not be covered.",
+      shortDescription: "Liquid risk",
+      deviceCategories: ["phone", "tablet"],
+      conditionFlags: ["liquid"],
+      mandatory: true,
+      requireAck: true,
+      displayOrder: 10,
+    });
+    expect(created.status).toBe(200);
+    expect(created.json.warning.title).toBe("Liquid ingress risk");
+    expect(created.json.warning.active).toBe(true);
+    expect(created.json.warning.deviceCategories).toEqual(["phone", "tablet"]);
+    const warningId = created.json.warning.id as string;
+
+    const listed = await api("GET", "/api/consent/warnings?includeInactive=1", ownerToken);
+    expect(listed.status).toBe(200);
+    expect((listed.json.warnings as { id: string }[]).some((w) => w.id === warningId)).toBe(true);
+
+    const updated = await api("PUT", `/api/consent/warnings/${warningId}`, ownerToken, {
+      title: "Liquid ingress risk (updated)",
+      description: "Updated customer warning copy.",
+      shortDescription: "Liquid risk",
+      deviceCategories: ["phone"],
+      conditionFlags: ["liquid", "physical_damage"],
+      mandatory: true,
+      requireAck: true,
+      displayOrder: 12,
+      active: true,
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.json.warning.title).toContain("updated");
+    expect(updated.json.warning.displayOrder).toBe(12);
+    expect(updated.json.warning.version).toBeGreaterThanOrEqual(2);
+
+    const deactivated = await api("DELETE", `/api/consent/warnings/${warningId}`, ownerToken);
+    expect(deactivated.status).toBe(200);
+    expect(deactivated.json.warning.active).toBe(false);
+
+    const activeOnly = await api("GET", "/api/consent/warnings", ownerToken);
+    expect(activeOnly.status).toBe(200);
+    expect((activeOnly.json.warnings as { id: string }[]).some((w) => w.id === warningId)).toBe(false);
+
+    const withInactive = await api("GET", "/api/consent/warnings?includeInactive=true", ownerToken);
+    expect((withInactive.json.warnings as { id: string; active: boolean }[]).some((w) => w.id === warningId && !w.active)).toBe(
+      true,
+    );
+  });
+});
+
+describe("3.1 consent repair gates", () => {
+  it("blocks pending consent, allows signed consent, and keeps legacy terms fallback", async () => {
+    const { assertConsentAllowsRepairProgress } = await import("../src/consent.js");
+
+    const job = await api("POST", "/api/jobs", ownerToken, {
+      customer: { name: "Gate Customer", phone: "0400000099" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "iPhone 13",
+      fault: "Consent gate test",
+      intakeMode: "repair",
+    });
+    expect(job.status).toBe(200);
+    const jobId = job.json.id as string;
+
+    await expect(assertConsentAllowsRepairProgress(db, jobId, null)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z")).resolves.toBeUndefined();
+
+    const created = await api("POST", `/api/jobs/${jobId}/consents`, ownerToken, {
+      consentType: "intake",
+      method: "qr_web",
+      deviceCategory: "phone",
+      conditionFlags: ["physical_damage"],
+    });
+    expect(created.status).toBe(200);
+
+    await expect(assertConsentAllowsRepairProgress(db, jobId, "2026-03-20T00:00:00.000Z")).rejects.toMatchObject({
+      status: 409,
+    });
+
+    // HTTP path: move into in_repair via SQL then try testing while consent is pending.
+    await db.query(`UPDATE jobs SET status = 'in_repair', updated_at = $2 WHERE id = $1`, [
+      jobId,
+      new Date().toISOString(),
+    ]);
+    const blocked = await api("POST", `/api/jobs/${jobId}/status`, ownerToken, { status: "testing" });
+    expect(blocked.status).toBe(409);
+    expect(String(blocked.json.error || blocked.json.message || "")).toMatch(/consent|pending|sign/i);
+
+    const warningIds = (created.json.document.warnings ?? []).map((w: { id: string }) => w.id);
+    const sign = await api("POST", `/api/public/consent/${created.json.signingToken}/sign`, null, {
+      signerName: "Gate Customer",
+      signatureImage:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      acknowledgements: warningIds,
+    });
+    expect(sign.status).toBe(200);
+    expect(sign.json.consent.status).toBe("signed");
+
+    await expect(assertConsentAllowsRepairProgress(db, jobId, null)).resolves.toBeUndefined();
+    const allowed = await api("POST", `/api/jobs/${jobId}/status`, ownerToken, { status: "testing" });
+    expect(allowed.status).toBe(200);
+  });
+});

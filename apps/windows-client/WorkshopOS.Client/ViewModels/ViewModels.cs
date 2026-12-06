@@ -6365,6 +6365,7 @@ public partial class SettingsViewModel : ObservableObject
     public ObservableCollection<CustomRoleDto> CustomRoles { get; } = new();
     public ObservableCollection<PermissionEditRow> PermissionEdits { get; } = new();
     public ObservableCollection<ShortcutBindingRow> ShortcutBindings { get; } = new();
+    public ObservableCollection<ConsentWarningDto> ConsentWarnings { get; } = new();
 
     [ObservableProperty] private bool isOwner;
     [ObservableProperty] private bool canManagePeople;
@@ -6385,6 +6386,15 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string termsBody = "";
     [ObservableProperty] private string termsStatus = "No published terms yet.";
     [ObservableProperty] private bool legalReviewConfirmed;
+    [ObservableProperty] private string? editingWarningId;
+    [ObservableProperty] private string warningTitle = "";
+    [ObservableProperty] private string warningDescription = "";
+    [ObservableProperty] private string warningShortDescription = "";
+    [ObservableProperty] private string warningDeviceCategories = "";
+    [ObservableProperty] private string warningConditionFlags = "";
+    [ObservableProperty] private string warningDisplayOrder = "100";
+    [ObservableProperty] private bool warningMandatory = true;
+    [ObservableProperty] private bool warningRequireAck = true;
     [ObservableProperty] private string dataLossNotice = "";
     [ObservableProperty] private string refurbishedPartsNotice = "";
     [ObservableProperty] private string warrantyText = "";
@@ -6616,6 +6626,7 @@ public partial class SettingsViewModel : ObservableObject
             await LoadCashRegisterAsync();
             if (IsOwner)
             {
+                await LoadConsentWarningsAsync();
                 await LoadTrainingModeAsync();
                 await LoadBreakEvenAsync();
                 await LoadRetentionPolicyAsync();
@@ -7362,6 +7373,100 @@ public partial class SettingsViewModel : ObservableObject
             await _api.PublishTermsAsync(true);
             Info = "Terms published.";
             await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadConsentWarningsAsync()
+    {
+        try
+        {
+            var list = await _api.GetConsentWarningsAsync(includeInactive: true);
+            ConsentWarnings.Clear();
+            foreach (var warning in list.Warnings) ConsentWarnings.Add(warning);
+        }
+        catch
+        {
+            ConsentWarnings.Clear();
+        }
+    }
+
+    public void EditConsentWarning(ConsentWarningDto warning)
+    {
+        EditingWarningId = warning.Id;
+        WarningTitle = warning.Title;
+        WarningDescription = warning.Description;
+        WarningShortDescription = warning.ShortDescription;
+        WarningDeviceCategories = string.Join(", ", warning.DeviceCategories);
+        WarningConditionFlags = string.Join(", ", warning.ConditionFlags);
+        WarningDisplayOrder = warning.DisplayOrder.ToString();
+        WarningMandatory = warning.Mandatory;
+        WarningRequireAck = warning.RequireAck;
+        Info = $"Editing warning · {warning.Title}";
+    }
+
+    [RelayCommand]
+    private void ClearConsentWarningEditor()
+    {
+        EditingWarningId = null;
+        WarningTitle = WarningDescription = WarningShortDescription = "";
+        WarningDeviceCategories = WarningConditionFlags = "";
+        WarningDisplayOrder = "100";
+        WarningMandatory = true;
+        WarningRequireAck = true;
+        Info = null;
+    }
+
+    [RelayCommand]
+    private async Task SaveConsentWarningAsync()
+    {
+        Info = null; Error = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(WarningTitle))
+                throw new InvalidOperationException("Enter a warning title.");
+            if (string.IsNullOrWhiteSpace(WarningDescription))
+                throw new InvalidOperationException("Enter the customer-facing warning description.");
+            if (!int.TryParse(WarningDisplayOrder.Trim(), out var order) || order < 0)
+                throw new InvalidOperationException("Display order must be 0 or a positive whole number.");
+            static string[] SplitCsv(string raw) =>
+                raw.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var body = new
+            {
+                title = WarningTitle.Trim(),
+                description = WarningDescription.Trim(),
+                shortDescription = string.IsNullOrWhiteSpace(WarningShortDescription)
+                    ? WarningTitle.Trim()
+                    : WarningShortDescription.Trim(),
+                deviceCategories = SplitCsv(WarningDeviceCategories),
+                conditionFlags = SplitCsv(WarningConditionFlags),
+                mandatory = WarningMandatory,
+                requireAck = WarningRequireAck,
+                displayOrder = order,
+                active = true,
+            };
+            if (string.IsNullOrWhiteSpace(EditingWarningId))
+                await _api.SaveConsentWarningAsync(body);
+            else
+                await _api.UpdateConsentWarningAsync(EditingWarningId, body);
+            Info = string.IsNullOrWhiteSpace(EditingWarningId) ? "Warning created." : "Warning updated.";
+            ClearConsentWarningEditor();
+            await LoadConsentWarningsAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task DeactivateConsentWarningAsync(ConsentWarningDto? warning)
+    {
+        if (warning is null) return;
+        Info = null; Error = null;
+        try
+        {
+            await _api.DeactivateConsentWarningAsync(warning.Id);
+            if (EditingWarningId == warning.Id) ClearConsentWarningEditor();
+            Info = $"Deactivated · {warning.Title}";
+            await LoadConsentWarningsAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
     }

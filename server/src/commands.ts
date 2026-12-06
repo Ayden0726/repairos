@@ -605,8 +605,9 @@ export async function changeStatus(db: Db, actor: Actor, jobId: string, status: 
       throw new HttpError(409, "Use the post-repair checks and the handover to move this job forward.");
     }
     if (!TRANSITIONS[from]?.includes(status)) throw new HttpError(409, `${JOB_STATUS_LABEL[from]} cannot move to ${JOB_STATUS_LABEL[status]}.`);
-    if ((status === "in_repair" || status === "testing") && !job.terms_delivered_at) {
-      throw new HttpError(409, "Give the customer the written terms and repair notice before the repair starts.");
+    if (status === "in_repair" || status === "testing") {
+      const { assertConsentAllowsRepairProgress } = await import("./consent.js");
+      await assertConsentAllowsRepairProgress(tx, str(job.id), job.terms_delivered_at);
     }
     if (status === "cancelled") await releaseReservations(tx, str(job.id), actor.id);
     await tx.query(`UPDATE jobs SET status = $2, next_action = $3, updated_at = $4 WHERE id = $1`, [
@@ -739,6 +740,12 @@ export async function publishTerms(db: Db, actor: Actor, legalReviewConfirmed: b
       [publishedId, version, str(draft.body), at, actor.id],
     );
     await audit(tx, actor.id, "terms.publish", "terms", publishedId, { version });
+    try {
+      const { syncPublishedConsentTermsFromLegacy } = await import("./consent.js");
+      await syncPublishedConsentTermsFromLegacy(tx, str(draft.body), `v${version}`);
+    } catch {
+      /* consent terms sync is best-effort so legacy publish still succeeds */
+    }
     return { id: publishedId, version };
   });
 }
@@ -1021,8 +1028,9 @@ export async function issueQuote(db: Db, actor: Actor, jobId: string) {
 export async function approveQuote(db: Db, actor: Actor | null, jobId: string, key: string | undefined) {
   return withKey(db, key, async (tx) => {
     const job = await lockJob(tx, jobId);
-    if (!job.terms_delivered_at) {
-      throw new HttpError(409, "Give the customer the written terms and repair notice before the repair is approved.");
+    {
+      const { assertConsentAllowsRepairProgress } = await import("./consent.js");
+      await assertConsentAllowsRepairProgress(tx, str(job.id), job.terms_delivered_at);
     }
     const quote = await one(tx, `SELECT * FROM quotes WHERE job_id = $1 AND status = 'issued' ORDER BY version DESC LIMIT 1`, [str(job.id)]);
     if (!quote) throw new HttpError(409, "There is no issued quote to approve.");

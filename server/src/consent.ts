@@ -309,10 +309,195 @@ export async function listConsentTerms(db: Db, actor: Actor) {
   return { templates: rows.map(publicTerms) };
 }
 
-export async function listConsentWarnings(db: Db, actor: Actor) {
+export async function listConsentWarnings(db: Db, actor: Actor, opts?: { includeInactive?: boolean }) {
   assertCan(actor, "notices.manage");
-  const rows = await many(db, `SELECT * FROM consent_warning_templates ORDER BY display_order, title`);
+  const includeInactive = opts?.includeInactive === true;
+  const rows = await many(
+    db,
+    includeInactive
+      ? `SELECT * FROM consent_warning_templates ORDER BY active DESC, display_order, title`
+      : `SELECT * FROM consent_warning_templates WHERE active = 1 ORDER BY display_order, title`,
+  );
   return { warnings: rows.map(publicWarning) };
+}
+
+/** Owner upsert for consent warning templates (Settings CRUD). */
+export async function upsertConsentWarning(
+  db: Db,
+  actor: Actor,
+  input: {
+    id?: string | null;
+    title: string;
+    description: string;
+    shortDescription?: string;
+    deviceCategories?: string[];
+    repairServices?: string[];
+    conditionFlags?: string[];
+    mandatory?: boolean;
+    requireAck?: boolean;
+    displayOrder?: number;
+    active?: boolean;
+  },
+) {
+  assertCan(actor, "notices.manage");
+  const title = str(input.title).trim();
+  const description = str(input.description).trim();
+  if (!title) throw new HttpError(400, "Title is required.");
+  if (!description) throw new HttpError(400, "Description is required.");
+  const shortDescription = str(input.shortDescription || "").trim() || title;
+  const deviceCategories = (input.deviceCategories ?? []).map((c) => str(c).trim()).filter(Boolean);
+  const repairServices = (input.repairServices ?? []).map((c) => str(c).trim()).filter(Boolean);
+  const conditionFlags = (input.conditionFlags ?? []).map((c) => str(c).trim()).filter(Boolean);
+  const mandatory = input.mandatory === false ? 0 : 1;
+  const requireAck = input.requireAck === false ? 0 : 1;
+  const displayOrder = Number.isFinite(input.displayOrder) ? Math.max(0, Math.trunc(Number(input.displayOrder))) : 100;
+  const active = input.active === false ? 0 : 1;
+  const now = nowIso();
+  const warningId = str(input.id || "").trim() || id();
+  const existing = await one(db, `SELECT id, version FROM consent_warning_templates WHERE id = $1`, [warningId]);
+  if (existing) {
+    await db.query(
+      `UPDATE consent_warning_templates
+       SET title = $2, description = $3, short_description = $4,
+           device_categories_json = $5, repair_services_json = $6, condition_flags_json = $7,
+           mandatory = $8, require_ack = $9, display_order = $10, active = $11,
+           version = version + 1, updated_at = $12
+       WHERE id = $1`,
+      [
+        warningId,
+        title,
+        description,
+        shortDescription,
+        JSON.stringify(deviceCategories),
+        JSON.stringify(repairServices),
+        JSON.stringify(conditionFlags),
+        mandatory,
+        requireAck,
+        displayOrder,
+        active,
+        now,
+      ],
+    );
+  } else {
+    await db.query(
+      `INSERT INTO consent_warning_templates(
+         id, title, description, short_description,
+         device_categories_json, repair_services_json, condition_flags_json,
+         mandatory, require_ack, display_order, active, version, created_at, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12)`,
+      [
+        warningId,
+        title,
+        description,
+        shortDescription,
+        JSON.stringify(deviceCategories),
+        JSON.stringify(repairServices),
+        JSON.stringify(conditionFlags),
+        mandatory,
+        requireAck,
+        displayOrder,
+        active,
+        now,
+      ],
+    );
+  }
+  await audit(db, actor.id, existing ? "consent.warning.update" : "consent.warning.create", "consent_warning", warningId, {
+    title,
+    active: active === 1,
+  });
+  const row = await one(db, `SELECT * FROM consent_warning_templates WHERE id = $1`, [warningId]);
+  if (!row) throw new HttpError(500, "Warning save failed.");
+  return { warning: publicWarning(row) };
+}
+
+export async function deactivateConsentWarning(db: Db, actor: Actor, warningId: string) {
+  assertCan(actor, "notices.manage");
+  const idValue = str(warningId).trim();
+  if (!idValue) throw new HttpError(400, "Warning id required.");
+  const existing = await one(db, `SELECT * FROM consent_warning_templates WHERE id = $1`, [idValue]);
+  if (!existing) throw new HttpError(404, "Warning not found.");
+  const now = nowIso();
+  await db.query(
+    `UPDATE consent_warning_templates SET active = 0, updated_at = $2, version = version + 1 WHERE id = $1`,
+    [idValue, now],
+  );
+  await audit(db, actor.id, "consent.warning.deactivate", "consent_warning", idValue, {});
+  const row = await one(db, `SELECT * FROM consent_warning_templates WHERE id = $1`, [idValue]);
+  return { warning: publicWarning(row!) };
+}
+
+/**
+ * Gate repair progress (in_repair / testing / approve into repair):
+ * 1) Block while any intake/repair_authorisation consent is still pending.
+ * 2) If the job has ever had such a consent request, require at least one signed.
+ * 3) Otherwise keep the legacy terms_delivered_at gate (setup / older jobs / acceptance tests).
+ */
+export async function assertConsentAllowsRepairProgress(
+  db: Db,
+  jobId: string,
+  termsDeliveredAt: unknown,
+): Promise<void> {
+  const rows = await many(
+    db,
+    `SELECT status
+     FROM consent_requests
+     WHERE job_id = $1
+       AND consent_type IN ('intake', 'repair_authorisation')`,
+    [jobId],
+  );
+  const statuses = rows.map((r) => str(r.status).toLowerCase());
+  if (statuses.includes("pending")) {
+    throw new HttpError(
+      409,
+      "Customer consent is still pending. Complete signing (QR or Terminal) before starting repair.",
+    );
+  }
+  if (statuses.length > 0) {
+    if (!statuses.includes("signed")) {
+      throw new HttpError(
+        409,
+        "Customer consent must be signed before starting repair. Open Consent on the job and send for signing.",
+      );
+    }
+    return;
+  }
+  if (!termsDeliveredAt) {
+    throw new HttpError(409, "Give the customer the written terms and repair notice before the repair starts.");
+  }
+}
+
+/** Keep consent_terms_templates in sync when legacy Settings Publish Terms runs. */
+export async function syncPublishedConsentTermsFromLegacy(
+  db: Db,
+  body: string,
+  versionLabel?: string | null,
+): Promise<void> {
+  const text = str(body).trim();
+  if (!text) return;
+  const now = nowIso();
+  const label = str(versionLabel || "").trim() || `Published ${now.slice(0, 10)}`;
+  const current = await one<{ version: number }>(
+    db,
+    `SELECT COALESCE(MAX(version), 0)::int AS version FROM consent_terms_templates WHERE kind = 'general_repair_intake'`,
+  );
+  const nextVersion = num(current?.version) + 1;
+  await db.query(
+    `UPDATE consent_terms_templates SET status = 'archived', archived_at = $1 WHERE status = 'published'`,
+    [now],
+  );
+  await db.query(
+    `INSERT INTO consent_terms_templates(
+       id, kind, title, body, status, version, legal_review_note, created_at, published_at
+     ) VALUES ($1,'general_repair_intake',$2,$3,'published',$4,$5,$6,$6)`,
+    [
+      id(),
+      label,
+      text,
+      nextVersion,
+      "Published from Settings → Repair terms after Queensland legal review.",
+      now,
+    ],
+  );
 }
 
 export async function listJobConsents(db: Db, actor: Actor, jobId: string) {

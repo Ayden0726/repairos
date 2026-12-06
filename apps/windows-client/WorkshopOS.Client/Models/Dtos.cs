@@ -623,6 +623,38 @@ public sealed class ConsentCreateResultDto
     [JsonPropertyName("signingToken")] public string SigningToken { get; set; } = "";
 }
 
+public sealed class ConsentWarningDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("shortDescription")] public string ShortDescription { get; set; } = "";
+    [JsonPropertyName("deviceCategories")] public List<string> DeviceCategories { get; set; } = new();
+    [JsonPropertyName("repairServices")] public List<string> RepairServices { get; set; } = new();
+    [JsonPropertyName("conditionFlags")] public List<string> ConditionFlags { get; set; } = new();
+    [JsonPropertyName("mandatory")] public bool Mandatory { get; set; } = true;
+    [JsonPropertyName("requireAck")] public bool RequireAck { get; set; } = true;
+    [JsonPropertyName("displayOrder")] public int DisplayOrder { get; set; } = 100;
+    [JsonPropertyName("active")] public bool Active { get; set; } = true;
+    [JsonPropertyName("version")] public int Version { get; set; } = 1;
+
+    public string CategoriesLabel => DeviceCategories.Count == 0 ? "All devices" : string.Join(", ", DeviceCategories);
+    public string StatusLabel => Active ? "Active" : "Inactive";
+    public string SummaryLine =>
+        $"{Title} · {StatusLabel} · {CategoriesLabel}" +
+        (ConditionFlags.Count > 0 ? $" · flags: {string.Join(", ", ConditionFlags)}" : "");
+}
+
+public sealed class ConsentWarningListDto
+{
+    [JsonPropertyName("warnings")] public List<ConsentWarningDto> Warnings { get; set; } = new();
+}
+
+public sealed class ConsentWarningSaveResultDto
+{
+    [JsonPropertyName("warning")] public ConsentWarningDto Warning { get; set; } = new();
+}
+
 public sealed class ReservationDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
