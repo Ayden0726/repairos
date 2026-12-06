@@ -255,7 +255,7 @@ public sealed partial class ShellPage : Page
     private void PinNav_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.TogglePinCurrentNav();
-        PinNavButton.ToolTipService.SetToolTip(PinNavButton,
+        ToolTipService.SetToolTip(PinNavButton,
             ViewModel.IsCurrentNavPinned ? "Remove from favourites" : "Pin this page to favourites");
     }
 

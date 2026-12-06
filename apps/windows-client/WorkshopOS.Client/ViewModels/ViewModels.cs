@@ -978,8 +978,9 @@ public partial class LoginViewModel : ObservableObject
 
     private bool CanAuthenticate() => !Busy && !MfaChallengeActive;
 
+    // Method name MfaVerifyAsync => generated command MfaVerifyCommand (matches LoginPage XAML).
     [RelayCommand(CanExecute = nameof(CanVerifyMfa))]
-    private async Task VerifyMfaAsync()
+    private async Task MfaVerifyAsync()
     {
         if (Busy || !MfaChallengeActive || string.IsNullOrWhiteSpace(_mfaChallengeToken)) return;
         Busy = true;
