@@ -12,8 +12,38 @@ public partial class App : Application
 
     public App()
     {
-        InitializeComponent();
-        WindowsNotify.EnsureIdentity();
+        // Catch WinUI / WinRT cast crashes (e.g. ListView + string) so the process
+        // does not flash a black window and exit with no message.
+        UnhandledException += (_, e) =>
+        {
+            CrashLog.Write(e.Exception, "Application.UnhandledException");
+            e.Handled = true;
+            CrashLog.ShowFatal(
+                "Workshop OS stopped",
+                $"Workshop OS hit an error and recovered the process.\n\n{e.Exception.Message}\n\nDetails: {CrashLog.LogPath}");
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            CrashLog.Write(e.ExceptionObject as Exception, "AppDomain.UnhandledException");
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            CrashLog.Write(e.Exception, "TaskScheduler.UnobservedTaskException");
+            e.SetObserved();
+        };
+
+        try
+        {
+            InitializeComponent();
+            WindowsNotify.EnsureIdentity();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "App.InitializeComponent");
+            CrashLog.ShowFatal("Workshop OS failed to start", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}");
+            throw;
+        }
+
         var sc = new ServiceCollection();
         sc.AddSingleton<IAppSettingsStore, AppSettingsStore>();
         sc.AddSingleton<IThemeService, ThemeService>();
@@ -91,8 +121,16 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        _window.Activate();
+        try
+        {
+            _window = new MainWindow();
+            _window.Activate();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "App.OnLaunched");
+            CrashLog.ShowFatal("Workshop OS failed to open", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}");
+        }
     }
 
     public static Window? MainWindowInstance => ((App)Current)._window;

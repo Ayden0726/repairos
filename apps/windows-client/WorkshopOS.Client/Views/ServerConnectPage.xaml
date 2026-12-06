@@ -65,35 +65,40 @@
 
           <TextBlock Text="Found on this network" FontWeight="SemiBold"
                      Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}" />
-          <ListView ItemsSource="{x:Bind ViewModel.FoundServers, Mode=OneWay}"
-                    MaxHeight="140"
-                    IsItemClickEnabled="True"
-                    SelectionMode="None"
-                    ItemClick="FoundServer_Click"
-                    Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}">
-            <ListView.ItemTemplate>
+          <!-- ItemsControl (not ListView): WinUI ListView + boxed items can crash as a black screen. -->
+          <ItemsControl ItemsSource="{x:Bind ViewModel.FoundServers, Mode=OneWay}"
+                        MaxHeight="140"
+                        Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="models:ServerEntry">
-                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Padding="4,8"
-                           Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
+                <Button Content="{x:Bind Label}"
+                        Tag="{x:Bind}"
+                        Click="FoundServerButton_Click"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="0,2"
+                        Padding="10,8" />
               </DataTemplate>
-            </ListView.ItemTemplate>
-          </ListView>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
           <TextBlock Text="Recent" FontWeight="SemiBold"
                      Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}" />
-          <ListView ItemsSource="{x:Bind ViewModel.RecentServers, Mode=OneWay}"
-                    MaxHeight="120"
-                    IsItemClickEnabled="True"
-                    SelectionMode="None"
-                    ItemClick="RecentServer_Click"
-                    Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}">
-            <ListView.ItemTemplate>
+          <ItemsControl ItemsSource="{x:Bind ViewModel.RecentServers, Mode=OneWay}"
+                        MaxHeight="120"
+                        Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="models:ServerEntry">
-                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Padding="4,8"
-                           Foreground="{ThemeResource WorkshopTextPrimaryBrush}" />
+                <Button Content="{x:Bind Label}"
+                        Tag="{x:Bind}"
+                        Click="RecentServerButton_Click"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="0,2"
+                        Padding="10,8" />
               </DataTemplate>
-            </ListView.ItemTemplate>
-          </ListView>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
           <HyperlinkButton Content="Enter an address instead"
                            Command="{x:Bind ViewModel.ToggleAdvancedCommand}"

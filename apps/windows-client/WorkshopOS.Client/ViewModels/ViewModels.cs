@@ -68,7 +68,7 @@ public partial class ServerConnectViewModel : ObservableObject
 
     public async Task BootstrapAsync()
     {
-        StatusText = "Checking for your workshop…";
+        StatusText = "Checking for your workshop...";
         Error = null;
 
         if (_settings.HasServerUrl)
@@ -80,20 +80,30 @@ public partial class ServerConnectViewModel : ObservableObject
                 var probe = await ServerDiscovery.ProbeAsync(saved, TimeSpan.FromSeconds(1.5));
                 if (probe is not null)
                 {
-                    StatusText = $"Reconnecting to {probe.ShopName}…";
+                    StatusText = $"Reconnecting to {NeutralShopName(probe.ShopName)}...";
                     await ConnectToUrlAsync(probe.Url, quiet: true);
                     return;
                 }
                 StatusText = "Last server did not answer. Choose another option below.";
             }
-            catch
+            catch (Exception ex)
             {
+                CrashLog.Write(ex, "ServerConnectViewModel.BootstrapAsync");
                 StatusText = "Last server did not answer. Choose another option below.";
+                Error = FriendlyConnectError(ex);
             }
             finally { Busy = false; }
         }
 
-        _ = QuietScanAsync();
+        try
+        {
+            await QuietScanAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ServerConnectViewModel.QuietScanAsync");
+            StatusText = "Ready when you are.";
+        }
     }
 
     public async Task QuietScanAsync()

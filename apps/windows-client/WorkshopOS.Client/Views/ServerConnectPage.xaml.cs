@@ -1,6 +1,8 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using WorkshopOS.Client.Models;
+using WorkshopOS.Client.Services;
 using WorkshopOS.Client.ViewModels;
 
 namespace WorkshopOS.Client.Views;
@@ -13,35 +15,48 @@ public sealed partial class ServerConnectPage : Page
     {
         ViewModel = App.Services.GetRequiredService<ServerConnectViewModel>();
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.BootstrapAsync();
+        Loaded += OnLoaded;
     }
 
-    private async void FoundServer_Click(object sender, ItemClickEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         try
         {
-            if (e.ClickedItem is ServerEntry entry)
-                await ViewModel.ConnectToFoundAsync(entry);
-            else if (e.ClickedItem is string label)
-                await ViewModel.ConnectToFoundAsync(label);
+            await ViewModel.BootstrapAsync();
         }
         catch (Exception ex)
         {
+            CrashLog.Write(ex, "ServerConnectPage.BootstrapAsync");
+            ViewModel.Error = ex.Message;
+            ViewModel.StatusText = "Ready when you are.";
+            ViewModel.Busy = false;
+        }
+    }
+
+    private async void FoundServerButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is Button { Tag: ServerEntry entry })
+                await ViewModel.ConnectToFoundAsync(entry);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "ServerConnectPage.FoundServerButton_Click");
             ViewModel.Error = ex.Message;
         }
     }
 
-    private async void RecentServer_Click(object sender, ItemClickEventArgs e)
+    private async void RecentServerButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            if (e.ClickedItem is ServerEntry entry)
+            if (sender is Button { Tag: ServerEntry entry })
                 await ViewModel.ConnectToRecentAsync(entry.Url);
-            else if (e.ClickedItem is string url)
-                await ViewModel.ConnectToRecentAsync(url);
         }
         catch (Exception ex)
         {
+            CrashLog.Write(ex, "ServerConnectPage.RecentServerButton_Click");
             ViewModel.Error = ex.Message;
         }
     }

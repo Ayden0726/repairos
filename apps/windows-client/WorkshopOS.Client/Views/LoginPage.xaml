@@ -39,12 +39,12 @@
                       IsItemClickEnabled="True"
                       ItemClick="Staff_ItemClick">
               <ListView.ItemTemplate>
-                <DataTemplate>
+                <DataTemplate x:DataType="vm:StaffPickItem" xmlns:vm="using:WorkshopOS.Client.ViewModels">
                   <StackPanel Padding="4,8" Spacing="2">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding RoleLabel}" FontSize="12"
+                    <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind RoleLabel}" FontSize="12"
                                Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-                    <TextBlock Text="{Binding PinHint}" FontSize="11"
+                    <TextBlock Text="{x:Bind PinHint}" FontSize="11"
                                Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
                   </StackPanel>
                 </DataTemplate>
