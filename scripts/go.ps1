@@ -85,6 +85,11 @@ if (-not $SkipUpdate) {
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $bundlePath)) {
             throw "Bundle download failed. Check the URL / network and re-run."
         }
+        # Reject HTML / multipart junk (Filebin sometimes serves a page instead of the file)
+        $head = Get-Content -Path $bundlePath -TotalCount 1 -ErrorAction SilentlyContinue
+        if (-not $head -or ($head -notmatch '^# (v2|v3) git bundle')) {
+            throw "Download is not a git bundle (got HTML or junk). Re-run with a fresh -BundleUrl from the agent."
+        }
         git bundle verify $bundlePath
         if ($LASTEXITCODE -ne 0) { throw "Downloaded file is not a valid git bundle." }
 
