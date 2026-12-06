@@ -3,8 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Db } from "./db.js";
 import { jobBundle, pricePart, type PartRow } from "./readmodel.js";
-import {
-  DEFAULT_PRICING,
+import { permits, DEFAULT_PRICING,
   DEFAULT_SHOP,
   DEFAULT_SQUARE,
   HttpError,
@@ -20,8 +19,7 @@ import {
   setting,
   sha256,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 import { pushNotification } from "./shop-features.js";
 
 export const DEFAULT_SMS_TEMPLATES = {
@@ -341,7 +339,7 @@ export async function saveKnowledge(
   actor: Actor,
   input: { deviceModel: string; body: string; gotchas?: string; torqueNotes?: string },
 ) {
-  if (!can(actor.role, "users.manage") && !can(actor.role, "pricing.manage")) {
+  if (!permits(actor, "users.manage") && !permits(actor, "pricing.manage")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const existing = await one(db, `SELECT id FROM model_knowledge WHERE lower(device_model) = lower($1)`, [input.deviceModel]);
@@ -501,7 +499,7 @@ export async function reissueQuote(db: Db, actor: Actor, jobId: string) {
 }
 
 export async function cashDrift(db: Db, actor: Actor, day = brisbaneToday()) {
-  if (!can(actor.role, "reports.view") && !can(actor.role, "payments.take")) {
+  if (!permits(actor, "reports.view") && !permits(actor, "payments.take")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const start = `${day}T00:00:00.000+10:00`;
@@ -529,7 +527,7 @@ export async function cashDrift(db: Db, actor: Actor, day = brisbaneToday()) {
 export { healthDetail, exportHealthDiagnostics } from "./system-health.js";
 
 export async function exportFailover(db: Db, actor: Actor, dir: string) {
-  if (!can(actor.role, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
   const tables = [
     "users",
     "customers",
@@ -608,7 +606,7 @@ export async function getSmsTemplates(db: Db) {
 }
 
 export async function saveSmsTemplates(db: Db, actor: Actor, templates: typeof DEFAULT_SMS_TEMPLATES) {
-  if (!can(actor.role, "terms.publish") && !can(actor.role, "users.manage")) {
+  if (!permits(actor, "terms.publish") && !permits(actor, "users.manage")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   await putSetting(db, "sms_templates", templates);

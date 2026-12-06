@@ -90,6 +90,40 @@ export function effectivePermissions(baseRole: Role, overrides?: PermissionOverr
 }
 
 /**
+ * Resolve effective permissions for an employee.
+ * Order: base role → additional built-in roles → custom role templates → employee overrides.
+ * Explicit denials always win over grants at the same and earlier layers.
+ */
+export function resolveEffectivePermissions(input: {
+  baseRole: Role;
+  additionalRoles?: Role[];
+  customRoleOverrides?: PermissionOverrides[];
+  employeeOverrides?: PermissionOverrides;
+}): Permission[] {
+  const set = new Set(permissionsForRole(input.baseRole));
+  for (const role of input.additionalRoles ?? []) {
+    for (const permission of permissionsForRole(role)) set.add(permission);
+  }
+  for (const overrides of input.customRoleOverrides ?? []) {
+    for (const permission of overrides.grant ?? []) set.add(permission);
+    for (const permission of overrides.deny ?? []) set.delete(permission);
+  }
+  const employee = input.employeeOverrides;
+  for (const permission of employee?.grant ?? []) set.add(permission);
+  for (const permission of employee?.deny ?? []) set.delete(permission);
+  return ALL_PERMISSIONS.filter((permission) => set.has(permission));
+}
+
+/** True when the role (+ optional overrides) includes the permission. */
+export function hasPermission(
+  role: Role,
+  permission: Permission,
+  overrides?: PermissionOverrides,
+): boolean {
+  return effectivePermissions(role, overrides).includes(permission);
+}
+
+/**
  * Ensure an editor cannot grant permissions outside their authority or strip owner essentials.
  * Managers and other roles without users.manage never reach this — callers enforce that first.
  */

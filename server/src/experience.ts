@@ -4,8 +4,7 @@ import { waitTimeLabel } from "./board-pairing.js";
 import { createJob } from "./commands.js";
 import { jobBundle, jobMoney } from "./readmodel.js";
 import { pushNotification } from "./shop-features.js";
-import {
-  DEFAULT_SHOP,
+import { permits, DEFAULT_SHOP,
   HttpError,
   assertCan,
   audit,
@@ -18,8 +17,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 const DEFAULT_FAULT_CHIPS = [
   "Screen",
@@ -354,7 +352,7 @@ export async function mergeCustomers(db: Db, actor: Actor, keepId: string, merge
 }
 
 export async function accountingExport(db: Db, actor: Actor, fromDay?: string, toDay?: string) {
-  if (!can(actor.role, "reports.view") && actor.role !== "admin") {
+  if (!permits(actor, "reports.view") && actor.role !== "admin") {
     throw new HttpError(403, "Only the owner or an admin can export accounting.");
   }
   const from = (fromDay || brisbaneToday()).slice(0, 10);

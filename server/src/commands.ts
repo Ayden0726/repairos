@@ -25,8 +25,7 @@ import {
 } from "@workshop/domain";
 import type { Db, Row } from "./db.js";
 import { linesFor, pricePart, toLine, type PartRow } from "./readmodel.js";
-import {
-  DEFAULT_DIAGNOSTIC,
+import { permits, DEFAULT_DIAGNOSTIC,
   DEFAULT_NOTICES,
   DEFAULT_PRICING,
   DEFAULT_RETENTION,
@@ -51,8 +50,7 @@ import {
   str,
   verifyPassword,
   verifyPin,
-  brisbaneToday,
-} from "./util.js";
+  brisbaneToday, } from "./util.js";
 
 const BRIEFS = {
   intake: "I have been given the repair terms and the repair notice. This does not approve a repair.",
@@ -237,15 +235,14 @@ export async function issueSession(db: Db, user: Row) {
 
 /** Password login — accepts email or username. Alias: loginWithPassword. */
 export async function login(db: Db, emailOrUsername: string, password: string) {
-  const { findUserByLogin, touchLastLogin } = await import("./employees-v3.js");
+  const { findUserByLogin, touchLastLogin, verifyLoginPassword } = await import("./employees-v3.js");
   const user = await findUserByLogin(db, emailOrUsername);
   if (!user || num(user.active) !== 1) throw new HttpError(401, "Those details do not match an active account.");
   const status = str(user.account_status || "active");
   if (status === "disabled" || status === "locked") {
     throw new HttpError(401, "Those details do not match an active account.");
   }
-  // must_change_password accounts store the temp hash as password_hash — verify that, then force setup.
-  const ok = await verifyPassword(password, str(user.password_hash));
+  const ok = await verifyLoginPassword(user, password);
   if (!ok) throw new HttpError(401, "Those details do not match an active account.");
   await touchLastLogin(db, str(user.id));
   const { loginSessionOrMfaChallenge } = await import("./mfa-optional.js");
@@ -336,7 +333,8 @@ export async function actorFromToken(db: Db, token: string | undefined): Promise
     [sha256(token), nowIso()],
   );
   if (!row) return null;
-  return { id: str(row.id), name: str(row.name), email: str(row.email), role: str(row.role) as Actor["role"] };
+  const { actorFromUserRow } = await import("./employees-v3.js");
+  return actorFromUserRow(row);
 }
 
 export async function createUser(
@@ -2136,7 +2134,7 @@ export async function handover(db: Db, actor: Actor, jobId: string, input: { col
     if (due > 0 && input.balanceAcknowledged !== true) {
       throw new HttpError(409, "The balance is still due. Record the payment, or acknowledge the balance, before handover.");
     }
-    if (due > 0 && input.balanceAcknowledged === true && !can(actor.role, "payments.take")) {
+    if (due > 0 && input.balanceAcknowledged === true && !permits(actor, "payments.take")) {
       throw new HttpError(403, "Releasing with a balance owing needs counter or manager approval.");
     }
     if (!input.collectorName.trim()) throw new HttpError(400, "Enter who collected the device.");

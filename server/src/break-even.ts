@@ -3,7 +3,7 @@
  * Estimates only — clearly labelled; uses configured assumptions plus optional live revenue.
  */
 import type { Db } from "./db.js";
-import { HttpError, audit, can, many, num, putSetting, setting, str, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, many, num, putSetting, setting, str, type Actor } from "./util.js";
 
 export type BreakEvenAssumptions = {
   monthlyFixedCostsCents: number;
@@ -70,7 +70,7 @@ export function computeBreakEven(a: BreakEvenAssumptions) {
 }
 
 export async function breakEvenDashboard(db: Db, actor: Actor) {
-  if (actor.role !== "owner" && actor.role !== "admin" && !can(actor.role, "reports.view")) {
+  if (actor.role !== "owner" && actor.role !== "admin" && !permits(actor, "reports.view")) {
     throw new HttpError(403, "You do not have permission to view planning data.");
   }
   if (actor.role !== "owner" && actor.role !== "admin") {

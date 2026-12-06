@@ -1,8 +1,7 @@
 import { can, formatAud, resolveSellPrice } from "@workshop/domain";
 import type { Db } from "./db.js";
 import { jobBundle } from "./readmodel.js";
-import {
-  DEFAULT_PRICING,
+import { permits, DEFAULT_PRICING,
   DEFAULT_SHOP,
   HttpError,
   audit,
@@ -14,8 +13,7 @@ import {
   one,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 export async function pushNotification(
   db: Db,
@@ -233,7 +231,7 @@ export async function upsertPreset(
     estimatedMinutes: number;
   },
 ) {
-  if (!can(actor.role, "pricing.manage") && !can(actor.role, "users.manage")) {
+  if (!permits(actor, "pricing.manage") && !permits(actor, "users.manage")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const presetId = input.id ?? id();
@@ -254,7 +252,7 @@ export async function upsertPreset(
 }
 
 export async function deletePreset(db: Db, actor: Actor, presetId: string) {
-  if (!can(actor.role, "pricing.manage") && !can(actor.role, "users.manage")) {
+  if (!permits(actor, "pricing.manage") && !permits(actor, "users.manage")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const existing = await one(db, `SELECT id, device_model, repair_type FROM presets WHERE id = $1`, [presetId]);
@@ -268,7 +266,7 @@ export async function deletePreset(db: Db, actor: Actor, presetId: string) {
 }
 
 export async function cashUp(db: Db, actor: Actor, day = brisbaneToday()) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const start = `${day}T00:00:00.000+10:00`;
   const end = `${day}T23:59:59.999+10:00`;
   const payments = await many(
@@ -304,7 +302,7 @@ export async function cashUp(db: Db, actor: Actor, day = brisbaneToday()) {
 }
 
 export async function deadStock(db: Db, actor: Actor, days = 90) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const cutoff = new Date(Date.now() - days * 86400000).toISOString();
   const rows = await many(
     db,
@@ -330,7 +328,7 @@ export async function deadStock(db: Db, actor: Actor, days = 90) {
 }
 
 export async function techThroughput(db: Db, actor: Actor, days = 7) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const cutoff = new Date(Date.now() - days * 86400000).toISOString();
   const completed = await many(
     db,
@@ -368,7 +366,7 @@ export async function techThroughput(db: Db, actor: Actor, days = 7) {
 }
 
 export async function importPartsCsv(db: Db, actor: Actor, csv: string) {
-  if (!can(actor.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
   const pricing = await setting(db, "pricing", DEFAULT_PRICING);
   const lines = csv
     .split(/\r?\n/)
@@ -776,7 +774,7 @@ export async function trayMap(db: Db) {
 }
 
 export async function uncollectedCalendar(db: Db, actor: Actor) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const tasks = await many(
     db,
     `SELECT t.*, j.number, j.tray, j.status, j.brand, j.model, c.name AS customer_name, c.phone AS customer_phone

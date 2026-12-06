@@ -3,7 +3,7 @@
  * Replaces simulated quote email when credentials are present.
  */
 import type { Db } from "./db.js";
-import { HttpError, audit, can, putSetting, setting, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, putSetting, setting, type Actor } from "./util.js";
 import { assertNotTrainingBlocked } from "./training-mode.js";
 
 export type EmailProviderSettings = {
@@ -62,7 +62,7 @@ export async function saveEmailSettings(
   actor: Actor,
   patch: Partial<EmailProviderSettings> & { smtpPassword?: string; apiKey?: string },
 ) {
-  if (!can(actor.role, "users.manage") && actor.role !== "owner") {
+  if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "Only owners/admins can manage email settings.");
   }
   const stored = await setting<Stored>(db, "email_provider", DEFAULTS);

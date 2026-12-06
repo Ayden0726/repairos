@@ -7,6 +7,15 @@ import type { Db, Row } from "./db.js";
 export { can };
 export type { Permission };
 
+/** Permission check that honours Actor.permissions when present (employee overrides). */
+export function permits(
+  actor: { role: Role; permissions?: readonly Permission[] },
+  permission: Permission,
+): boolean {
+  if (actor.permissions) return actor.permissions.includes(permission);
+  return can(actor.role, permission);
+}
+
 const scryptAsync = promisify(scrypt);
 
 export class HttpError extends Error {
@@ -19,7 +28,14 @@ export class HttpError extends Error {
   }
 }
 
-export type Actor = { id: string; name: string; email: string; role: Role };
+export type Actor = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** Effective permission set (role + custom templates + employee grant/deny). */
+  permissions?: Permission[];
+};
 
 export function id(): string {
   return randomBytes(16).toString("hex");
@@ -161,7 +177,7 @@ export async function audit(
 }
 
 export function assertCan(actor: Actor, permission: Permission): void {
-  if (!can(actor.role, permission)) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, permission)) throw new HttpError(403, "You do not have permission to do that.");
 }
 
 export async function nextJobNumber(db: Db): Promise<string> {

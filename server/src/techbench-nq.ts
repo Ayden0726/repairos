@@ -11,8 +11,7 @@ import {
 } from "@workshop/domain";
 import { z } from "zod";
 import type { Db } from "./db.js";
-import {
-  HttpError,
+import { permits, HttpError,
   assertCan,
   audit,
   brisbaneToday,
@@ -24,8 +23,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 import { LABEL_REFURB, documentPdf, labelPdf } from "./pdf.js";
 
 async function bumpPartOnHand(db: Db, partId: string, delta: number, note: string, actorId: string | null) {
@@ -749,7 +747,7 @@ export async function createRefurbUnit(
   },
 ) {
   assertCan(actor, "stock.adjust");
-  if ((input.sellerName || input.sellerPhone || input.sellerNotes) && !can(actor.role, "refurb.seller.view")) {
+  if ((input.sellerName || input.sellerPhone || input.sellerNotes) && !permits(actor, "refurb.seller.view")) {
     throw new HttpError(403, "Seller details are restricted to owner/admin.");
   }
   const imei = (input.imei ?? "").trim();
@@ -907,7 +905,7 @@ export async function patchRefurbUnit(db: Db, actor: Actor, unitId: string, body
   const at = nowIso();
 
   if (body.sellerName != null || body.sellerPhone != null || body.sellerNotes != null) {
-    if (!can(actor.role, "refurb.seller.view")) {
+    if (!permits(actor, "refurb.seller.view")) {
       throw new HttpError(403, "Seller details are restricted.");
     }
   }

@@ -3,7 +3,7 @@
  */
 import { can } from "@workshop/domain";
 import type { Db } from "./db.js";
-import { many, str, type Actor } from "./util.js";
+import { permits, many, str, type Actor } from "./util.js";
 
 const LIMIT = 8;
 
@@ -59,7 +59,7 @@ export async function globalSearch(db: Db, actor: Actor, qRaw: string): Promise<
     });
   }
 
-  if (can(actor.role, "jobs.edit")) {
+  if (permits(actor, "jobs.edit")) {
     const jobRows = await many(
       db,
       `SELECT j.id, j.number, j.brand, j.model, j.imei, j.serial_number, j.status, c.name AS customer_name
@@ -87,7 +87,7 @@ export async function globalSearch(db: Db, actor: Actor, qRaw: string): Promise<
     }
   }
 
-  if (can(actor.role, "quotes.edit")) {
+  if (permits(actor, "quotes.edit")) {
     // Quotes surface via their jobs — match job number / device / customer.
     const quoteRows = await many(
       db,
@@ -123,7 +123,7 @@ export async function globalSearch(db: Db, actor: Actor, qRaw: string): Promise<
     }
   }
 
-  if (can(actor.role, "inventory.view")) {
+  if (permits(actor, "inventory.view")) {
     const partRows = await many(
       db,
       `SELECT id, sku, barcode, name, bin, on_hand, reserved

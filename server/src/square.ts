@@ -1,7 +1,6 @@
 import { can } from "@workshop/domain";
 import type { Db } from "./db.js";
-import {
-  DEFAULT_SQUARE,
+import { permits, DEFAULT_SQUARE,
   HttpError,
   audit,
   id,
@@ -12,8 +11,7 @@ import {
   setting,
   str,
   type Actor,
-  type SquareSettings,
-} from "./util.js";
+  type SquareSettings, } from "./util.js";
 
 export type SquareCredentials = SquareSettings & {
   accessToken: string;
@@ -119,7 +117,7 @@ export async function updateSquareCredentials(
     clearToken?: boolean;
   },
 ) {
-  if (!can(actor.role, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
+  if (!permits(actor, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
   const current = await getSquareCredentials(db);
   const next: SquareCredentials = {
     accountVerifiedAt: current.accountVerifiedAt,
@@ -138,7 +136,7 @@ export async function updateSquareCredentials(
 }
 
 export async function verifySquareAccount(db: Db, actor: Actor) {
-  if (!can(actor.role, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
+  if (!permits(actor, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
   const creds = await getSquareCredentials(db);
   if (!creds.accessToken) return { verified: false, reason: "Add a Square access token in Settings → Square." };
   const response = await fetch(`${squareHost(creds.environment)}/v2/locations`, {
@@ -175,7 +173,7 @@ export async function recordTerminalTested(db: Db, actor: Actor) {
 }
 
 export async function pairSquareTerminal(db: Db, actor: Actor, name: string) {
-  if (!can(actor.role, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
+  if (!permits(actor, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
   const creds = await getSquareCredentials(db);
   const at = nowIso();
 
@@ -276,7 +274,7 @@ export async function pairSquareTerminal(db: Db, actor: Actor, name: string) {
 }
 
 export async function refreshSquarePairing(db: Db, actor: Actor, codeId?: string) {
-  if (!can(actor.role, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
+  if (!permits(actor, "square.manage")) throw new HttpError(403, "You do not have permission to manage Square.");
   const creds = await getSquareCredentials(db);
   if (!creds.accessToken) throw new HttpError(409, "Add a Square access token first.");
 

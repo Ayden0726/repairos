@@ -1,14 +1,12 @@
 import { can } from "@workshop/domain";
 import type { Db } from "./db.js";
-import {
-  HttpError,
+import { permits, HttpError,
   audit,
   nowIso,
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 export type SmsIntegration = {
   provider: "generic" | "twilio";
@@ -97,7 +95,7 @@ export async function updateSmsIntegration(
   actor: Actor,
   input: Partial<SmsIntegration> & { clearKey?: boolean },
 ) {
-  if (!can(actor.role, "pricing.manage")) {
+  if (!permits(actor, "pricing.manage")) {
     throw new HttpError(403, "Only the owner or admin can change SMS keys.");
   }
   const current = await getSmsIntegration(db);
@@ -128,7 +126,7 @@ export async function updateImeiIntegration(
   actor: Actor,
   input: Partial<ImeiIntegration> & { clearKey?: boolean },
 ) {
-  if (!can(actor.role, "pricing.manage")) {
+  if (!permits(actor, "pricing.manage")) {
     throw new HttpError(403, "Only the owner or admin can change IMEI lookup keys.");
   }
   const current = await getImeiIntegration(db);

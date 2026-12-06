@@ -598,6 +598,31 @@ public sealed class BusinessModeDto
     [JsonPropertyName("modules")] public BusinessModulesDto Modules { get; set; } = new();
 }
 
+public sealed class ConsentDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("jobId")] public string JobId { get; set; } = "";
+    [JsonPropertyName("consentType")] public string ConsentType { get; set; } = "";
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("method")] public string? Method { get; set; }
+    [JsonPropertyName("hasSignature")] public bool HasSignature { get; set; }
+    [JsonPropertyName("signerName")] public string? SignerName { get; set; }
+    [JsonPropertyName("expiresAt")] public string? ExpiresAt { get; set; }
+    [JsonPropertyName("completedAt")] public string? CompletedAt { get; set; }
+    [JsonPropertyName("documentHash")] public string? DocumentHash { get; set; }
+}
+
+public sealed class ConsentListDto
+{
+    [JsonPropertyName("consents")] public List<ConsentDto> Consents { get; set; } = new();
+}
+
+public sealed class ConsentCreateResultDto
+{
+    [JsonPropertyName("consent")] public ConsentDto Consent { get; set; } = new();
+    [JsonPropertyName("signingToken")] public string SigningToken { get; set; } = "";
+}
+
 public sealed class ReservationDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";

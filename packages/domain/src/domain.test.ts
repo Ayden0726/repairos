@@ -13,6 +13,7 @@ import {
   assertPermissionOverridesAllowed,
   delegatablePermissions,
   effectivePermissions,
+  resolveEffectivePermissions,
   permissionsForRole,
   ROLE_SUMMARY,
   computeJobMoney,
@@ -240,6 +241,16 @@ describe("bench timer, access, barcodes, notices", () => {
     ).toThrow(TimerOverlapError);
     const paused = pauseTimer(started, "t1", "2026-03-01T00:10:00.000Z");
     expect(benchSeconds(paused, "job", "2026-03-01T01:00:00.000Z")).toBe(600);
+  });
+
+  it("applies employee deny overrides after grants", () => {
+    const denied = resolveEffectivePermissions({
+      baseRole: "manager",
+      employeeOverrides: { grant: ["pricing.manage"], deny: ["reports.view", "pricing.manage"] },
+    });
+    expect(denied).not.toContain("reports.view");
+    expect(denied).not.toContain("pricing.manage");
+    expect(effectivePermissions("manager", { grant: ["pricing.manage"], deny: [] })).toContain("pricing.manage");
   });
 
   it("keeps reports on owner/manager/accounts and pricing with owner/admin", () => {

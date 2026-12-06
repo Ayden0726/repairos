@@ -14,7 +14,7 @@ import {
   DEFAULT_SHOP,
   DEFAULT_SQUARE,
   HttpError,
-  can,
+  can, permits,
   many,
   nowIso,
   num,
@@ -211,7 +211,7 @@ function computeOverall(input: {
 }
 
 export async function exportHealthDiagnostics(db: Db, actor: Actor, dataDir: string) {
-  if (actor.role !== "owner" && actor.role !== "admin" && !can(actor.role, "backup.manage")) {
+  if (actor.role !== "owner" && actor.role !== "admin" && !permits(actor, "backup.manage")) {
     throw new HttpError(403, "Only owner or admin can export diagnostics.");
   }
   const detail = await healthDetail(db, dataDir);

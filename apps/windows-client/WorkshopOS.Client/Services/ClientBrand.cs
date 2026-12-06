@@ -9,9 +9,9 @@ public static class ClientBrand
     public const string PasswordVaultResource = "WorkshopOS.Client";
     public const string DefaultServerUrl = "http://127.0.0.1:4781";
     /// <summary>Keep in sync with root VERSION.json for each named release.</summary>
-    public const string Version = "3.0.0";
-    public const string Codename = "Foundation";
+    public const string Version = "3.1.0";
+    public const string Codename = "Consent & Polish";
     public static string VersionLabel => $"{Version} - {Codename}";
     /// <summary>Release notes markdown shipped with the product bundle / repo.</summary>
-    public const string ReleaseNotesRelativePath = "docs/RELEASE_NOTES_3.0.md";
+    public const string ReleaseNotesRelativePath = "docs/RELEASE_NOTES_3.1.md";
 }

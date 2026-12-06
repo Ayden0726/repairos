@@ -1,8 +1,8 @@
 {
   "product": "Workshop OS",
   "majorLine": "v3",
-  "version": "3.0.0",
-  "codename": "Foundation",
-  "released": "2026-12-04",
-  "notes": "Workshop OS 3.0 Foundation: design system, personal employees/RBAC, portal payment security, Ctrl+K search, storage locations, approvals, cash register, training mode, role home, My Profile, kanban repairs, 7-step intake, break-even, public website APIs, docs and tests."
+  "version": "3.1.0",
+  "codename": "Consent & Polish",
+  "released": "2026-12-06",
+  "notes": "Workshop OS 3.1: effective permission enforcement, temporary password expiration hardening, customer consent module (terms, warnings, QR signing website), Square Terminal consent path scaffolding, visual and workflow polish continuing from 3.0 Foundation."
 }

@@ -3,8 +3,7 @@
  */
 import { can } from "@workshop/domain";
 import type { Db } from "./db.js";
-import {
-  HttpError,
+import { permits, HttpError,
   audit,
   id,
   many,
@@ -12,8 +11,7 @@ import {
   num,
   one,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 export async function ensureApprovalsSchema(db: Db) {
   await db.exec(`
@@ -78,7 +76,7 @@ export async function createApprovalRequest(
 }
 
 export async function listPendingApprovals(db: Db, actor: Actor) {
-  if (!can(actor.role, "refunds.manage") && !can(actor.role, "users.manage") && actor.role !== "manager") {
+  if (!permits(actor, "refunds.manage") && !permits(actor, "users.manage") && actor.role !== "manager") {
     throw new HttpError(403, "You do not have permission to review approvals.");
   }
   const rows = await many(
@@ -107,7 +105,7 @@ export async function decideApproval(
   approvalId: string,
   decision: "approved" | "denied",
 ) {
-  if (!can(actor.role, "refunds.manage") && !can(actor.role, "users.manage") && actor.role !== "manager") {
+  if (!permits(actor, "refunds.manage") && !permits(actor, "users.manage") && actor.role !== "manager") {
     throw new HttpError(403, "You do not have permission to decide approvals.");
   }
   const row = await one(db, `SELECT * FROM approval_requests WHERE id = $1`, [approvalId]);

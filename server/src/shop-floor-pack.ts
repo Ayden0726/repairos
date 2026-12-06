@@ -5,8 +5,7 @@
 import { can, formatAud } from "@workshop/domain";
 import { z } from "zod";
 import type { Db } from "./db.js";
-import {
-  HttpError,
+import { permits, HttpError,
   assertCan,
   audit,
   brisbaneToday,
@@ -18,8 +17,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 import { APP_VERSION, versionLabel } from "./version.js";
 
 export type ShopFloorSettings = {
@@ -364,7 +362,7 @@ export async function dropRefurbListPrice(
   unitId: string,
   input: { listCents: number; reason?: string },
 ) {
-  if (!can(actor.role, "stock.adjust") && !can(actor.role, "reports.view")) {
+  if (!permits(actor, "stock.adjust") && !permits(actor, "reports.view")) {
     throw new HttpError(403, "You cannot change refurb list prices.");
   }
   const listCents = Math.round(Number(input.listCents));

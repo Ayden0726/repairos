@@ -5,8 +5,7 @@
 import { can, formatAud } from "@workshop/domain";
 import { z } from "zod";
 import type { Db } from "./db.js";
-import {
-  HttpError,
+import { permits, HttpError,
   assertCan,
   audit,
   brisbaneToday,
@@ -18,8 +17,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 export type RosterStation = "counter" | "bench" | "off" | "owner";
 
@@ -291,7 +289,7 @@ export async function adjustLoyalty(
   customerId: string,
   input: { points: number; note?: string; kind?: string },
 ) {
-  if (!can(actor.role, "payments.take") && !can(actor.role, "refunds.manage")) {
+  if (!permits(actor, "payments.take") && !permits(actor, "refunds.manage")) {
     throw new HttpError(403, "You cannot adjust loyalty.");
   }
   const points = Math.round(Number(input.points));

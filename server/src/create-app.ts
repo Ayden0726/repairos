@@ -341,8 +341,7 @@ import {
   statusSnapshot,
   whosNext,
 } from "./standout-features.js";
-import {
-  DEFAULT_DIAGNOSTIC,
+import { permits, DEFAULT_DIAGNOSTIC,
   DEFAULT_NOTICES,
   DEFAULT_PRICING,
   DEFAULT_RETENTION,
@@ -361,8 +360,7 @@ import {
   rejectInsecureOwnerPassword,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
@@ -424,8 +422,10 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const allowed =
       url.startsWith("/c/") ||
       url.startsWith("/s/") ||
+      url.startsWith("/consent/") ||
       url.startsWith("/p/") ||
       url.startsWith("/d/") ||
+      url.startsWith("/api/public/consent/") ||
       url.startsWith("/api/public-attachments/") ||
       url === "/api/webhooks/square" ||
       url === "/api/discovery" ||
@@ -436,6 +436,15 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       url === "/api/board/session";
     if (!allowed) return reply.code(404).send({ error: "Not found." });
   });
+
+  function escapeHtml(value: string): string {
+    return str(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
 
   function cookieValue(header: string | string[] | undefined, name: string): string | undefined {
     const raw = Array.isArray(header) ? header.join(";") : header;
@@ -727,7 +736,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/discovery/regenerate-code", async (request) => {
     const user = await actor(request);
-    if (user.role !== "owner" && !can(user.role, "users.manage")) {
+    if (user.role !== "owner" && !permits(user, "users.manage")) {
       throw new HttpError(403, "Only the owner or an admin can regenerate the pairing code.");
     }
     await regeneratePairingCode(db);
@@ -993,8 +1002,8 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     ]);
     return {
       shop,
-      pricing: can(user.role, "pricing.manage") ? pricing : { defaultLabourCents: pricing.defaultLabourCents },
-      diagnostic: can(user.role, "pricing.manage") ? diagnostic : { feeCents: diagnostic.feeCents, policy: diagnostic.policy },
+      pricing: permits(user, "pricing.manage") ? pricing : { defaultLabourCents: pricing.defaultLabourCents },
+      diagnostic: permits(user, "pricing.manage") ? diagnostic : { feeCents: diagnostic.feeCents, policy: diagnostic.policy },
       notices: {
         refurbishedPractice: notices.refurbishedPractice,
         dataLoss: DATA_LOSS_NOTICE,
@@ -1016,7 +1025,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/settings/integrations", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "pricing.manage")) {
+    if (!permits(user, "pricing.manage")) {
       throw new HttpError(403, "You do not have permission to view integrations.");
     }
     return integrationsPublicStatus(db);
@@ -1087,7 +1096,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.put("/api/settings/shop", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
     const body = z.object({ name: z.string().min(1), phone: z.string(), email: z.string(), address: z.string(), abn: z.string() }).parse(request.body);
     await putSetting(db, "shop", body);
     return { ok: true };
@@ -1095,7 +1104,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.put("/api/settings/retention", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
     const body = z.object({ photoDays: z.number().int().positive(), jobDays: z.number().int().positive(), financialDays: z.number().int().positive() }).parse(request.body);
     await putSetting(db, "retention", body);
     await audit(db, user.id, "retention.update", "settings", "retention", body);
@@ -1134,7 +1143,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/settings/refurb-rules", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
     const { getRefurbRules } = await import("./techbench-nq.js");
     return getRefurbRules(db);
   });
@@ -1223,7 +1232,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
       builtin: true,
       editable: false,
     }));
-    const canManage = can(user.role, "users.manage") || user.role === "owner";
+    const canManage = permits(user, "users.manage") || user.role === "owner";
     if (!canManage) return { roles, customRoles: [], delegatablePermissions: [] as string[] };
     const custom = await import("./custom-roles.js");
     const { customRoles } = await custom.listCustomRoles(db, user);
@@ -1284,7 +1293,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/users", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "users.manage") && user.role !== "owner") throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "users.manage") && user.role !== "owner") throw new HttpError(403, "You do not have permission to do that.");
     return {
       users: await many(
         db,
@@ -1887,7 +1896,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/reports/quotes", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "reports.view") && !can(user.role, "pricing.manage")) {
+    if (!permits(user, "reports.view") && !permits(user, "pricing.manage")) {
       throw new HttpError(403, "You do not have permission to do that.");
     }
     const q = request.query as { from?: string; to?: string };
@@ -1898,7 +1907,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/reports/quotes.csv", async (request, reply) => {
     const user = await actor(request);
-    if (!can(user.role, "reports.view") && !can(user.role, "pricing.manage")) {
+    if (!permits(user, "reports.view") && !permits(user, "pricing.manage")) {
       throw new HttpError(403, "You do not have permission to do that.");
     }
     const q = request.query as { from?: string; to?: string };
@@ -2283,7 +2292,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/jobs/:id/payments/diagnostic", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ amountCents: z.number().int().positive(), method: z.enum(["cash", "manual_terminal", "bank"]) }).parse(request.body);
     return takeDiagnostic(db, user, params.id, body.amountCents, body.method, keyOf(request));
@@ -2291,7 +2300,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/invoices/:id/terminal", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "payments.take")) throw new HttpError(403, "You do not have permission to do that.");
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ deviceId: z.string().nullish() }).parse(request.body ?? {});
     return createTerminalCheckout(db, user, { invoiceId: params.id, kind: "repair", deviceId: body.deviceId }, keyOf(request));
@@ -2651,7 +2660,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.post("/api/parts", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const body = z
       .object({
         sku: z.string().nullish(),
@@ -2669,7 +2678,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         gstTreatment: z.enum(["inclusive", "free", "out_of_scope"]).optional(),
       })
       .parse(request.body);
-    if (body.manualSellCents != null && !can(user.role, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
+    if (body.manualSellCents != null && !permits(user, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
     let sku = (body.sku ?? "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
     if (!sku) {
       try {
@@ -2708,7 +2717,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.patch("/api/parts/:id", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
       .object({
@@ -2721,7 +2730,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
         gstTreatment: z.enum(["inclusive", "free", "out_of_scope"]).optional(),
       })
       .parse(request.body);
-    if (body.manualSellCents != null && !can(user.role, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
+    if (body.manualSellCents != null && !permits(user, "manualSell.authorise")) throw new HttpError(403, "An owner or admin has to authorise a manual selling price.");
     const part = await one<PartRow>(db, `SELECT * FROM parts WHERE id = $1`, [params.id]);
     if (!part) throw new HttpError(404, "Part not found.");
     await db.query(
@@ -2897,21 +2906,21 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/uncollected/reviews", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
     await refreshQldTasks(db);
     return { tasks: await many(db, `SELECT t.*, j.number, j.tray, j.status FROM qld_tasks t JOIN jobs j ON j.id = t.job_id ORDER BY t.review_on`) };
   });
 
   app.get("/api/reports/profit", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
     const query = request.query as { from?: string; to?: string };
     return profitReport(db, query.from ?? "2000-01-01T00:00:00.000Z", query.to ?? "2100-01-01T00:00:00.000Z");
   });
 
   app.post("/api/expenses", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "expenses.manage")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "expenses.manage")) throw new HttpError(403, "You do not have permission to do that.");
     const body = z.object({ category: z.string().min(1), spentOn: z.string(), amountCents: z.number().int(), note: z.string().nullish() }).parse(request.body);
     const expenseId = id();
     await db.query(`INSERT INTO expenses(id, category, spent_on, amount_cents, note, created_at) VALUES ($1,$2,$3,$4,$5,$6)`, [expenseId, body.category, body.spentOn, body.amountCents, body.note ?? "", nowIso()]);
@@ -2920,7 +2929,7 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
 
   app.get("/api/expenses", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "expenses.manage") && !can(user.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "expenses.manage") && !permits(user, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
     return { expenses: await many(db, `SELECT * FROM expenses ORDER BY spent_on DESC`) };
   });
 
@@ -3526,7 +3535,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.get("/api/inventory/reorder-suggestions", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "inventory.view") && !can(user.role, "stock.adjust")) {
+    if (!permits(user, "inventory.view") && !permits(user, "stock.adjust")) {
       throw new HttpError(403, "You do not have permission to view reorder suggestions.");
     }
     const q = request.query as { days?: string; limit?: string };
@@ -3546,7 +3555,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.post("/api/storage-locations", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const locs = await import("./inventory-locations.js");
     const body = z
       .object({
@@ -3568,7 +3577,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.patch("/api/storage-locations/:id", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const locs = await import("./inventory-locations.js");
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z
@@ -3592,7 +3601,7 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
 
   app.post("/api/parts/:id/location", async (request) => {
     const user = await actor(request);
-    if (!can(user.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+    if (!permits(user, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
     const locs = await import("./inventory-locations.js");
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ locationId: z.string().nullable() }).parse(request.body);
@@ -4156,6 +4165,164 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ decision: z.enum(["approved", "denied"]) }).parse(request.body ?? {});
     return decideApproval(db, user, params.id, body.decision);
+  });
+
+  app.get("/api/consent/terms", async (request) => {
+    const user = await actor(request);
+    const { listConsentTerms } = await import("./consent.js");
+    return listConsentTerms(db, user);
+  });
+
+  app.get("/api/consent/warnings", async (request) => {
+    const user = await actor(request);
+    const { listConsentWarnings } = await import("./consent.js");
+    return listConsentWarnings(db, user);
+  });
+
+  app.get("/api/jobs/:id/consents", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const { listJobConsents } = await import("./consent.js");
+    return listJobConsents(db, user, params.id);
+  });
+
+  app.post("/api/jobs/:id/consents", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const body = z
+      .object({
+        consentType: z.enum([
+          "intake",
+          "diagnostic",
+          "repair_authorisation",
+          "revised_scope",
+          "additional_charges",
+          "collection",
+          "custom",
+        ]),
+        method: z.enum(["square_terminal", "qr_web", "local_pad", "customer_display"]).optional(),
+        quoteId: z.string().optional(),
+        signerName: z.string().optional(),
+        deviceCategory: z.string().optional(),
+        conditionFlags: z.array(z.string()).optional(),
+        expiresInHours: z.number().int().min(1).max(168).optional(),
+      })
+      .parse(request.body ?? {});
+    const { createConsentRequest } = await import("./consent.js");
+    return createConsentRequest(db, user, { jobId: params.id, ...body });
+  });
+
+  app.post("/api/consents/:id/cancel", async (request) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const { cancelConsentRequest } = await import("./consent.js");
+    return cancelConsentRequest(db, user, params.id);
+  });
+
+  app.get("/api/public/consent/:token", async (request) => {
+    const params = z.object({ token: z.string().min(10) }).parse(request.params);
+    const { getPublicConsentByToken } = await import("./consent.js");
+    return getPublicConsentByToken(db, params.token);
+  });
+
+  app.post("/api/public/consent/:token/sign", async (request) => {
+    const params = z.object({ token: z.string().min(10) }).parse(request.params);
+    const body = z
+      .object({
+        signerName: z.string().min(2),
+        signatureImage: z.string().min(32),
+        acknowledgements: z.array(z.string()).optional(),
+      })
+      .parse(request.body ?? {});
+    const { submitPublicConsentSignature } = await import("./consent.js");
+    return submitPublicConsentSignature(db, params.token, body);
+  });
+
+  app.get("/consent/:token", async (request, reply) => {
+    const params = z.object({ token: z.string().min(10) }).parse(request.params);
+    const { getPublicConsentByToken } = await import("./consent.js");
+    try {
+      const payload = await getPublicConsentByToken(db, params.token);
+      const doc = payload.document as {
+        jobNumber?: string;
+        device?: string;
+        fault?: string;
+        terms?: { title?: string; body?: string; legalReviewNote?: string };
+        warnings?: Array<{ id: string; title: string; description: string; requireAck?: boolean }>;
+      };
+      const warningsHtml = (doc.warnings ?? [])
+        .map(
+          (w) =>
+            `<label class="ack"><input type="checkbox" name="ack" value="${escapeHtml(w.id)}" /> <strong>${escapeHtml(w.title)}</strong><br/><span>${escapeHtml(w.description)}</span></label>`,
+        )
+        .join("\n");
+      const html = `<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Repair consent · TechBench NQ</title>
+<style>
+body{font-family:Segoe UI,system-ui,sans-serif;background:#10151C;color:#E8EDF4;margin:0;padding:16px}
+.card{background:#19212B;border:1px solid #293443;border-radius:12px;padding:16px;max-width:640px;margin:0 auto}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:16px;margin:18px 0 8px;color:#F08460}
+p,li,span{font-size:14px;color:#94A3B8;line-height:1.45}
+.ack{display:block;background:#222C37;border-radius:10px;padding:12px;margin:8px 0;color:#E8EDF4}
+canvas{width:100%;height:180px;background:#fff;border-radius:8px;touch-action:none}
+button{min-height:44px;border:0;border-radius:10px;padding:10px 16px;font-size:15px;margin-right:8px;margin-top:10px}
+.primary{background:#F08460;color:#10151C;font-weight:600}
+.secondary{background:#222C37;color:#E8EDF4}
+.err{color:#EF4444;margin-top:8px}
+.note{font-size:12px;color:#94A3B8}
+</style></head><body>
+<div class="card">
+  <h1>Repair consent</h1>
+  <p>Ticket ${escapeHtml(doc.jobNumber || "")} · ${escapeHtml(doc.device || "")}</p>
+  <p>${escapeHtml(doc.fault || "")}</p>
+  <h2>${escapeHtml(doc.terms?.title || "Terms")}</h2>
+  <pre style="white-space:pre-wrap;font-size:13px;color:#E8EDF4;background:#222C37;padding:12px;border-radius:8px">${escapeHtml(doc.terms?.body || payload.termsBody)}</pre>
+  <p class="note">${escapeHtml(doc.terms?.legalReviewNote || "")}</p>
+  <h2>Warnings</h2>
+  <form id="f">${warningsHtml}
+  <h2>Your name</h2>
+  <input id="name" required style="width:100%;min-height:40px;border-radius:8px;border:1px solid #293443;background:#10151C;color:#E8EDF4;padding:8px"/>
+  <h2>Signature</h2>
+  <canvas id="pad" width="600" height="180"></canvas>
+  <div>
+    <button type="button" class="secondary" id="clear">Clear signature</button>
+    <button type="submit" class="primary">Submit consent</button>
+  </div>
+  <p class="err" id="err"></p>
+  <p class="note">Secure link · expires ${escapeHtml(payload.expiresAt)}</p>
+  </form>
+</div>
+<script>
+const c=document.getElementById('pad'),x=c.getContext('2d');let drawing=false,last=null;x.strokeStyle='#111';x.lineWidth=2;x.lineCap='round';
+function pos(e){const r=c.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return{x:(t.clientX-r.left)*c.width/r.width,y:(t.clientY-r.top)*c.height/r.height}}
+function start(e){drawing=true;last=pos(e);e.preventDefault()}
+function move(e){if(!drawing)return;const p=pos(e);x.beginPath();x.moveTo(last.x,last.y);x.lineTo(p.x,p.y);x.stroke();last=p;e.preventDefault()}
+function end(){drawing=false}
+c.addEventListener('mousedown',start);c.addEventListener('mousemove',move);window.addEventListener('mouseup',end);
+c.addEventListener('touchstart',start,{passive:false});c.addEventListener('touchmove',move,{passive:false});c.addEventListener('touchend',end);
+document.getElementById('clear').onclick=()=>x.clearRect(0,0,c.width,c.height);
+document.getElementById('f').onsubmit=async(e)=>{
+  e.preventDefault();
+  const err=document.getElementById('err');err.textContent='';
+  const blank=document.createElement('canvas');blank.width=c.width;blank.height=c.height;
+  if(c.toDataURL()===blank.toDataURL()){err.textContent='Please sign before submitting.';return}
+  const acknowledgements=[...document.querySelectorAll('input[name=ack]:checked')].map(i=>i.value);
+  const required=[...document.querySelectorAll('input[name=ack]')];
+  if(required.some(i=>!i.checked)){err.textContent='Acknowledge every listed warning.';return}
+  const res=await fetch('/api/public/consent/${params.token}/sign',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({signerName:document.getElementById('name').value,signatureImage:c.toDataURL('image/png'),acknowledgements})});
+  const json=await res.json().catch(()=>({}));
+  if(!res.ok){err.textContent=json.error||'Could not submit consent.';return}
+  document.querySelector('.card').innerHTML='<h1>Consent received</h1><p>Thank you. You can hand the device back to the workshop.</p>';
+};
+</script></body></html>`;
+      return reply.type("text/html").send(html);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return reply.code(error.status).type("text/html").send(`<!doctype html><html><body style="font-family:sans-serif;background:#10151C;color:#E8EDF4;padding:24px"><h1>Consent link unavailable</h1><p>${escapeHtml(error.message)}</p></body></html>`);
+      }
+      throw error;
+    }
   });
 
   app.get("/api/business-mode", async (request) => {

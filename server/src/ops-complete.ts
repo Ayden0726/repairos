@@ -11,8 +11,7 @@ import { createBackup, approveQuote, declineQuote } from "./commands.js";
 import { documentPdf } from "./pdf.js";
 import { getSmsIntegration } from "./integrations.js";
 import { runUncollectedStep, uncollectedLadder } from "./bench-pack.js";
-import {
-  HttpError,
+import { permits, HttpError,
   audit,
   brisbaneToday,
   id,
@@ -26,8 +25,7 @@ import {
   sha256,
   str,
   DEFAULT_SHOP,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 function addDays(isoDate: string, days: number) {
   const d = new Date(`${isoDate}T12:00:00+10:00`);
@@ -151,7 +149,7 @@ export async function getLadderAuto(db: Db) {
 }
 
 export async function setLadderAuto(db: Db, actor: Actor, enabled: boolean) {
-  if (!can(actor.role, "users.manage") && !can(actor.role, "reports.view")) {
+  if (!permits(actor, "users.manage") && !permits(actor, "reports.view")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const cur = await getLadderAuto(db);
@@ -292,7 +290,7 @@ export async function partsExpectedDigest(db: Db) {
 /* ─── Commission ─────────────────────────────────────────────────────── */
 
 export async function commissionReport(db: Db, actor: Actor, from: string, to: string) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const defaults = (await setting(db, "commission_defaults", { rateBps: 500, labourOnly: false })) as {
     rateBps: number;
     labourOnly: boolean;
@@ -356,7 +354,7 @@ export async function commissionReport(db: Db, actor: Actor, from: string, to: s
 }
 
 export async function setUserCommission(db: Db, actor: Actor, userId: string, commissionBps: number) {
-  if (!can(actor.role, "users.manage")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "users.manage")) throw new HttpError(403, "You do not have permission to do that.");
   const user = await one(db, `SELECT id FROM users WHERE id = $1`, [userId]);
   if (!user) throw new HttpError(404, "User not found.");
   await db.query(`UPDATE users SET commission_bps = $2 WHERE id = $1`, [userId, Math.max(0, Math.min(5000, commissionBps))]);
@@ -546,7 +544,7 @@ export async function portalDecline(db: Db, token: string) {
 
 /** Staff confirms a pending portal deposit after verifying funds (cash/transfer). */
 export async function confirmPendingDeposit(db: Db, actor: Actor, paymentId: string) {
-  if (!can(actor.role, "payments.take")) throw new HttpError(403, "You do not have permission to confirm payments.");
+  if (!permits(actor, "payments.take")) throw new HttpError(403, "You do not have permission to confirm payments.");
   const row = await one(db, `SELECT * FROM payments WHERE id = $1`, [paymentId]);
   if (!row) throw new HttpError(404, "Payment not found.");
   if (str(row.status) === "confirmed") return { ok: true, paymentId, status: "confirmed", already: true };
@@ -644,7 +642,7 @@ export async function setBackupSchedule(
   actor: Actor,
   input: { enabled?: boolean; everyHours?: number; copyToPath?: string },
 ) {
-  if (!can(actor.role, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "backup.manage")) throw new HttpError(403, "You do not have permission to do that.");
   const cur = await getBackupSchedule(db);
   const next = {
     enabled: input.enabled ?? cur.enabled,
@@ -705,13 +703,13 @@ export async function downloadBackup(db: Db, backupId: string) {
 /* ─── Multi-shop depth ───────────────────────────────────────────────── */
 
 export async function assignUserShop(db: Db, actor: Actor, userId: string, shopId: string | null) {
-  if (!can(actor.role, "users.manage")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "users.manage")) throw new HttpError(403, "You do not have permission to do that.");
   await db.query(`UPDATE users SET shop_id = $2 WHERE id = $1`, [userId, shopId]);
   return { ok: true, shopId };
 }
 
 export async function setPartShop(db: Db, actor: Actor, partId: string, shopId: string | null) {
-  if (!can(actor.role, "stock.adjust") && !can(actor.role, "pricing.manage")) {
+  if (!permits(actor, "stock.adjust") && !permits(actor, "pricing.manage")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const part = await one(db, `SELECT id FROM parts WHERE id = $1`, [partId]);
@@ -859,7 +857,7 @@ export async function resolvePartRma(
 /* ─── Weekly revenue report ──────────────────────────────────────────── */
 
 export async function weeklyRevenueReport(db: Db, actor: Actor, days = 7) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const to = brisbaneToday();
   const from = addDays(to, -Math.max(1, days) + 1);
   const payments = await many(
@@ -920,7 +918,7 @@ export async function getTour(db: Db) {
 }
 
 export async function seedDemoShop(db: Db, actor: Actor) {
-  if (!can(actor.role, "users.manage") && actor.role !== "owner") {
+  if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "Only the owner/admin can seed the demo shop.");
   }
   const stamp = Date.now().toString(36).slice(-4).toUpperCase();

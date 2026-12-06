@@ -2,7 +2,12 @@
  * Workshop OS 3.0 — personal employee accounts foundation.
  */
 import { randomBytes } from "node:crypto";
-import type { Role } from "@workshop/domain";
+import {
+  parsePermissionOverrides,
+  resolveEffectivePermissions,
+  type Permission,
+  type Role,
+} from "@workshop/domain";
 import type { Db, Row } from "./db.js";
 import {
   HttpError,
@@ -187,6 +192,45 @@ export function assertNotMustChangePassword(user: { must_change_password?: unkno
   }
 }
 
+/** Build an Actor with effective permissions (role + employee grant/deny overrides). */
+export function actorFromUserRow(row: Row): Actor {
+  const role = str(row.role) as Role;
+  const overrides = parsePermissionOverrides(parseJsonObject(row.permission_overrides_json));
+  const permissions: Permission[] =
+    role === "owner"
+      ? resolveEffectivePermissions({ baseRole: "owner" })
+      : resolveEffectivePermissions({ baseRole: role, employeeOverrides: overrides });
+  return {
+    id: str(row.id),
+    name: str(row.name) || str(row.display_name),
+    email: str(row.email),
+    role,
+    permissions,
+  };
+}
+
+function tempPasswordStillValid(user: Row): boolean {
+  const expiresRaw = user.temp_password_expires_at;
+  if (expiresRaw == null || str(expiresRaw) === "") return false;
+  const expiresAt = Date.parse(str(expiresRaw));
+  return !Number.isNaN(expiresAt) && expiresAt > Date.now();
+}
+
+/**
+ * Verify login password.
+ * While must_change_password is set, only the temporary password (with expiration) is accepted —
+ * never a permanent hash, and never an expired temp even if it was mirrored into password_hash historically.
+ */
+export async function verifyLoginPassword(user: Row, password: string): Promise<boolean> {
+  const mustChange = num(user.must_change_password) === 1;
+  if (mustChange) {
+    if (!user.temp_password_hash || !tempPasswordStillValid(user)) return false;
+    return verifyPassword(password, str(user.temp_password_hash));
+  }
+  if (!user.password_hash) return false;
+  return verifyPassword(password, str(user.password_hash));
+}
+
 async function nextEmployeeNumber(db: Db): Promise<string> {
   const row = await one<{ n: number }>(
     db,
@@ -274,6 +318,8 @@ export async function createEmployee(db: Db, actor: Actor, input: CreateEmployee
 
   const temporaryPassword = generateTempPassword();
   const tempHash = await hashPassword(temporaryPassword);
+  // Keep password_hash unusable until setup completes so expired temps cannot authenticate via primary hash.
+  const unusablePasswordHash = await hashPassword(randomBytes(32).toString("hex"));
   const userId = id();
   const created = nowIso();
   const expires = expiresInHours(24);
@@ -298,7 +344,7 @@ export async function createEmployee(db: Db, actor: Actor, input: CreateEmployee
       userId,
       displayName,
       email,
-      tempHash,
+      unusablePasswordHash,
       role,
       created,
       firstName,
@@ -334,17 +380,18 @@ export async function resetEmployeePassword(db: Db, actor: Actor, userId: string
 
   const temporaryPassword = generateTempPassword();
   const tempHash = await hashPassword(temporaryPassword);
+  const unusablePasswordHash = await hashPassword(randomBytes(32).toString("hex"));
   const expires = expiresInHours(24);
 
   await db.query(
     `UPDATE users SET
       password_hash = $2,
-      temp_password_hash = $2,
-      temp_password_expires_at = $3,
+      temp_password_hash = $3,
+      temp_password_expires_at = $4,
       must_change_password = 1,
       pin_hash = NULL
      WHERE id = $1`,
-    [userId, tempHash, expires],
+    [userId, unusablePasswordHash, tempHash, expires],
   );
   await db.query(`UPDATE sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL`, [userId, nowIso()]);
   await audit(db, actor.id, "employee.reset_password", "user", userId, { mustChangePassword: true });
@@ -373,15 +420,16 @@ export async function completePasswordSetup(
   const mustChange = num(user.must_change_password) === 1;
   const current = str(currentTempOrPassword);
   if (current) {
-    const okPrimary = await verifyPassword(current, str(user.password_hash));
-    let okTemp = false;
-    if (!okPrimary && user.temp_password_hash) {
-      const expiresAt = user.temp_password_expires_at ? Date.parse(str(user.temp_password_expires_at)) : NaN;
-      if (!Number.isNaN(expiresAt) && expiresAt > Date.now()) {
-        okTemp = await verifyPassword(current, str(user.temp_password_hash));
+    if (mustChange) {
+      if (!user.temp_password_hash || !tempPasswordStillValid(user)) {
+        throw new HttpError(401, "Temporary password expired. Ask an owner to reset it.");
       }
+      const okTemp = await verifyPassword(current, str(user.temp_password_hash));
+      if (!okTemp) throw new HttpError(401, "Current password is incorrect.");
+    } else {
+      const okPrimary = await verifyPassword(current, str(user.password_hash));
+      if (!okPrimary) throw new HttpError(401, "Current password is incorrect.");
     }
-    if (!okPrimary && !okTemp) throw new HttpError(401, "Current password is incorrect.");
   } else if (!mustChange) {
     // Session-only setup is allowed only while forced must_change_password is set
     // (caller already authenticated with the temporary password).

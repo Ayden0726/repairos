@@ -6,8 +6,7 @@ import type { Db } from "./db.js";
 import { createJob } from "./commands.js";
 import { dayAgenda } from "./experience.js";
 import { pricePart, type PartRow } from "./readmodel.js";
-import {
-  DEFAULT_SHOP,
+import { permits, DEFAULT_SHOP,
   HttpError,
   assertCan,
   audit,
@@ -20,8 +19,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 const DEFAULT_CHECKLIST_TEMPLATES: Record<string, { phase: string; label: string }[]> = {
   screen: [
@@ -459,7 +457,7 @@ export async function saveSupplier(
   actor: Actor,
   input: { name: string; phone?: string; email?: string; notes?: string },
 ) {
-  if (!can(actor.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
   const name = input.name.trim();
   if (!name) throw new HttpError(400, "Supplier name is required.");
   const stored = ((await setting(db, "suppliers", [])) as { name: string; phone?: string; email?: string; notes?: string }[]).filter(
@@ -472,7 +470,7 @@ export async function saveSupplier(
 }
 
 export async function deadStockReport(db: Db, actor: Actor, days = 90) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const since = new Date(Date.now() - days * 86400000).toISOString();
   const rows = await many(
     db,
@@ -505,7 +503,7 @@ export async function deadStockReport(db: Db, actor: Actor, days = 90) {
 }
 
 export async function startStocktake(db: Db, actor: Actor) {
-  if (!can(actor.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
   const sessionId = id();
   const at = nowIso();
   const parts = await many(db, `SELECT id, sku, name, bin, on_hand FROM parts WHERE active = 1 ORDER BY bin, name`);
@@ -537,7 +535,7 @@ export async function getActiveStocktake(db: Db) {
 }
 
 export async function recordStocktakeCount(db: Db, actor: Actor, sessionId: string, partId: string, countedQty: number) {
-  if (!can(actor.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
   const session = (await setting(db, `stocktake:${sessionId}`, null)) as {
     id: string;
     parts: { id: string; systemQty: number; countedQty: number | null }[];
@@ -552,7 +550,7 @@ export async function recordStocktakeCount(db: Db, actor: Actor, sessionId: stri
 }
 
 export async function applyStocktake(db: Db, actor: Actor, sessionId: string) {
-  if (!can(actor.role, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "stock.adjust")) throw new HttpError(403, "You do not have permission to do that.");
   const session = (await setting(db, `stocktake:${sessionId}`, null)) as {
     id: string;
     parts: { id: string; systemQty: number; countedQty: number | null }[];

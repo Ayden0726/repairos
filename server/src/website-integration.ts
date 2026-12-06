@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Db } from "./db.js";
-import { HttpError, audit, can, putSetting, setting, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, putSetting, setting, type Actor } from "./util.js";
 
 export type WebsiteIntegrationSettings = {
   enabled: boolean;
@@ -58,7 +58,7 @@ export async function saveWebsiteIntegration(
   actor: Actor,
   patch: Partial<WebsiteIntegrationSettings> & { rotateToken?: boolean; rotateWebhookSecret?: boolean },
 ) {
-  if (!can(actor.role, "users.manage") && actor.role !== "owner") {
+  if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "Only owners/admins can manage website integration.");
   }
   const stored = await setting<Stored>(db, "website_integration", DEFAULTS);

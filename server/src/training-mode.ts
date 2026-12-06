@@ -1,5 +1,5 @@
 import type { Db } from "./db.js";
-import { HttpError, audit, can, putSetting, setting, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, putSetting, setting, type Actor } from "./util.js";
 
 export type TrainingModeSettings = {
   enabled: boolean;
@@ -22,7 +22,7 @@ export async function getTrainingMode(db: Db): Promise<TrainingModeSettings> {
 }
 
 export async function saveTrainingMode(db: Db, actor: Actor, patch: Partial<TrainingModeSettings>) {
-  if (!can(actor.role, "users.manage") && actor.role !== "owner") {
+  if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "Only owners/admins can change training mode.");
   }
   const current = await getTrainingMode(db);

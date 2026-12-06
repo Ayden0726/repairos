@@ -1074,6 +1074,29 @@ public sealed class ApiClient
     public Task<BusinessModeDto> SaveBusinessModeWithModulesAsync(string operatingMode, object modules) =>
         PutAsync<BusinessModeDto>("/api/business-mode", new { operatingMode, modules });
 
+    public Task<ConsentListDto> GetJobConsentsAsync(string jobId) =>
+        GetAsync<ConsentListDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/consents");
+
+    public Task<ConsentCreateResultDto> CreateJobConsentAsync(
+        string jobId,
+        string consentType,
+        string? method = "qr_web",
+        string? deviceCategory = null,
+        IEnumerable<string>? conditionFlags = null) =>
+        PostAsync<ConsentCreateResultDto>($"/api/jobs/{Uri.EscapeDataString(jobId)}/consents", new
+        {
+            consentType,
+            method,
+            deviceCategory,
+            conditionFlags = conditionFlags?.ToArray(),
+        });
+
+    public Task CancelConsentAsync(string consentId) =>
+        PostAsync($"/api/consents/{Uri.EscapeDataString(consentId)}/cancel", new { });
+
+    public string ConsentSigningPageUrl(string signingToken) =>
+        $"{BaseUrl.TrimEnd('/')}/consent/{Uri.EscapeDataString(signingToken)}";
+
     public Task ConfirmPendingDepositAsync(string paymentId) =>
         PostAsync($"/api/payments/{Uri.EscapeDataString(paymentId)}/confirm-deposit", new { });
 

@@ -2,7 +2,7 @@
  * Configurable retention policies — never auto-delete required financial/warranty/audit records.
  */
 import type { Db } from "./db.js";
-import { HttpError, audit, can, putSetting, setting, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, putSetting, setting, type Actor } from "./util.js";
 
 export type RetentionPolicy = {
   customerInactiveYears: number;
@@ -25,7 +25,7 @@ export async function getRetentionPolicy(db: Db): Promise<RetentionPolicy> {
 }
 
 export async function saveRetentionPolicy(db: Db, actor: Actor, patch: Partial<RetentionPolicy>) {
-  if (actor.role !== "owner" && !can(actor.role, "users.manage")) {
+  if (actor.role !== "owner" && !permits(actor, "users.manage")) {
     throw new HttpError(403, "Only owners can edit retention policy.");
   }
   const next = { ...(await getRetentionPolicy(db)), ...patch };

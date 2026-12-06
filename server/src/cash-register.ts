@@ -2,7 +2,7 @@
  * Workshop OS 3.0 — optional cash register / till reconciliation.
  */
 import type { Db } from "./db.js";
-import { HttpError, audit, can, id, many, nowIso, num, one, putSetting, setting, str, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, id, many, nowIso, num, one, putSetting, setting, str, type Actor } from "./util.js";
 
 export type CashRegisterSettings = {
   required: boolean;
@@ -57,7 +57,7 @@ export async function getCashRegisterSettings(db: Db): Promise<CashRegisterSetti
 }
 
 export async function saveCashRegisterSettings(db: Db, actor: Actor, patch: Partial<CashRegisterSettings>) {
-  if (!can(actor.role, "users.manage") && actor.role !== "owner") {
+  if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "Only owners can change cash register settings.");
   }
   const next = { ...(await getCashRegisterSettings(db)), ...patch };
@@ -97,7 +97,7 @@ export async function openCashSession(
   actor: Actor,
   input: { openingFloatCents: number; locationId?: string | null; notes?: string },
 ) {
-  if (!can(actor.role, "payments.take") && !can(actor.role, "pos.sell")) {
+  if (!permits(actor, "payments.take") && !permits(actor, "pos.sell")) {
     throw new HttpError(403, "You do not have permission to open the till.");
   }
   const existing = await getOpenCashSession(db, input.locationId ?? null);
@@ -151,7 +151,7 @@ export async function closeCashSession(
   actor: Actor,
   input: { countedCents: number; notes?: string },
 ) {
-  if (!can(actor.role, "payments.take") && !can(actor.role, "reports.view")) {
+  if (!permits(actor, "payments.take") && !permits(actor, "reports.view")) {
     throw new HttpError(403, "You do not have permission to close the till.");
   }
   const session = await getOpenCashSession(db);

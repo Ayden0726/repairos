@@ -1,5 +1,5 @@
 import type { Db } from "./db.js";
-import { HttpError, audit, can, putSetting, setting, type Actor } from "./util.js";
+import { HttpError, audit, can, permits, putSetting, setting, type Actor } from "./util.js";
 
 export type OperatingMode = "home_workshop" | "small_shop" | "retail" | "multi_location";
 
@@ -70,7 +70,7 @@ export async function saveBusinessMode(
   actor: Actor,
   input: { operatingMode?: OperatingMode; modules?: Partial<BusinessModules> },
 ) {
-  if (!can(actor.role, "users.manage") && actor.role !== "owner") {
+  if (!permits(actor, "users.manage") && actor.role !== "owner") {
     throw new HttpError(403, "You do not have permission to change operating mode.");
   }
   const current = await getBusinessMode(db);

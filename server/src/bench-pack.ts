@@ -6,8 +6,7 @@
 import { can, formatAud } from "@workshop/domain";
 import type { Db } from "./db.js";
 import { sendJobSms } from "./commands.js";
-import {
-  HttpError,
+import { permits, HttpError,
   audit,
   brisbaneToday,
   id,
@@ -18,8 +17,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 export type ExpressLane = {
   id: string;
@@ -157,7 +155,7 @@ export async function saveCounterScripts(
   actor: Actor,
   scripts: { id?: string; title: string; body: string }[],
 ) {
-  if (!can(actor.role, "users.manage") && !can(actor.role, "pricing.manage")) {
+  if (!permits(actor, "users.manage") && !permits(actor, "pricing.manage")) {
     throw new HttpError(403, "You do not have permission to do that.");
   }
   const cleaned = scripts
@@ -180,7 +178,7 @@ export async function listShopSites(db: Db) {
 }
 
 export async function saveShopSites(db: Db, actor: Actor, shops: ShopSite[]) {
-  if (!can(actor.role, "users.manage")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "users.manage")) throw new HttpError(403, "You do not have permission to do that.");
   const cleaned = shops
     .map((s) => ({
       id: s.id?.trim() || id(),
@@ -448,7 +446,7 @@ export async function photoCompare(db: Db, jobId: string) {
 }
 
 export async function referralReport(db: Db, actor: Actor, days = 7) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const since = addDays(brisbaneToday(), -Math.max(1, days));
   const rows = await many(
     db,

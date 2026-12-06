@@ -6,8 +6,7 @@ import { can, formatAud } from "@workshop/domain";
 import type { Db } from "./db.js";
 import { deliverTerms, sendJobSms } from "./commands.js";
 import { cashUp } from "./shop-features.js";
-import {
-  HttpError,
+import { permits, HttpError,
   audit,
   brisbaneToday,
   id,
@@ -18,8 +17,7 @@ import {
   putSetting,
   setting,
   str,
-  type Actor,
-} from "./util.js";
+  type Actor, } from "./util.js";
 
 export type QuoteTemplate = {
   id: string;
@@ -113,7 +111,7 @@ export async function listQuoteTemplates(db: Db) {
 }
 
 export async function saveQuoteTemplates(db: Db, actor: Actor, templates: QuoteTemplate[]) {
-  if (!can(actor.role, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "pricing.manage")) throw new HttpError(403, "You do not have permission to do that.");
   const cleaned = templates
     .map((t) => ({
       id: t.id?.trim() || id(),
@@ -227,7 +225,7 @@ export async function pickupQueue(db: Db) {
 }
 
 export async function pickupDeskLookup(db: Db, actor: Actor, query: string) {
-  if (!can(actor.role, "handover.record") && !can(actor.role, "payments.take")) {
+  if (!permits(actor, "handover.record") && !permits(actor, "payments.take")) {
     throw new HttpError(403, "Pickup desk is for counter, manager, and owner roles.");
   }
   const q = query.trim();
@@ -493,7 +491,7 @@ export async function cashUpCount(
   actor: Actor,
   input: { day?: string; countedCashCents: number; countedCardCents?: number; note?: string },
 ) {
-  if (!can(actor.role, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
+  if (!permits(actor, "reports.view")) throw new HttpError(403, "You do not have permission to do that.");
   const day = input.day || brisbaneToday();
   const expected = await cashUp(db, actor, day);
   const cashExpected = expected.byMethod.cash ?? 0;
