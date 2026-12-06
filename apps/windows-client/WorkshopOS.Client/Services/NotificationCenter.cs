@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
+using Windows.UI.Text;
 using WorkshopOS.Client.Models;
 
 namespace WorkshopOS.Client.Services;
