@@ -670,6 +670,201 @@ export async function selectApplicableWarnings(
     });
 }
 
+async function loadConsentPricingSnapshot(db: Db, jobId: string, preferredQuoteId?: string) {
+  const quote = preferredQuoteId
+    ? await one(db, `SELECT * FROM quotes WHERE id = $1`, [preferredQuoteId])
+    : await one(
+        db,
+        `SELECT * FROM quotes
+         WHERE job_id = $1 AND status IN ('issued', 'approved', 'draft')
+         ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'issued' THEN 1 ELSE 2 END, version DESC
+         LIMIT 1`,
+        [jobId],
+      );
+  if (!quote) return null;
+  const lines = await many(
+    db,
+    `SELECT * FROM quote_lines WHERE quote_id = $1 ORDER BY position, description`,
+    [str(quote.id)],
+  );
+  const itemised = lines.map((line) => ({
+    id: str(line.id),
+    kind: str(line.kind),
+    description: str(line.description),
+    qty: num(line.qty),
+    unitCents: num(line.unit_cents),
+    lineCents: num(line.qty) * num(line.unit_cents),
+    repairTaskId: line.repair_task_id == null ? null : str(line.repair_task_id),
+    partId: line.part_id == null ? null : str(line.part_id),
+  }));
+  const labourTotal = itemised
+    .filter((l) => l.kind === "labour")
+    .reduce((sum, l) => sum + l.lineCents, 0);
+  const partsTotal = itemised
+    .filter((l) => l.kind === "part" || l.kind === "consumable")
+    .reduce((sum, l) => sum + l.lineCents, 0);
+  const totalCents =
+    quote.total_cents == null
+      ? itemised.reduce((sum, l) => sum + l.lineCents, 0)
+      : num(quote.total_cents);
+  const repairServices = [
+    ...new Set(
+      itemised
+        .filter((l) => l.kind === "labour" || l.repairTaskId)
+        .map((l) => l.description.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return {
+    quoteId: str(quote.id),
+    version: num(quote.version),
+    status: str(quote.status),
+    currency: "AUD",
+    totalCents,
+    labourCents: labourTotal,
+    partsCents: partsTotal,
+    estimated: str(quote.status) === "draft",
+    lines: itemised,
+    repairServices,
+  };
+}
+
+/** Reject empty / malformed signature payloads (not just any Base64 string). */
+export function assertValidSignatureImage(signatureImage: string): string {
+  const raw = str(signatureImage).trim();
+  if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=\s]+$/.test(raw)) {
+    throw new HttpError(400, "A valid signature image is required.");
+  }
+  const b64 = raw.split(",")[1]?.replace(/\s+/g, "") ?? "";
+  let buf: Buffer;
+  try {
+    buf = Buffer.from(b64, "base64");
+  } catch {
+    throw new HttpError(400, "Signature image could not be decoded.");
+  }
+  if (buf.length < 200) throw new HttpError(400, "Signature image is too small.");
+  if (buf.length > 1_800_000) throw new HttpError(400, "Signature image is too large.");
+  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8;
+  if (!isPng && !isJpeg) throw new HttpError(400, "Signature must be a PNG or JPEG image.");
+  if (isPng && buf.length >= 24) {
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    if (width < 40 || height < 20 || width > 4000 || height > 4000) {
+      throw new HttpError(400, "Signature image dimensions are invalid.");
+    }
+  }
+  // Near-uniform byte samples usually mean a blank canvas PNG.
+  const sample = buf.subarray(0, Math.min(buf.length, 8192));
+  const unique = new Set(sample);
+  if (unique.size < 12) throw new HttpError(400, "Signature appears blank.");
+  return raw;
+}
+
+/**
+ * Authoritative consent completion for QR, Terminal, and local pad.
+ * Validates pending state, signature, acknowledgements, then seals + PDFs.
+ */
+export async function finalizeConsentSignature(
+  db: Db,
+  consentId: string,
+  input: {
+    signerName: string;
+    signatureImage: string;
+    acknowledgements?: string[];
+    method?: string;
+    dataDir?: string;
+    actorId?: string | null;
+    requireAcknowledgements?: boolean;
+  },
+) {
+  const row = await one(db, `SELECT * FROM consent_requests WHERE id = $1`, [consentId]);
+  if (!row) throw new HttpError(404, "Consent request not found.");
+  if (str(row.status) !== "pending") throw new HttpError(409, "This consent request is no longer open.");
+  if (row.expires_at && Date.parse(str(row.expires_at)) <= Date.now()) {
+    await db.query(`UPDATE consent_requests SET status = 'expired', updated_at = $2 WHERE id = $1`, [
+      consentId,
+      nowIso(),
+    ]);
+    throw new HttpError(410, "This consent request has expired.");
+  }
+
+  const signerName = str(input.signerName).trim();
+  if (signerName.length < 2) throw new HttpError(400, "Enter the customer name.");
+  const signatureImage = assertValidSignatureImage(input.signatureImage);
+
+  let warningObjs: Array<{ id: string; mandatory?: boolean; requireAck?: boolean; title?: string }> = [];
+  try {
+    warningObjs = JSON.parse(str(row.warnings_json) || "[]");
+  } catch {
+    warningObjs = [];
+  }
+  const acks = new Set((input.acknowledgements ?? []).map((a) => str(a)));
+  if (input.requireAcknowledgements !== false) {
+    for (const warning of warningObjs) {
+      if (warning.requireAck || warning.mandatory) {
+        if (!acks.has(str(warning.id)) && !acks.has(str(warning.title))) {
+          throw new HttpError(400, `Acknowledge warning: ${warning.title ?? warning.id}`);
+        }
+      }
+    }
+  }
+
+  const now = nowIso();
+  const method = str(input.method || row.method || "qr_web");
+  const ackJson = JSON.stringify([...acks]);
+  const updated = await one(
+    db,
+    `UPDATE consent_requests SET
+      status = 'signed',
+      method = $2,
+      signer_name = $3,
+      signature_image = $4,
+      completed_at = $5,
+      updated_at = $5,
+      token_hash = NULL,
+      acknowledgements_json = $6
+     WHERE id = $1 AND status = 'pending'
+     RETURNING *`,
+    [consentId, method, signerName, signatureImage, now, ackJson],
+  );
+  if (!updated) throw new HttpError(409, "This consent request was already completed.");
+
+  try {
+    await db.query(
+      `INSERT INTO signatures(
+        id, job_id, document, terms_version_id, quote_id, snapshot_json, brief,
+        signer_name, signed_at, method, staff_user_id, square_action_id, sandbox, image_base64
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,0,$12)`,
+      [
+        id(),
+        str(row.job_id),
+        str(row.consent_type),
+        row.terms_template_id == null ? null : str(row.terms_template_id),
+        row.quote_id == null ? null : str(row.quote_id),
+        str(row.document_json),
+        `Consent ${str(row.consent_type)} via ${method}`,
+        signerName,
+        now,
+        method,
+        input.actorId ?? (row.requested_by == null ? null : str(row.requested_by)),
+        signatureImage.includes(",") ? signatureImage.split(",")[1] : signatureImage,
+      ],
+    );
+  } catch {
+    /* legacy table may differ */
+  }
+
+  const sealed = await sealSignedConsent(db, updated, [...acks], input.dataDir);
+  await audit(db, input.actorId ?? null, "consent.signed", "consent_request", consentId, {
+    jobId: str(row.job_id),
+    method,
+    acknowledgements: [...acks],
+    integrityHash: sealed.integrityHash,
+  });
+  return { ok: true as const, consent: publicConsent(sealed.row), integrityHash: sealed.integrityHash };
+}
+
 export async function createConsentRequest(
   db: Db,
   actor: Actor,
@@ -681,6 +876,7 @@ export async function createConsentRequest(
     signerName?: string;
     deviceCategory?: string;
     conditionFlags?: string[];
+    repairServices?: string[];
     acknowledgements?: string[];
     expiresInHours?: number;
   },
@@ -695,18 +891,60 @@ export async function createConsentRequest(
   );
   if (!terms) throw new HttpError(400, "Publish a consent terms template first.");
 
+  const pricing = await loadConsentPricingSnapshot(db, input.jobId, input.quoteId);
+  const repairServices =
+    (input.repairServices?.length ?? 0) > 0
+      ? (input.repairServices as string[])
+      : (pricing?.repairServices ?? []);
+  const deviceCategory =
+    input.deviceCategory ||
+    str(job.device_type ?? job.device_category ?? job.category ?? "").trim() ||
+    undefined;
+  const conditionFlags =
+    (input.conditionFlags?.length ?? 0) > 0
+      ? input.conditionFlags
+      : parseJsonArray(job.condition_flags_json ?? job.condition_flags ?? "[]");
+
   const warnings = await selectApplicableWarnings(db, {
-    deviceCategory: input.deviceCategory,
-    conditionFlags: input.conditionFlags,
+    deviceCategory,
+    conditionFlags,
+    repairServices,
   });
+
+  // Attach priced snapshot for repair authorisation / explicit quote, including draft estimates.
+  // Persist quote_id only for issued/approved quotes (or an explicit quoteId) so draft
+  // estimates never satisfy quote-bound consent gates.
+  const includePricing =
+    Boolean(pricing) && (isAuthorisingConsentType(input.consentType) || Boolean(input.quoteId));
+  const quoteId =
+    input.quoteId ??
+    (isAuthorisingConsentType(input.consentType) && pricing && pricing.status !== "draft"
+      ? pricing.quoteId
+      : null);
 
   const document = {
     consentType: input.consentType,
     jobId: str(job.id),
     jobNumber: str(job.number ?? job.job_number ?? ""),
     customerId: job.customer_id == null ? null : str(job.customer_id),
+    deviceId: job.device_id == null ? null : str(job.device_id),
     device: str(job.device_label ?? job.device ?? ""),
+    deviceCategory: deviceCategory ?? null,
     fault: str(job.fault ?? job.reported_fault ?? ""),
+    repairScope: repairServices,
+    pricing: includePricing && pricing
+      ? {
+          quoteId: pricing.quoteId,
+          version: pricing.version,
+          status: pricing.status,
+          currency: pricing.currency,
+          totalCents: pricing.totalCents,
+          labourCents: pricing.labourCents,
+          partsCents: pricing.partsCents,
+          estimated: pricing.estimated,
+          lines: pricing.lines,
+        }
+      : null,
     terms: {
       id: str(terms.id),
       version: num(terms.version),
@@ -740,7 +978,7 @@ export async function createConsentRequest(
       consentId,
       input.jobId,
       job.customer_id == null ? null : str(job.customer_id),
-      input.quoteId ?? null,
+      quoteId,
       input.consentType,
       input.method ?? "qr_web",
       str(terms.id),
@@ -760,6 +998,7 @@ export async function createConsentRequest(
     jobId: input.jobId,
     consentType: input.consentType,
     method: input.method ?? "qr_web",
+    quoteId,
   });
 
   return {
@@ -767,7 +1006,7 @@ export async function createConsentRequest(
       id: consentId,
       job_id: input.jobId,
       customer_id: job.customer_id,
-      quote_id: input.quoteId ?? null,
+      quote_id: quoteId,
       consent_type: input.consentType,
       status: "pending",
       method: input.method ?? "qr_web",
@@ -823,90 +1062,15 @@ export async function submitPublicConsentSignature(
 ) {
   const row = await one(db, `SELECT * FROM consent_requests WHERE token_hash = $1`, [sha256(token)]);
   if (!row) throw new HttpError(404, "This signing link is invalid or has expired.");
-  if (str(row.status) !== "pending") throw new HttpError(409, "This consent request is no longer open.");
-  if (row.expires_at && Date.parse(str(row.expires_at)) <= Date.now()) {
-    throw new HttpError(410, "This signing link has expired.");
-  }
-  const signerName = str(input.signerName).trim();
-  if (signerName.length < 2) throw new HttpError(400, "Enter the customer name.");
-  const signatureImage = str(input.signatureImage).trim();
-  if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(signatureImage)) {
-    throw new HttpError(400, "A valid signature image is required.");
-  }
-  if (signatureImage.length > 2_500_000) throw new HttpError(400, "Signature image is too large.");
-
-  const warnings = parseJsonArray(JSON.stringify(JSON.parse(str(row.warnings_json) || "[]").map((w: { id: string }) => w.id)));
-  // Re-parse warnings for mandatory ack check
-  let warningObjs: Array<{ id: string; mandatory?: boolean; requireAck?: boolean; title?: string }> = [];
-  try {
-    warningObjs = JSON.parse(str(row.warnings_json) || "[]");
-  } catch {
-    warningObjs = [];
-  }
-  const acks = new Set((input.acknowledgements ?? []).map((a) => str(a)));
-  for (const warning of warningObjs) {
-    if (warning.requireAck || warning.mandatory) {
-      if (!acks.has(str(warning.id)) && !acks.has(str(warning.title))) {
-        throw new HttpError(400, `Acknowledge warning: ${warning.title ?? warning.id}`);
-      }
-    }
-  }
-
-  const now = nowIso();
-  const ackJson = JSON.stringify([...acks]);
-  const updated = await one(
-    db,
-    `UPDATE consent_requests SET
-      status = 'signed',
-      signer_name = $2,
-      signature_image = $3,
-      completed_at = $4,
-      updated_at = $4,
-      token_hash = NULL,
-      acknowledgements_json = $5
-     WHERE id = $1 AND status = 'pending'
-     RETURNING *`,
-    [str(row.id), signerName, signatureImage, now, ackJson],
-  );
-  if (!updated) throw new HttpError(409, "This consent request was already completed.");
-
-  // Also record in legacy signatures table for ticket history compatibility.
-  try {
-    await db.query(
-      `INSERT INTO signatures(
-        id, job_id, document, terms_version_id, quote_id, snapshot_json, brief,
-        signer_name, signed_at, method, staff_user_id, square_action_id, sandbox, image_base64
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,0,$12)`,
-      [
-        id(),
-        str(row.job_id),
-        str(row.consent_type),
-        row.terms_template_id == null ? null : str(row.terms_template_id),
-        row.quote_id == null ? null : str(row.quote_id),
-        str(row.document_json),
-        `Consent ${str(row.consent_type)} via QR`,
-        signerName,
-        now,
-        "qr_web",
-        row.requested_by == null ? null : str(row.requested_by),
-        signatureImage.includes(",") ? signatureImage.split(",")[1] : signatureImage,
-      ],
-    );
-  } catch {
-    /* legacy table may differ in some environments */
-  }
-
-  const sealed = await sealSignedConsent(db, updated, [...acks], input.dataDir);
-
-  await audit(db, null, "consent.signed", "consent_request", str(row.id), {
-    jobId: str(row.job_id),
+  return finalizeConsentSignature(db, str(row.id), {
+    signerName: input.signerName,
+    signatureImage: input.signatureImage,
+    acknowledgements: input.acknowledgements,
     method: "qr_web",
-    acknowledgements: [...acks],
-    warningIds: warnings,
-    integrityHash: sealed.integrityHash,
+    dataDir: input.dataDir,
+    actorId: null,
+    requireAcknowledgements: true,
   });
-
-  return { ok: true, consent: publicConsent(sealed.row) };
 }
 
 export async function sealSignedConsent(

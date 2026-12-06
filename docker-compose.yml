@@ -32,6 +32,9 @@ services:
       HOST: 0.0.0.0
       PORT: 4781
       DISCOVERY_PORT: 4782
+      # Public HTTPS origin for customer phones (consent QR / status links).
+      # Keep separate from the LAN API bind. Example: https://consent.example.com
+      # CUSTOMER_PUBLIC_URL: ${CUSTOMER_PUBLIC_URL:-}
       # Optional comma-separated LAN IPs/hostnames advertised in UDP offers
       # (defaults to non-docker host interfaces when unset):
       # ADVERTISE_HOSTS: 192.168.1.10

@@ -579,18 +579,23 @@
                 </StackPanel>
                 <TextBlock Text="{x:Bind ViewModel.ConsentStatusHint, Mode=OneWay}" TextWrapping="Wrap"
                            Foreground="{ThemeResource WorkshopAccentBrush}" FontSize="12" />
+                <Border Background="#FFFFFF" CornerRadius="8" Padding="12" HorizontalAlignment="Left"
+                        Visibility="{x:Bind ViewModel.ConsentQrImageVisibility, Mode=OneWay}">
+                  <Image Source="{x:Bind ViewModel.ConsentQrImage, Mode=OneWay}"
+                         Width="240" Height="240" Stretch="Uniform" />
+                </Border>
                 <TextBox Header="Signing link" IsReadOnly="True" Text="{x:Bind ViewModel.ConsentSigningUrl, Mode=OneWay}"
                          TextWrapping="Wrap" />
                 <TextBlock Text="{x:Bind ViewModel.ConsentQrNote, Mode=OneWay}"
                            Visibility="{x:Bind ViewModel.ConsentQrNoteVisibility, Mode=OneWay}"
                            Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="11" />
-                <ListView ItemsSource="{x:Bind ViewModel.ConsentLines, Mode=OneWay}" MaxHeight="220" SelectionMode="None">
-                  <ListView.ItemTemplate>
-                    <DataTemplate>
-                      <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.ConsentLines, Mode=OneWay}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{x:Bind}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
                     </DataTemplate>
-                  </ListView.ItemTemplate>
-                </ListView>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </Border>
           </StackPanel>

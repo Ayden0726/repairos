@@ -2438,11 +2438,18 @@ export async function createApp(incomingDb: Db, options: { dataDir: string } = {
     const params = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ document: z.enum(["intake", "quote", "pickup"]) }).parse(request.body);
     const created = await (await import("./commands.js")).createSigningLink(db, user, params.id, body.document);
-    const base = process.env.CUSTOMER_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? "4781"}`;
-    const url = `${base.replace(/\/$/, "")}/c/${created.token}`;
-    const httpsOk = url.startsWith("https://") || process.env.ALLOW_INSECURE_CUSTOMER_LINKS === "1";
+    const { resolveCustomerPublicBase } = await import("./customer-public-url.js");
+    const publicBase = resolveCustomerPublicBase();
+    const url = `${publicBase.baseUrl}/c/${created.token}`;
     const qrDataUrl = await QRCode.toDataURL(url, { margin: 1, width: 240 });
-    return { url, qrDataUrl, brief: created.brief, smsAllowed: url.startsWith("https://"), localOnly: !httpsOk };
+    return {
+      url,
+      qrDataUrl,
+      brief: created.brief,
+      smsAllowed: url.startsWith("https://"),
+      localOnly: publicBase.localOnly,
+      publicConfigured: publicBase.publicConfigured,
+    };
   });
 
   app.post("/api/jobs/:id/signatures/terminal", async (request) => {
@@ -4309,11 +4316,41 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
         signerName: z.string().optional(),
         deviceCategory: z.string().optional(),
         conditionFlags: z.array(z.string()).optional(),
+        repairServices: z.array(z.string()).optional(),
         expiresInHours: z.number().int().min(1).max(168).optional(),
       })
       .parse(request.body ?? {});
     const { createConsentRequest } = await import("./consent.js");
-    return createConsentRequest(db, user, { jobId: params.id, ...body });
+    const created = await createConsentRequest(db, user, { jobId: params.id, ...body });
+    const { buildConsentSigningLink } = await import("./customer-public-url.js");
+    const proto = str(request.headers["x-forwarded-proto"] ?? "http");
+    const host = str(request.headers.host ?? `127.0.0.1:${process.env.PORT ?? "4781"}`);
+    const link = await buildConsentSigningLink(created.signingToken, {
+      requestProto: proto,
+      requestHost: host,
+    });
+    return {
+      ...created,
+      signingUrl: link.signingUrl,
+      qrDataUrl: link.qrDataUrl,
+      publicConfigured: link.publicConfigured,
+      localOnly: link.localOnly,
+      smsAllowed: link.smsAllowed,
+    };
+  });
+
+  app.get("/api/customer-portal", async (request) => {
+    await actor(request);
+    const { resolveCustomerPublicBase } = await import("./customer-public-url.js");
+    const base = resolveCustomerPublicBase();
+    return {
+      publicConfigured: base.publicConfigured,
+      localOnly: base.localOnly,
+      baseUrl: base.publicConfigured ? base.baseUrl : null,
+      hint: base.publicConfigured
+        ? "Customer phones can reach consent links using CUSTOMER_PUBLIC_URL."
+        : "Set CUSTOMER_PUBLIC_URL to a public HTTPS origin (tunnel or reverse proxy). Until then, QR links only work on the workshop LAN.",
+    };
   });
 
   app.post("/api/consents/:id/cancel", async (request) => {
@@ -4393,24 +4430,56 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
         jobNumber?: string;
         device?: string;
         fault?: string;
+        consentType?: string;
+        repairScope?: string[];
+        pricing?: {
+          totalCents?: number;
+          estimated?: boolean;
+          currency?: string;
+          lines?: Array<{ description?: string; qty?: number; lineCents?: number; kind?: string }>;
+        } | null;
         terms?: { title?: string; body?: string; legalReviewNote?: string };
         warnings?: Array<{ id: string; title: string; description: string; requireAck?: boolean }>;
       };
+      const shop = await setting(db, "shop", { name: "TechBench NQ" } as Record<string, string>);
+      const shopName = str((shop as { name?: string }).name || "TechBench NQ");
       const warningsHtml = (doc.warnings ?? [])
         .map(
           (w) =>
             `<label class="ack"><input type="checkbox" name="ack" value="${escapeHtml(w.id)}" /> <strong>${escapeHtml(w.title)}</strong><br/><span>${escapeHtml(w.description)}</span></label>`,
         )
         .join("\n");
+      const linesHtml = (doc.pricing?.lines ?? [])
+        .map((line) => {
+          const amount = ((num(line.lineCents) || 0) / 100).toFixed(2);
+          return `<div class="line"><span>${escapeHtml(str(line.description))} × ${escapeHtml(String(line.qty ?? 1))}</span><span>$${amount}</span></div>`;
+        })
+        .join("\n");
+      const totalCents = num(doc.pricing?.totalCents);
+      const pricingHtml = doc.pricing
+        ? `<h2>${doc.pricing.estimated ? "Estimated charges" : "Agreed charges"}</h2>
+  <div class="pricebox">${linesHtml || "<p class='note'>Itemised lines unavailable.</p>"}
+  <div class="total"><span>Total (AUD)</span><strong>$${(totalCents / 100).toFixed(2)}</strong></div>
+  <p class="note">${doc.pricing.estimated ? "Estimate only — final charges may change after diagnosis." : "Bound to the quote version shown on this consent."}</p>
+  </div>`
+        : `<h2>Charges</h2><p class="note">No priced quote is attached to this ${escapeHtml(doc.consentType || "consent")} request.</p>`;
+      const scopeHtml =
+        (doc.repairScope ?? []).length > 0
+          ? `<h2>Repair scope</h2><ul>${(doc.repairScope ?? []).map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`
+          : "";
       const html = `<!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Repair consent · TechBench NQ</title>
+<title>Repair consent · ${escapeHtml(shopName)}</title>
 <style>
-body{font-family:Segoe UI,system-ui,sans-serif;background:#10151C;color:#E8EDF4;margin:0;padding:16px}
+body{font-family:Segoe UI,Inter,system-ui,sans-serif;background:#10151C;color:#E8EDF4;margin:0;padding:16px}
 .card{background:#19212B;border:1px solid #293443;border-radius:12px;padding:16px;max-width:640px;margin:0 auto}
+.brand{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#F08460;margin:0 0 6px}
 h1{font-size:22px;margin:0 0 8px}h2{font-size:16px;margin:18px 0 8px;color:#F08460}
 p,li,span{font-size:14px;color:#94A3B8;line-height:1.45}
 .ack{display:block;background:#222C37;border-radius:10px;padding:12px;margin:8px 0;color:#E8EDF4}
+.pricebox{background:#222C37;border-radius:10px;padding:12px}
+.line{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #293443;color:#E8EDF4;font-size:14px}
+.total{display:flex;justify-content:space-between;margin-top:10px;font-size:16px;color:#E8EDF4}
 canvas{width:100%;height:180px;background:#fff;border-radius:8px;touch-action:none}
 button{min-height:44px;border:0;border-radius:10px;padding:10px 16px;font-size:15px;margin-right:8px;margin-top:10px}
 .primary{background:#F08460;color:#10151C;font-weight:600}
@@ -4419,24 +4488,29 @@ button{min-height:44px;border:0;border-radius:10px;padding:10px 16px;font-size:1
 .note{font-size:12px;color:#94A3B8}
 </style></head><body>
 <div class="card">
+  <p class="brand">${escapeHtml(shopName)}</p>
   <h1>Repair consent</h1>
   <p>Ticket ${escapeHtml(doc.jobNumber || "")} · ${escapeHtml(doc.device || "")}</p>
   <p>${escapeHtml(doc.fault || "")}</p>
+  ${scopeHtml}
+  ${pricingHtml}
   <h2>${escapeHtml(doc.terms?.title || "Terms")}</h2>
   <pre style="white-space:pre-wrap;font-size:13px;color:#E8EDF4;background:#222C37;padding:12px;border-radius:8px">${escapeHtml(doc.terms?.body || payload.termsBody)}</pre>
   <p class="note">${escapeHtml(doc.terms?.legalReviewNote || "")}</p>
   <h2>Warnings</h2>
-  <form id="f">${warningsHtml}
+  <form id="f">${warningsHtml || "<p class='note'>No additional warnings for this repair.</p>"}
+  <label class="ack"><input type="checkbox" name="ack" value="consent_statement" /> <strong>I authorise this repair consent</strong><br/><span>I have read the terms and warnings above and agree to proceed as described.</span></label>
   <h2>Your name</h2>
   <input id="name" required style="width:100%;min-height:40px;border-radius:8px;border:1px solid #293443;background:#10151C;color:#E8EDF4;padding:8px"/>
   <h2>Signature</h2>
   <canvas id="pad" width="600" height="180"></canvas>
   <div>
     <button type="button" class="secondary" id="clear">Clear signature</button>
+    <button type="button" class="secondary" id="decline">Decline</button>
     <button type="submit" class="primary">Submit consent</button>
   </div>
   <p class="err" id="err"></p>
-  <p class="note">Secure link · expires ${escapeHtml(payload.expiresAt)}</p>
+  <p class="note">Secure one-time link · expires ${escapeHtml(payload.expiresAt)}</p>
   </form>
 </div>
 <script>
@@ -4448,6 +4522,7 @@ function end(){drawing=false}
 c.addEventListener('mousedown',start);c.addEventListener('mousemove',move);window.addEventListener('mouseup',end);
 c.addEventListener('touchstart',start,{passive:false});c.addEventListener('touchmove',move,{passive:false});c.addEventListener('touchend',end);
 document.getElementById('clear').onclick=()=>x.clearRect(0,0,c.width,c.height);
+document.getElementById('decline').onclick=()=>{document.querySelector('.card').innerHTML='<h1>Consent declined</h1><p>No signature was submitted. Please return the device to staff.</p>';};
 document.getElementById('f').onsubmit=async(e)=>{
   e.preventDefault();
   const err=document.getElementById('err');err.textContent='';
@@ -4455,7 +4530,7 @@ document.getElementById('f').onsubmit=async(e)=>{
   if(c.toDataURL()===blank.toDataURL()){err.textContent='Please sign before submitting.';return}
   const acknowledgements=[...document.querySelectorAll('input[name=ack]:checked')].map(i=>i.value);
   const required=[...document.querySelectorAll('input[name=ack]')];
-  if(required.some(i=>!i.checked)){err.textContent='Acknowledge every listed warning.';return}
+  if(required.some(i=>!i.checked)){err.textContent='Acknowledge every listed warning and the consent statement.';return}
   const res=await fetch('/api/public/consent/${params.token}/sign',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({signerName:document.getElementById('name').value,signatureImage:c.toDataURL('image/png'),acknowledgements})});
   const json=await res.json().catch(()=>({}));
   if(!res.ok){err.textContent=json.error||'Could not submit consent.';return}

@@ -8,14 +8,22 @@
 
 ## Staff API
 - `GET /api/consent/terms` · `GET /api/consent/warnings` (owner/admin permissions)
+- `GET /api/customer-portal` — public consent URL configuration status
 - `GET /api/jobs/:id/consents`
-- `POST /api/jobs/:id/consents` `{ consentType, method?, deviceCategory?, conditionFlags? }`
-- `POST /api/jobs/:id/consents/terminal` `{ consentType, deviceId?, title?, body?, deviceCategory?, conditionFlags? }` — Square Terminal SIGNATURE, or `mode: "qr_fallback"` with `signingToken` + `reason` when Terminal is unavailable
-- `POST /api/consents/:id/terminal-sync` — poll Terminal action; returns `{ consentId, status }` (`signed` when COMPLETED)
+- `POST /api/jobs/:id/consents` `{ consentType, method?, deviceCategory?, conditionFlags?, repairServices? }` → includes `signingUrl` + `qrDataUrl` + pricing snapshot on the sealed document
+- `POST /api/jobs/:id/consents/terminal` `{ consentType, deviceId?, title?, body?, deviceCategory?, conditionFlags? }` — Square Terminal SIGNATURE, or `mode: "qr_fallback"` with `signingToken`, `signingUrl`, `qrDataUrl`, `reason` when Terminal is unavailable
+- `POST /api/consents/:id/terminal-sync` — poll Terminal action; finalises through the same seal/PDF path as QR signing
 - `POST /api/consents/:id/cancel`
+- `GET /api/consents/:id/pdf` — signed consent PDF
 
 ## Public deployment
-Expose only `/consent/*` and `/api/public/consent/*` on the customer hostname (`CUSTOMER_HOST`). Keep admin APIs private. Prefer HTTPS reverse proxy or authenticated tunnel when the shop is behind CGNAT/Starlink.
+Set `CUSTOMER_PUBLIC_URL` (preferred) or `CUSTOMER_BASE_URL` to the public HTTPS origin customers open on their phones (for example `https://consent.yourdomain` or a Cloudflare Tunnel URL).
+
+Consent create responses include `signingUrl`, `qrDataUrl`, `publicConfigured`, and `localOnly`. The Windows client shows the QR image and warns when the URL is LAN-only.
+
+Expose only `/consent/*` and `/api/public/consent/*` on the customer hostname (`CUSTOMER_HOST` / public reverse proxy). Keep admin APIs and PostgreSQL private. Prefer HTTPS reverse proxy or an authenticated tunnel when the shop is behind CGNAT/Starlink.
+
+`GET /api/customer-portal` reports whether the public URL is configured. Until it is, QR codes still work for phones on the workshop Wi‑Fi, but not over mobile data.
 
 ## Square Terminal
 Payment Terminal flows remain from 3.0. Consent uses CreateTerminalAction SIGNATURE when Square is connected and a paired device exists (device auto-picked if omitted). Capability / auth failures and missing hardware fall back to the QR signing link so ordinary intake still completes.

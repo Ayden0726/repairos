@@ -1137,8 +1137,15 @@ public sealed class ApiClient
     public Task CancelConsentAsync(string consentId) =>
         PostAsync($"/api/consents/{Uri.EscapeDataString(consentId)}/cancel", new { });
 
+    /// <summary>
+    /// Fallback LAN URL only. Prefer server-returned <c>signingUrl</c> from consent create
+    /// (honours CUSTOMER_PUBLIC_URL for phones outside the workshop).
+    /// </summary>
     public string ConsentSigningPageUrl(string signingToken) =>
         $"{BaseUrl.TrimEnd('/')}/consent/{Uri.EscapeDataString(signingToken)}";
+
+    public Task<CustomerPortalStatusDto> GetCustomerPortalStatusAsync() =>
+        GetAsync<CustomerPortalStatusDto>("/api/customer-portal");
 
     public Task<ConsentWarningListDto> GetConsentWarningsAsync(bool includeInactive = true) =>
         GetAsync<ConsentWarningListDto>($"/api/consent/warnings?includeInactive={(includeInactive ? "1" : "0")}");

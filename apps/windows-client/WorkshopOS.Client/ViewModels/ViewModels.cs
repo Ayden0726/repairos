@@ -1,11 +1,15 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Streams;
 using Windows.System;
 using WorkshopOS.Client.Models;
 using WorkshopOS.Client.Services;
@@ -13,551 +17,6 @@ using WorkshopOS.Client.Views;
 using Visibility = Microsoft.UI.Xaml.Visibility;
 
 namespace WorkshopOS.Client.ViewModels;
-
-public partial class ServerConnectViewModel : ObservableObject
-{
-    private readonly IAppSettingsStore _settings;
-    private readonly ApiClient _api;
-
-    public ServerConnectViewModel(IAppSettingsStore settings, ApiClient api)
-    {
-        _settings = settings;
-        _api = api;
-        ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
-        VersionLabel = ClientBrand.VersionLabel;
-        HasSavedServer = settings.HasServerUrl;
-        SavedServerLabel = settings.HasServerUrl
-            ? FormatServerLabel(settings.LastShopName, settings.ServerUrl)
-            : "";
-        foreach (var url in settings.RecentServers ?? Array.Empty<string>())
-        {
-            if (string.IsNullOrWhiteSpace(url)) continue;
-            RecentServers.Add(new ServerEntry { Label = url, Url = url });
-        }
-        HasRecentServers = RecentServers.Count > 0;
-    }
-
-    public ObservableCollection<ServerEntry> FoundServers { get; } = new();
-    public ObservableCollection<ServerEntry> RecentServers { get; } = new();
-
-    [ObservableProperty] private string serverUrl = "";
-    [ObservableProperty] private string pairingCode = "";
-    [ObservableProperty] private string? localPairingHint;
-    [ObservableProperty] private string? error;
-    [ObservableProperty] private string? statusText;
-    [ObservableProperty] private string versionLabel = ClientBrand.VersionLabel;
-    [ObservableProperty] private bool busy;
-    [ObservableProperty] private bool hasSavedServer;
-    [ObservableProperty] private string savedServerLabel = "";
-    [ObservableProperty] private bool showAdvanced;
-    [ObservableProperty] private bool hasFoundServers;
-    [ObservableProperty] private bool hasRecentServers;
-    [ObservableProperty] private string primaryActionLabel = "Continue";
-    [ObservableProperty] private bool showLocalReset;
-
-    private static string FormatServerLabel(string? shopName, string? url)
-    {
-        var shop = string.IsNullOrWhiteSpace(shopName) || shopName == "TechBench NQ" ? "Workshop" : shopName.Trim();
-        return $"{shop} · {url}";
-    }
-
-    public Visibility SavedServerVisibility => HasSavedServer ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility FoundServersVisibility => HasFoundServers ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility RecentServersVisibility => HasRecentServers ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility AdvancedVisibility => ShowAdvanced ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LocalResetVisibility => ShowLocalReset ? Visibility.Visible : Visibility.Collapsed;
-
-    public async Task BootstrapAsync()
-    {
-        StatusText = AppStartup.SafeMode
-            ? "Safe Mode — automatic reconnect and Wi‑Fi scan are off."
-            : "Checking for your workshop...";
-        Error = null;
-
-        if (AppStartup.SafeMode)
-        {
-            StatusText = "Safe Mode. Pick a saved server or enter an address — nothing connects automatically.";
-            return;
-        }
-
-        if (_settings.HasServerUrl)
-        {
-            Busy = true;
-            try
-            {
-                AppStartup.SetStage(StartupStage.ServerConnect);
-                var saved = ServerDiscovery.NormalizeUrl(_settings.ServerUrl);
-                var probe = await ServerDiscovery.ProbeAsync(saved, TimeSpan.FromSeconds(1.5));
-                if (probe is not null)
-                {
-                    StatusText = $"Reconnecting to {NeutralShopName(probe.ShopName)}...";
-                    await ConnectToUrlAsync(probe.Url, quiet: true);
-                    return;
-                }
-                StatusText = "Last server did not answer. Choose another option below.";
-            }
-            catch (Exception ex)
-            {
-                CrashLog.Write(ex, "ServerConnectViewModel.BootstrapAsync");
-                StatusText = "Last server did not answer. Choose another option below.";
-                Error = FriendlyConnectError(ex);
-            }
-            finally { Busy = false; }
-        }
-
-        try
-        {
-            await QuietScanAsync();
-        }
-        catch (Exception ex)
-        {
-            CrashLog.Write(ex, "ServerConnectViewModel.QuietScanAsync");
-            StatusText = "Ready when you are.";
-        }
-    }
-
-    public async Task QuietScanAsync()
-    {
-        try
-        {
-            if (AppStartup.SafeMode)
-            {
-                StatusText = "Safe Mode — Wi‑Fi search skipped.";
-                return;
-            }
-            StatusText = "Listening for Workshop OS on this network (UDP)…";
-            FoundServers.Clear();
-            var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(5));
-            foreach (var server in found)
-            {
-                var ver = string.IsNullOrWhiteSpace(server.Version) ? "" : $" · v{server.Version}";
-                FoundServers.Add(new ServerEntry
-                {
-                    Label = $"{NeutralShopName(server.ShopName)} · {server.Url}{ver}",
-                    Url = server.Url,
-                });
-            }
-            HasFoundServers = FoundServers.Count > 0;
-
-            // Never auto-connect to an unexpected server identity — only reconnect to a saved URL.
-            if (found.Count == 1)
-            {
-                ServerUrl = found[0].Url;
-                StatusText = $"Found {NeutralShopName(found[0].ShopName)} on this network. Tap Connect when ready.";
-                PrimaryActionLabel = $"Connect to {NeutralShopName(found[0].ShopName)}";
-            }
-            else if (found.Count > 1)
-            {
-                StatusText = $"Found {found.Count} workshops. Tap one, or use This PC.";
-            }
-            else
-            {
-                StatusText = "No workshop found yet. Use This PC if the server runs here, or enter the address.";
-            }
-        }
-        catch
-        {
-            StatusText = "Ready when you are.";
-        }
-    }
-
-    partial void OnShowLocalResetChanged(bool value) => OnPropertyChanged(nameof(LocalResetVisibility));
-
-    [RelayCommand]
-    private async Task UseThisPcAsync()
-    {
-        Busy = true;
-        Error = null;
-        ShowLocalReset = false;
-        StatusText = "Opening this PC for first-time setup…";
-        try
-        {
-            var url = ClientBrand.DefaultServerUrl;
-            ServerUrl = url;
-            var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(2.5));
-            if (probe is null)
-                throw new InvalidOperationException(
-                    "Nothing answered on this PC at http://127.0.0.1:4781. In the workshop-os folder run: powershell -ExecutionPolicy Bypass -File .\\scripts\\start-server-windows.ps1  (installs Node if needed, then starts the API). Or: npm run dev / docker compose up -d --build.");
-
-            var shopName = NeutralShopName(probe.ShopName);
-            _settings.RememberServer(probe.Url, shopName);
-            _settings.ClearTokens();
-            HasSavedServer = true;
-            SavedServerLabel = FormatServerLabel(shopName, probe.Url);
-            await _api.PingAsync();
-            try
-            {
-                var discovery = await _api.GetDiscoveryAsync();
-                LocalPairingHint = string.IsNullOrWhiteSpace(discovery.PairingCode)
-                    ? null
-                    : $"Pairing code on this server: {discovery.PairingCode}";
-            }
-            catch { LocalPairingHint = null; }
-
-            var setup = await _api.GetSetupAsync();
-            var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
-            if (frame is null) return;
-
-            if (setup.Needed || probe.SetupNeeded)
-            {
-                StatusText = "No owner account yet - create one in the setup wizard.";
-                frame.Navigate(typeof(SetupPage));
-                return;
-            }
-
-            // Local DB already has people from an earlier run — never invent an account, but offer a clean wizard.
-            ShowLocalReset = true;
-            StatusText = "This PC already has a workshop. Sign in, or erase accounts and run the setup wizard.";
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-            StatusText = null;
-        }
-        finally { Busy = false; }
-    }
-
-    private static string NeutralShopName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name) || name.Equals("TechBench NQ", StringComparison.OrdinalIgnoreCase))
-            return "Workshop";
-        return name.Trim();
-    }
-
-    [RelayCommand]
-    private async Task ResetLocalAndSetupAsync()
-    {
-        Busy = true; Error = null;
-        try
-        {
-            try
-            {
-                await _api.ResetLocalSetupAsync();
-            }
-            catch (Exception apiEx) when (LocalServerWipe.IsLocalUrl(_settings.ServerUrl ?? ServerUrl))
-            {
-                // Old API without erase routes: wipe the local PGlite folder instead.
-                StatusText = "API erase unavailable - wiping local database folder...";
-                var (wiped, detail) = LocalServerWipe.TryWipePglite();
-                if (!wiped) throw new InvalidOperationException(detail, apiEx);
-                StatusText = detail;
-                _settings.ClearTokens();
-                _settings.LastShopName = null;
-                ShowLocalReset = false;
-                LocalPairingHint = null;
-                Error = null;
-                // Stay on connect so the user can restart the API and tap Use this PC.
-                return;
-            }
-
-            _settings.ClearTokens();
-            _settings.LastShopName = null;
-            ShowLocalReset = false;
-            LocalPairingHint = null;
-            StatusText = "Accounts erased. Create the owner account.";
-            if (App.MainWindowInstance is MainWindow w)
-                w.AppRootFrame.Navigate(typeof(SetupPage));
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-            StatusText = null;
-        }
-        finally { Busy = false; }
-    }
-
-    [RelayCommand]
-    private async Task PairWithCodeAsync()
-    {
-        Busy = true; Error = null;
-        StatusText = "Looking for that pairing code on this Wi-Fi...";
-        try
-        {
-            var code = ServerDiscovery.NormalizePairingCode(PairingCode);
-            if (string.IsNullOrWhiteSpace(code))
-                throw new InvalidOperationException("Enter a pairing code like WOS-ABCD (shown on the server at /connect).");
-
-            // If the paste line included a URL, use it directly.
-            var parts = PairingCode.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (parts.Length >= 2 && parts[^1].Contains("://", StringComparison.Ordinal))
-            {
-                await ConnectToUrlAsync(parts[^1]);
-                return;
-            }
-
-            var match = await ServerDiscovery.FindByPairingCodeAsync(code, TimeSpan.FromSeconds(10));
-            if (match is null)
-                throw new InvalidOperationException("No Workshop OS server with that pairing code answered on this Wi-Fi. Check the code on http://<server>:4781/connect");
-
-            ServerUrl = match.Url;
-            StatusText = $"Found {NeutralShopName(match.ShopName)}. Connecting...";
-            await ConnectToUrlAsync(match.Url);
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-            StatusText = null;
-        }
-        finally { Busy = false; }
-    }
-
-    [RelayCommand]
-    private void SignInOnThisPc()
-    {
-        ShowLocalReset = false;
-        if (App.MainWindowInstance is MainWindow w)
-            w.AppRootFrame.Navigate(typeof(LoginPage));
-    }
-
-    [RelayCommand]
-    private async Task UseSavedAsync()
-    {
-        if (!_settings.HasServerUrl) return;
-        ServerUrl = _settings.ServerUrl!;
-        await ConnectAsync();
-    }
-
-    [RelayCommand]
-    private async Task FindOnWifiAsync()
-    {
-        Busy = true; Error = null;
-        StatusText = "Scanning this Wi‑Fi for Workshop OS…";
-            FoundServers.Clear();
-            HasFoundServers = false;
-        try
-        {
-            var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(8));
-            foreach (var server in found)
-            {
-                FoundServers.Add(new ServerEntry
-                {
-                    Label = $"{NeutralShopName(server.ShopName)} · {server.Url}",
-                    Url = server.Url,
-                });
-            }
-            HasFoundServers = FoundServers.Count > 0;
-            if (found.Count == 0)
-            {
-                Error = "No Workshop OS server answered on this Wi‑Fi. Start the API, or enter the address.";
-                StatusText = null;
-                return;
-            }
-            ServerUrl = found[0].Url;
-            if (found.Count == 1)
-            {
-                StatusText = $"Found {found[0].ShopName}. Connecting…";
-                await ConnectToUrlAsync(found[0].Url);
-                return;
-            }
-            StatusText = $"Found {found.Count} workshops. Tap the one you want.";
-            PrimaryActionLabel = "Connect";
-        }
-        catch (Exception ex) { Error = ex.Message; }
-        finally { Busy = false; }
-    }
-
-    [RelayCommand]
-    private void ToggleAdvanced()
-    {
-        ShowAdvanced = !ShowAdvanced;
-        OnPropertyChanged(nameof(AdvancedVisibility));
-    }
-
-    partial void OnHasSavedServerChanged(bool value) => OnPropertyChanged(nameof(SavedServerVisibility));
-    partial void OnHasFoundServersChanged(bool value) => OnPropertyChanged(nameof(FoundServersVisibility));
-    partial void OnHasRecentServersChanged(bool value) => OnPropertyChanged(nameof(RecentServersVisibility));
-    partial void OnShowAdvancedChanged(bool value) => OnPropertyChanged(nameof(AdvancedVisibility));
-
-    [RelayCommand]
-    private async Task ConnectAsync()
-    {
-        await ConnectToUrlAsync(ServerUrl);
-    }
-
-    public async Task ConnectToFoundAsync(ServerEntry entry)
-    {
-        ServerUrl = entry.Url;
-        await ConnectToUrlAsync(entry.Url);
-    }
-
-    public async Task ConnectToFoundAsync(string labelOrUrl)
-    {
-        var url = labelOrUrl.Contains(" · ", StringComparison.Ordinal)
-            ? labelOrUrl.Split(" · ", 2)[^1]
-            : labelOrUrl;
-        ServerUrl = url;
-        await ConnectToUrlAsync(url);
-    }
-
-    public async Task ConnectToRecentAsync(string url)
-    {
-        ServerUrl = url;
-        await ConnectToUrlAsync(url);
-    }
-
-    private async Task ConnectToUrlAsync(string rawUrl, bool quiet = false)
-    {
-        Busy = true;
-        if (!quiet) Error = null;
-        string? shopName = null;
-        Type? pendingPage = null;
-        try
-        {
-            var url = ServerDiscovery.NormalizeUrl(rawUrl);
-            ServerUrl = url;
-            StatusText = quiet ? StatusText : "Connecting…";
-            var probe = await ServerDiscovery.ProbeAsync(url, TimeSpan.FromSeconds(3.5));
-            if (probe is null)
-                throw new InvalidOperationException(
-                    $"No Workshop OS API answered at {url}. On the server PC run scripts\\start-server-windows.ps1, allow port 4781 through the firewall, and confirm both PCs are on the same network.");
-
-            shopName = NeutralShopName(probe.ShopName);
-            AppStartup.SetStage(StartupStage.VerifyServer);
-            if (!string.IsNullOrWhiteSpace(probe.ApiCompatibility)
-                && !string.Equals(probe.ApiCompatibility, ClientBrand.ApiCompatibility, StringComparison.OrdinalIgnoreCase)
-                && !probe.ApiCompatibility.StartsWith(ClientBrand.ApiCompatibility, StringComparison.OrdinalIgnoreCase)
-                && !ClientBrand.ApiCompatibility.StartsWith(probe.ApiCompatibility, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException(
-                    $"This client ({ClientBrand.Version}, API {ClientBrand.ApiCompatibility}) is not compatible with server API {probe.ApiCompatibility}. Update client or server to the same 3.1 line.");
-            }
-            // Only persist after identity + health verification succeeded.
-            _settings.RememberServer(probe.Url, shopName);
-            HasSavedServer = true;
-            SavedServerLabel = FormatServerLabel(shopName, probe.Url);
-            // Do NOT mutate RecentServers/FoundServers here. Updating ItemsControl rows mid-connect
-            // can throw WinUI InvalidCastException (IInspectable) and abort navigation even though
-            // the server was saved. Recent list is reloaded from settings next time this page opens.
-
-            if (!await _api.PingAsync())
-                throw new InvalidOperationException("Server health check failed after probe.");
-
-            AppStartup.SetStage(StartupStage.RestoreAuth);
-            var setup = await _api.GetSetupAsync();
-            if (setup.Needed || probe.SetupNeeded)
-            {
-                _settings.ClearTokens();
-                StatusText = $"{shopName} is ready - create the owner account.";
-                pendingPage = typeof(SetupPage);
-            }
-            else if (!string.IsNullOrWhiteSpace(_settings.AccessToken))
-            {
-                try
-                {
-                    var me = await _api.MeAsync();
-                    if (me is null)
-                        throw new InvalidOperationException("Session user missing.");
-                    StatusText = $"Signed in to {shopName}.";
-                    pendingPage = me.MustChangePassword ? typeof(AccountSetupPage) : typeof(ShellPage);
-                }
-                catch
-                {
-                    _settings.ClearTokens();
-                    StatusText = $"Connected to {shopName}. Sign in to continue.";
-                    pendingPage = typeof(LoginPage);
-                }
-            }
-            else
-            {
-                StatusText = $"Connected to {shopName}. Sign in to continue.";
-                pendingPage = typeof(LoginPage);
-            }
-
-            if (pendingPage is not null && !TryNavigateRoot(pendingPage))
-            {
-                // One deferred retry — WinUI sometimes casts during the same layout pass as connect.
-                await Task.Yield();
-                if (!TryNavigateRoot(pendingPage))
-                    throw new InvalidOperationException("Connected, but the next screen could not open. Tap Continue again.");
-            }
-        }
-        catch (InvalidCastException ex)
-        {
-            CrashLog.Write(ex, "ServerConnectViewModel.ConnectToUrlAsync.InvalidCast");
-            // Server is already remembered — still try login/setup so the shop is usable.
-            var fallback = pendingPage ?? typeof(LoginPage);
-            if (TryNavigateRoot(fallback))
-            {
-                Error = null;
-                StatusText = shopName is null
-                    ? "Connected. Sign in to continue."
-                    : $"Connected to {shopName}. Sign in to continue.";
-                return;
-            }
-            Error = "Connected to the server, but the next screen glitched. Tap the saved server button or Continue again.";
-            StatusText = null;
-        }
-        catch (Exception ex)
-        {
-            CrashLog.Write(ex, "ServerConnectViewModel.ConnectToUrlAsync");
-            Error = FriendlyConnectError(ex);
-            StatusText = null;
-        }
-        finally { Busy = false; }
-    }
-
-    private static bool TryNavigateRoot(Type pageType)
-    {
-        try
-        {
-            if (App.Services.GetService<INavigationService>() is { } nav)
-                return nav.NavigateRoot(pageType);
-            if (App.MainWindowInstance is not MainWindow w) return false;
-            return w.AppRootFrame.Navigate(pageType);
-        }
-        catch (Exception ex)
-        {
-            CrashLog.Write(ex, $"TryNavigateRoot({pageType.Name})");
-            return false;
-        }
-    }
-
-    [RelayCommand]
-    private void StartSafeMode()
-    {
-        AppStartup.EnterSafeMode();
-        Error = null;
-        StatusText = "Safe Mode on. Automatic reconnect and background scan are disabled.";
-        Busy = false;
-    }
-
-    [RelayCommand]
-    private async Task CopyDiagnosticsAsync()
-    {
-        var report = CrashLog.BuildDiagnosticReport($"ConnectStatus={StatusText}; Error={Error}; ServerUrl={ServerUrl}");
-        var data = new DataPackage();
-        data.SetText(report);
-        Clipboard.SetContent(data);
-        StatusText = "Diagnostic report copied to the clipboard.";
-        await Task.CompletedTask;
-    }
-
-    [RelayCommand]
-    private async Task OpenLogFolderAsync()
-    {
-        try
-        {
-            Directory.CreateDirectory(CrashLog.LogDirectory);
-            await Launcher.LaunchFolderPathAsync(CrashLog.LogDirectory);
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-        }
-    }
-
-    private static string FriendlyConnectError(Exception ex)
-    {
-        var message = ex.Message ?? "";
-        if (message.Contains("IInspectable", StringComparison.OrdinalIgnoreCase)
-            || message.Contains("TextBlock", StringComparison.OrdinalIgnoreCase)
-            || ex is InvalidCastException)
-        {
-            return "Connected to the server, but the next screen glitched. Tap the saved server button or Continue again.";
-        }
-        return message;
-    }
-}
 
 public partial class SetupViewModel : ObservableObject
 {
@@ -898,319 +357,6 @@ public partial class StaffPickItem : ObservableObject
         _ => Role
     };
     public string PinHint => HasPin ? "PIN ready" : "No PIN — use email";
-}
-
-public partial class LoginViewModel : ObservableObject
-{
-    private readonly IAppSettingsStore _settings;
-    private readonly ApiClient _api;
-
-    public LoginViewModel(IAppSettingsStore settings, ApiClient api)
-    {
-        _settings = settings;
-        _api = api;
-        Email = settings.RememberedEmail ?? "";
-        RememberEmail = settings.RememberEmail;
-        UsePinMode = settings.PreferPinLogin;
-        AutoSubmitPinAfterSix = settings.AutoSubmitPinAfterSix;
-        VersionLabel = ClientBrand.VersionLabel;
-        ConnectedLabel = string.IsNullOrWhiteSpace(settings.LastShopName)
-            ? $"Sign in · {settings.ServerUrl ?? ClientBrand.DefaultServerUrl}"
-            : $"Connected to {settings.LastShopName}. Sign in to continue.";
-        HelpText = "If this is a brand-new server, open it once with no accounts and the setup wizard will appear. Staff accounts are created by the owner in Settings → People.";
-        RefreshModeUi();
-    }
-
-    public ObservableCollection<StaffPickItem> Staff { get; } = new();
-
-    [ObservableProperty] private string connectedLabel = "";
-    [ObservableProperty] private string versionLabel = ClientBrand.VersionLabel;
-    [ObservableProperty] private string email = "";
-    [ObservableProperty] private string password = "";
-    [ObservableProperty] private string pin = "";
-    [ObservableProperty] private bool rememberEmail = true;
-    [ObservableProperty] private bool usePinMode;
-    [ObservableProperty] private bool autoSubmitPinAfterSix;
-    [ObservableProperty] private string modeLabel = "Signing in with PIN";
-    [ObservableProperty] private string selectedStaffLabel = "Tap your name";
-    [ObservableProperty] private string? selectedUserId;
-    [ObservableProperty] private string staffHint = "";
-    [ObservableProperty] private string? error;
-    [ObservableProperty] private string? helpText;
-    [ObservableProperty] private bool busy;
-    [ObservableProperty] private bool mfaChallengeActive;
-    [ObservableProperty] private string mfaCode = "";
-    [ObservableProperty] private string? mfaUserLabel;
-    private string? _mfaChallengeToken;
-    private LoginResponseDto? _mfaPendingLogin;
-
-    public Visibility PinModeVisibility => UsePinMode && !MfaChallengeActive ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility EmailModeVisibility => UsePinMode || MfaChallengeActive ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility MfaChallengeVisibility => MfaChallengeActive ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility PinEntryVisibility => !string.IsNullOrWhiteSpace(SelectedUserId) ? Visibility.Visible : Visibility.Collapsed;
-
-    partial void OnUsePinModeChanged(bool value) => RefreshModeUi();
-    partial void OnMfaChallengeActiveChanged(bool value)
-    {
-        RefreshModeUi();
-        OnPropertyChanged(nameof(MfaChallengeVisibility));
-    }
-    partial void OnSelectedUserIdChanged(string? value) => OnPropertyChanged(nameof(PinEntryVisibility));
-
-    private void RefreshModeUi()
-    {
-        ModeLabel = UsePinMode ? "Signing in with PIN" : "Signing in with email";
-        OnPropertyChanged(nameof(PinModeVisibility));
-        OnPropertyChanged(nameof(EmailModeVisibility));
-        OnPropertyChanged(nameof(MfaChallengeVisibility));
-    }
-
-    public event Action? MfaCodeFocusRequested;
-    /// <summary>Raised when the PIN box should clear and take focus (staff pick or failed PIN login).</summary>
-    public event Action? PinFocusRequested;
-
-    private void BeginMfaChallenge(LoginResponseDto pending)
-    {
-        _mfaChallengeToken = pending.ChallengeToken;
-        _mfaPendingLogin = pending;
-        var who = string.IsNullOrWhiteSpace(pending.User?.Name) ? "Your account" : pending.User!.Name;
-        MfaUserLabel = $"{who} · enter authenticator code";
-        MfaChallengeActive = true;
-        MfaCode = "";
-        Error = null;
-        Password = "";
-        Pin = "";
-        MfaVerifyCommand.NotifyCanExecuteChanged();
-        MfaCodeFocusRequested?.Invoke();
-    }
-
-    private void ClearMfaChallenge()
-    {
-        MfaChallengeActive = false;
-        _mfaChallengeToken = null;
-        _mfaPendingLogin = null;
-        MfaCode = "";
-        MfaUserLabel = null;
-        MfaVerifyCommand.NotifyCanExecuteChanged();
-    }
-
-    public async Task LoadStaffAsync()
-    {
-        try
-        {
-            var list = await _api.GetStaffForLoginAsync();
-            Staff.Clear();
-            foreach (var person in list.Staff ?? Enumerable.Empty<UserDto>())
-            {
-                if (person is null || string.IsNullOrWhiteSpace(person.Id)) continue;
-                Staff.Add(new StaffPickItem
-                {
-                    Id = person.Id,
-                    Name = person.Name ?? "",
-                    Role = person.Role ?? "",
-                    HasPin = person.HasPin,
-                });
-            }
-            StaffHint = Staff.Count == 0
-                ? "No people yet. Finish owner setup first."
-                : Staff.Any(s => s.HasPin)
-                    ? "People without a PIN can still sign in with email."
-                    : "Nobody has a PIN yet. Use email, then set a PIN in Settings.";
-            var last = _settings.LastPinUserId;
-            if (!string.IsNullOrWhiteSpace(last))
-            {
-                var match = Staff.FirstOrDefault(s => s.Id == last);
-                if (match is not null) SelectStaff(match);
-            }
-        }
-        catch (Exception ex)
-        {
-            StaffHint = ex.Message;
-        }
-    }
-
-    public void SelectStaff(StaffPickItem item)
-    {
-        SelectedUserId = item.Id;
-        SelectedStaffLabel = item.HasPin ? $"{item.Name} — enter PIN" : $"{item.Name} has no PIN. Switch to Email.";
-        Error = item.HasPin ? null : "That person has not set a PIN. Use email sign-in, then set a PIN in Settings.";
-        if (!item.HasPin)
-        {
-            UsePinMode = false;
-            return;
-        }
-        UsePinMode = true;
-        Pin = "";
-        PinFocusRequested?.Invoke();
-    }
-
-    [RelayCommand]
-    private void ShowPinMode()
-    {
-        UsePinMode = true;
-        Error = null;
-    }
-
-    [RelayCommand]
-    private void ShowEmailMode()
-    {
-        UsePinMode = false;
-        Error = null;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanAuthenticate))]
-    private async Task LoginAsync()
-    {
-        if (Busy) return;
-        Busy = true; Error = null;
-        LoginCommand.NotifyCanExecuteChanged();
-        PinLoginCommand.NotifyCanExecuteChanged();
-        try
-        {
-            _settings.RememberEmail = RememberEmail;
-            _settings.PreferPinLogin = false;
-            var session = await _api.LoginAsync(Email.Trim(), Password);
-            if (session.MfaRequired)
-            {
-                BeginMfaChallenge(session);
-                return;
-            }
-            NavigateAfterLogin(session);
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-            Password = "";
-            try
-            {
-                var setup = await _api.GetSetupAsync();
-                if (setup.Needed)
-                {
-                    HelpText = "This server still needs an owner account. Change server, then Use this PC or Connect so the setup wizard can open.";
-                    if (App.MainWindowInstance is MainWindow mw)
-                        mw.AppRootFrame.Navigate(typeof(SetupPage));
-                }
-                else
-                    HelpText = "Check the email and password. On a single-PC install you can erase local accounts from the connect screen, or run: node scripts/reset-owner.mjs  New staff must be added in Settings → People.";
-            }
-            catch { /* keep prior help */ }
-        }
-        finally
-        {
-            Busy = false;
-            LoginCommand.NotifyCanExecuteChanged();
-            PinLoginCommand.NotifyCanExecuteChanged();
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanAuthenticate))]
-    private async Task PinLoginAsync()
-    {
-        if (Busy) return;
-        Busy = true; Error = null;
-        LoginCommand.NotifyCanExecuteChanged();
-        PinLoginCommand.NotifyCanExecuteChanged();
-        try
-        {
-            if (string.IsNullOrWhiteSpace(SelectedUserId))
-                throw new InvalidOperationException("Tap your name first.");
-            var session = await _api.PinLoginAsync(SelectedUserId, Pin);
-            if (session.MfaRequired)
-            {
-                BeginMfaChallenge(session);
-                return;
-            }
-            _settings.LastPinUserId = SelectedUserId;
-            _settings.PreferPinLogin = true;
-            NavigateAfterLogin(session);
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-            Pin = "";
-            PinFocusRequested?.Invoke();
-        }
-        finally
-        {
-            Busy = false;
-            LoginCommand.NotifyCanExecuteChanged();
-            PinLoginCommand.NotifyCanExecuteChanged();
-        }
-    }
-
-    private bool CanAuthenticate() => !Busy && !MfaChallengeActive;
-
-    // Method name MfaVerifyAsync => generated command MfaVerifyCommand (matches LoginPage XAML).
-    [RelayCommand(CanExecute = nameof(CanVerifyMfa))]
-    private async Task MfaVerifyAsync()
-    {
-        if (Busy || !MfaChallengeActive || string.IsNullOrWhiteSpace(_mfaChallengeToken)) return;
-        Busy = true;
-        Error = null;
-        MfaVerifyCommand.NotifyCanExecuteChanged();
-        LoginCommand.NotifyCanExecuteChanged();
-        PinLoginCommand.NotifyCanExecuteChanged();
-        try
-        {
-            var digits = new string(MfaCode.Where(char.IsDigit).ToArray());
-            if (digits.Length < 6) throw new InvalidOperationException("Enter the 6-digit authenticator code.");
-            var session = await _api.VerifyMfaLoginAsync(_mfaChallengeToken, digits);
-            ClearMfaChallenge();
-            if (_mfaPendingLogin?.User is not null && !string.IsNullOrWhiteSpace(SelectedUserId))
-            {
-                _settings.LastPinUserId = SelectedUserId;
-                _settings.PreferPinLogin = UsePinMode;
-            }
-            NavigateAfterLogin(session);
-        }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-            MfaCode = "";
-            MfaCodeFocusRequested?.Invoke();
-        }
-        finally
-        {
-            Busy = false;
-            MfaVerifyCommand.NotifyCanExecuteChanged();
-            LoginCommand.NotifyCanExecuteChanged();
-            PinLoginCommand.NotifyCanExecuteChanged();
-        }
-    }
-
-    private bool CanVerifyMfa() => !Busy && MfaChallengeActive && MfaCode.Length >= 6;
-
-    partial void OnMfaCodeChanged(string value)
-    {
-        MfaVerifyCommand.NotifyCanExecuteChanged();
-        if (!Busy && MfaChallengeActive && value.Length >= 6 && MfaVerifyCommand.CanExecute(null))
-            _ = MfaVerifyCommand.ExecuteAsync(null);
-    }
-
-    [RelayCommand]
-    private void CancelMfaChallenge()
-    {
-        ClearMfaChallenge();
-        Error = null;
-        LoginCommand.NotifyCanExecuteChanged();
-        PinLoginCommand.NotifyCanExecuteChanged();
-    }
-
-    private static void NavigateAfterLogin(LoginResponseDto session)
-    {
-        if (App.MainWindowInstance is not MainWindow w) return;
-        if (session.User is null)
-            throw new InvalidOperationException("Sign-in succeeded but the server returned no user.");
-        var needsSetup = session.RequiresSetup || session.User.MustChangePassword;
-        w.AppRootFrame.Navigate(needsSetup ? typeof(AccountSetupPage) : typeof(ShellPage));
-    }
-
-    [RelayCommand]
-    private void ChangeServer()
-    {
-        _settings.ClearConnection();
-        if (App.MainWindowInstance is MainWindow w) w.AppRootFrame.Navigate(typeof(ServerConnectPage));
-    }
 }
 
 public partial class AccountSetupViewModel : ObservableObject
@@ -2925,8 +2071,10 @@ public partial class JobDetailViewModel : ObservableObject
     [ObservableProperty] private string photoGateHint = "Handover photos recommended before ready (enable the shop rule in Settings).";
     [ObservableProperty] private string consentStatusHint = "Consent requests will appear here.";
     [ObservableProperty] private string consentSigningUrl = "";
-    [ObservableProperty] private string consentQrNote = "Signing link ready for the customer. On-screen QR image comes in a later build — open or share the link for now.";
+    [ObservableProperty] private string consentQrNote = "Signing link ready for the customer.";
     [ObservableProperty] private Visibility consentQrNoteVisibility = Visibility.Collapsed;
+    [ObservableProperty] private ImageSource? consentQrImage;
+    [ObservableProperty] private Visibility consentQrImageVisibility = Visibility.Collapsed;
     public ObservableCollection<string> ConsentLines { get; } = new();
 
     partial void OnShowLabourChooserChanged(bool value) =>
@@ -3410,12 +2558,73 @@ public partial class JobDetailViewModel : ObservableObject
     [RelayCommand]
     private async Task RequestRepairConsentAsync() => await RequestConsentAsync("repair_authorisation", preferTerminal: true);
 
+    private async Task ApplyConsentSigningSurfaceAsync(
+        string? signingUrl,
+        string? signingToken,
+        string? qrDataUrl,
+        bool publicConfigured,
+        bool localOnly)
+    {
+        var url = !string.IsNullOrWhiteSpace(signingUrl)
+            ? signingUrl.Trim()
+            : (!string.IsNullOrWhiteSpace(signingToken)
+                ? _api.ConsentSigningPageUrl(signingToken)
+                : "");
+        ConsentSigningUrl = url;
+        ConsentQrImage = null;
+        ConsentQrImageVisibility = Visibility.Collapsed;
+
+        if (!string.IsNullOrWhiteSpace(qrDataUrl) && qrDataUrl.Contains(','))
+        {
+            try
+            {
+                var b64 = qrDataUrl[(qrDataUrl.IndexOf(',') + 1)..];
+                var bytes = Convert.FromBase64String(b64);
+                using var stream = new InMemoryRandomAccessStream();
+                await stream.WriteAsync(bytes.AsBuffer());
+                stream.Seek(0);
+                var bmp = new BitmapImage();
+                await bmp.SetSourceAsync(stream);
+                ConsentQrImage = bmp;
+                ConsentQrImageVisibility = Visibility.Visible;
+            }
+            catch
+            {
+                // Fall through to link-only note.
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            ConsentQrNote = "No signing link was returned.";
+            ConsentQrNoteVisibility = Visibility.Visible;
+            return;
+        }
+
+        if (publicConfigured && !localOnly)
+        {
+            ConsentQrNote = "Customer can scan this QR on their phone (public HTTPS consent URL).";
+        }
+        else if (publicConfigured)
+        {
+            ConsentQrNote = "Public consent URL is set but is not HTTPS. Prefer HTTPS before sending to customer phones.";
+        }
+        else
+        {
+            ConsentQrNote =
+                "QR uses the workshop LAN API address. Phones on mobile data cannot reach it until CUSTOMER_PUBLIC_URL is configured on the server.";
+        }
+        ConsentQrNoteVisibility = Visibility.Visible;
+    }
+
     private async Task RequestConsentAsync(string consentType, bool preferTerminal)
     {
         try
         {
             Error = null;
             ConsentQrNoteVisibility = Visibility.Collapsed;
+            ConsentQrImageVisibility = Visibility.Collapsed;
+            ConsentQrImage = null;
 
             if (preferTerminal)
             {
@@ -3455,13 +2664,14 @@ public partial class JobDetailViewModel : ObservableObject
                 }
 
                 // QR fallback — ordinary intake still works without Square.
-                if (!string.IsNullOrWhiteSpace(result.SigningToken))
-                {
-                    ConsentSigningUrl = _api.ConsentSigningPageUrl(result.SigningToken);
-                    ConsentQrNoteVisibility = Visibility.Visible;
-                }
+                await ApplyConsentSigningSurfaceAsync(
+                    result.SigningUrl,
+                    result.SigningToken,
+                    result.QrDataUrl,
+                    result.PublicConfigured,
+                    result.LocalOnly);
                 ConsentStatusHint = string.IsNullOrWhiteSpace(result.Reason)
-                    ? "Terminal unavailable. Ask the customer to open the signing link."
+                    ? "Terminal unavailable. Ask the customer to scan the QR code or open the signing link."
                     : result.Reason;
                 Info = "Using QR / web signing (Terminal unavailable).";
                 await RefreshConsentsCoreAsync();
@@ -3474,10 +2684,14 @@ public partial class JobDetailViewModel : ObservableObject
                 consentType,
                 method: "qr_web",
                 deviceCategory: Bundle?.Job.DeviceType);
-            ConsentSigningUrl = _api.ConsentSigningPageUrl(created.SigningToken);
-            ConsentQrNoteVisibility = Visibility.Visible;
+            await ApplyConsentSigningSurfaceAsync(
+                created.SigningUrl,
+                created.SigningToken,
+                created.QrDataUrl,
+                created.PublicConfigured,
+                created.LocalOnly);
             ConsentStatusHint =
-                "Ask the customer to open the signing link. On-screen QR image comes next; use the URL for now.";
+                "Ask the customer to scan the QR code or open the signing link. This ticket updates automatically when they sign.";
             Info = "QR / web consent request created.";
             await RefreshConsentsCoreAsync();
             StartConsentPolling();
@@ -6709,6 +5923,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string warningDeviceCategories = "";
     [ObservableProperty] private string warningConditionFlags = "";
     [ObservableProperty] private string warningDisplayOrder = "100";
+    [ObservableProperty] private string customerPortalHint =
+        "Public consent URL status loads with Settings.";
     [ObservableProperty] private bool warningMandatory = true;
     [ObservableProperty] private bool warningRequireAck = true;
     [ObservableProperty] private string dataLossNotice = "";
@@ -6943,6 +6159,7 @@ public partial class SettingsViewModel : ObservableObject
             if (IsOwner)
             {
                 await LoadConsentWarningsAsync();
+                await LoadCustomerPortalStatusAsync();
                 await LoadTrainingModeAsync();
                 await LoadBreakEvenAsync();
                 await LoadRetentionPolicyAsync();
@@ -7691,6 +6908,24 @@ public partial class SettingsViewModel : ObservableObject
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task LoadCustomerPortalStatusAsync()
+    {
+        try
+        {
+            var portal = await _api.GetCustomerPortalStatusAsync();
+            CustomerPortalHint = string.IsNullOrWhiteSpace(portal.Hint)
+                ? (portal.PublicConfigured
+                    ? $"Public consent base: {portal.BaseUrl}"
+                    : "CUSTOMER_PUBLIC_URL is not set — QR consent links stay on the workshop LAN.")
+                : portal.Hint!;
+        }
+        catch
+        {
+            CustomerPortalHint =
+                "Could not read customer portal status. Set CUSTOMER_PUBLIC_URL on the Linux server for phone signing.";
+        }
     }
 
     private async Task LoadConsentWarningsAsync()
@@ -10361,176 +9596,6 @@ public partial class RefurbViewModel : ObservableObject
             await _api.PatchRefurbishedAsync(SelectedUnitId, new { generateListing = true });
             Info = "Listing text generated (editable on the unit record).";
             await SelectUnitAsync(SelectedUnitId);
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-}
-
-public partial class HelpViewModel : ObservableObject
-{
-    private readonly ApiClient _api;
-    private readonly AuthSession _session;
-    private readonly IKeyboardShortcutsService _shortcuts;
-
-    public HelpViewModel(ApiClient api, AuthSession session, IAppSettingsStore settings, IKeyboardShortcutsService shortcuts)
-    {
-        _api = api;
-        _session = session;
-        _shortcuts = shortcuts;
-        ClientVersionLabel = ClientBrand.VersionLabel;
-        ServerUrl = settings.ServerUrl ?? ClientBrand.DefaultServerUrl;
-        ReleaseNotesPath = ClientBrand.ReleaseNotesRelativePath;
-        UpdateSigningNote =
-            "Verified installers and Authenticode checks are handled by Windows and your deployment channel — not inside Workshop OS.";
-    }
-
-    [ObservableProperty] private string clientVersionLabel = "";
-    [ObservableProperty] private string serverUrl = "";
-    [ObservableProperty] private string updateStatusLine = "Check Settings → Application updates or refresh below.";
-    [ObservableProperty] private string serverVersionLine = "";
-    [ObservableProperty] private string releaseNotesPath = "";
-    [ObservableProperty] private string updateSigningNote = "";
-    [ObservableProperty] private string clientUpdateUrl = "";
-    [ObservableProperty] private string overallStatus = "…";
-    [ObservableProperty] private string databaseStatus = "";
-    [ObservableProperty] private string versionLine = "";
-    [ObservableProperty] private string backupLine = "";
-    [ObservableProperty] private string squareLine = "";
-    [ObservableProperty] private string smsLine = "";
-    [ObservableProperty] private string emailLine = "";
-    [ObservableProperty] private string websiteLine = "";
-    [ObservableProperty] private string offlineQueueLine = "";
-    [ObservableProperty] private string? info;
-    [ObservableProperty] private string? error;
-    [ObservableProperty] private bool canExport;
-    [ObservableProperty] private string shortcutFilter = "";
-
-    public ObservableCollection<ShortcutGuideRow> ShortcutRows { get; } = new();
-
-    public Visibility ExportVisibility => CanExport ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility UpdateDownloadVisibility =>
-        string.IsNullOrWhiteSpace(ClientUpdateUrl) ? Visibility.Collapsed : Visibility.Visible;
-
-    partial void OnCanExportChanged(bool value) => OnPropertyChanged(nameof(ExportVisibility));
-    partial void OnClientUpdateUrlChanged(string value) => OnPropertyChanged(nameof(UpdateDownloadVisibility));
-
-    partial void OnShortcutFilterChanged(string value) => RefreshShortcutRows();
-
-    private void RefreshShortcutRows()
-    {
-        ShortcutRows.Clear();
-        foreach (var row in _shortcuts.GuideRows(ShortcutFilter))
-            ShortcutRows.Add(row);
-    }
-
-    [RelayCommand]
-    private async Task LoadAsync()
-    {
-        Error = null;
-        var role = _session.User?.Role ?? "";
-        CanExport = role is "owner" or "admin";
-        RefreshShortcutRows();
-        try
-        {
-            if (!_api.IsOnline)
-            {
-                OverallStatus = "Offline";
-                DatabaseStatus = "Cannot reach server";
-                OfflineQueueLine = $"{_api.PendingOffline} change(s) queued on this PC.";
-                ServerVersionLine = "Server unavailable while offline.";
-                return;
-            }
-            var health = await _api.GetHealthDetailAsync();
-            OverallStatus = health.OverallStatus;
-            DatabaseStatus = health.Database.Ok
-                ? $"Connected ({health.Database.LatencyMs ?? 0} ms)"
-                : "Database unreachable";
-            VersionLine = $"{health.Version.Product} {health.Version.VersionLabel} · server {health.Version.ServerPackage}";
-            ServerVersionLine = $"Health API · v{health.Version.Version} ({health.Version.ServerPackage})";
-            await LoadUpdateStatusAsync();
-            BackupLine = health.BackupStale
-                ? "No recent backup — run one from Settings or Owner hub"
-                : $"Last backup {health.LastBackupAgeHours ?? 0}h ago · schedule {(health.BackupScheduleEnabled ? "on" : "off")}";
-            SquareLine = health.Integrations.Square.Summary;
-            SmsLine = health.Integrations.Sms.Summary;
-            EmailLine = health.Integrations.Email.Summary;
-            WebsiteLine = health.Integrations.Website.Summary;
-            OfflineQueueLine = _api.PendingOffline > 0
-                ? $"{_api.PendingOffline} offline change(s) on this PC."
-                : health.PendingOfflineNote;
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
-    private async Task LoadUpdateStatusAsync()
-    {
-        try
-        {
-            var update = await _api.GetClientUpdateAsync(ClientBrand.Version);
-            ClientUpdateUrl = update.DownloadUrl;
-            ServerVersionLine = $"Client-update API · server {update.ServerVersion}";
-            UpdateStatusLine = update.Required
-                ? $"Update required — minimum {update.MinClientVersion}. {update.Notes}"
-                : update.UpdateAvailable
-                    ? $"Update available. {update.Notes}"
-                    : $"This client matches server release {update.ServerLabel}.";
-        }
-        catch
-        {
-            UpdateStatusLine = "Client-update API unavailable (older server). See health version above.";
-        }
-    }
-
-    [RelayCommand]
-    private async Task OpenUpdateDownloadAsync()
-    {
-        if (string.IsNullOrWhiteSpace(ClientUpdateUrl)) return;
-        try
-        {
-            await Launcher.LaunchUriAsync(new Uri(ClientUpdateUrl));
-            Info = "Opening update download…";
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
-    [RelayCommand]
-    private async Task OpenReleaseNotesAsync()
-    {
-        var candidates = new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, ClientBrand.ReleaseNotesRelativePath),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ClientBrand.ReleaseNotesRelativePath)),
-        };
-        foreach (var path in candidates)
-        {
-            if (!File.Exists(path)) continue;
-            try
-            {
-                await Launcher.LaunchUriAsync(new Uri(path));
-                Info = "Opened release notes.";
-                return;
-            }
-            catch { /* fall through */ }
-        }
-
-        var package = new DataPackage();
-        package.SetText(ClientBrand.ReleaseNotesRelativePath);
-        Clipboard.SetContent(package);
-        Info = $"Release notes path copied ({ClientBrand.ReleaseNotesRelativePath}).";
-    }
-
-    [RelayCommand]
-    private async Task ExportDiagnosticsAsync()
-    {
-        Error = null;
-        try
-        {
-            var payload = await _api.ExportHealthDiagnosticsAsync();
-            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
-            var package = new DataPackage();
-            package.SetText(json);
-            Clipboard.SetContent(package);
-            Info = $"Diagnostics copied ({payload.ExportedAt}). No secrets included.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }

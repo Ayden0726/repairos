@@ -707,7 +707,12 @@
               BorderThickness="1" Padding="16" CornerRadius="12"
               Visibility="{x:Bind ViewModel.OwnerVisibility, Mode=OneWay}">
         <StackPanel Spacing="10">
-          <TextBlock Text="Consent warnings" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Customer consent" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{x:Bind ViewModel.CustomerPortalHint, Mode=OneWay}"
+                     Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBlock Text="Set CUSTOMER_PUBLIC_URL on the server to a public HTTPS origin (tunnel or reverse proxy). Keep /consent and /api/public/consent exposed; keep admin APIs and PostgreSQL private."
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
+          <TextBlock Text="Consent warnings" FontWeight="SemiBold" Margin="0,8,0,0" />
           <TextBlock Text="Warnings shown on QR / Terminal consent before repair starts. Use device categories (phone, tablet, laptop) and condition flags (physical_damage, liquid) as comma lists. Leave categories blank for all devices."
                      Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" FontSize="12" />
           <ListView ItemsSource="{x:Bind ViewModel.ConsentWarnings, Mode=OneWay}" MaxHeight="280" SelectionMode="None">

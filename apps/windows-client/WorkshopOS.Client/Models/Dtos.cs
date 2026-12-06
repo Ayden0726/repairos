@@ -621,6 +621,11 @@ public sealed class ConsentCreateResultDto
 {
     [JsonPropertyName("consent")] public ConsentDto Consent { get; set; } = new();
     [JsonPropertyName("signingToken")] public string SigningToken { get; set; } = "";
+    [JsonPropertyName("signingUrl")] public string? SigningUrl { get; set; }
+    [JsonPropertyName("qrDataUrl")] public string? QrDataUrl { get; set; }
+    [JsonPropertyName("publicConfigured")] public bool PublicConfigured { get; set; }
+    [JsonPropertyName("localOnly")] public bool LocalOnly { get; set; }
+    [JsonPropertyName("smsAllowed")] public bool SmsAllowed { get; set; }
 }
 
 /// <summary>Result of POST /api/jobs/:id/consents/terminal (Square SIGNATURE or QR fallback).</summary>
@@ -632,7 +637,19 @@ public sealed class TerminalConsentResultDto
     [JsonPropertyName("status")] public string? Status { get; set; }
     [JsonPropertyName("deviceId")] public string? DeviceId { get; set; }
     [JsonPropertyName("signingToken")] public string? SigningToken { get; set; }
+    [JsonPropertyName("signingUrl")] public string? SigningUrl { get; set; }
+    [JsonPropertyName("qrDataUrl")] public string? QrDataUrl { get; set; }
+    [JsonPropertyName("publicConfigured")] public bool PublicConfigured { get; set; }
+    [JsonPropertyName("localOnly")] public bool LocalOnly { get; set; }
     [JsonPropertyName("reason")] public string? Reason { get; set; }
+}
+
+public sealed class CustomerPortalStatusDto
+{
+    [JsonPropertyName("publicConfigured")] public bool PublicConfigured { get; set; }
+    [JsonPropertyName("localOnly")] public bool LocalOnly { get; set; }
+    [JsonPropertyName("baseUrl")] public string? BaseUrl { get; set; }
+    [JsonPropertyName("hint")] public string? Hint { get; set; }
 }
 
 /// <summary>Result of POST /api/consents/:id/terminal-sync.</summary>

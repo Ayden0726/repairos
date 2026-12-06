@@ -3,7 +3,12 @@
  * Uses official CreateTerminalAction — never invents unsupported fields.
  */
 import type { Db } from "./db.js";
-import { createConsentRequest, type ConsentType } from "./consent.js";
+import {
+  createConsentRequest,
+  finalizeConsentSignature,
+  type ConsentType,
+} from "./consent.js";
+import { buildConsentSigningLink } from "./customer-public-url.js";
 import { getSquareCredentials, pickSquareDeviceId, squareHost } from "./square.js";
 import { HttpError, assertCan, audit, id, nowIso, one, str, type Actor } from "./util.js";
 
@@ -19,6 +24,10 @@ export type TerminalConsentResult =
       mode: "qr_fallback";
       consentId: string;
       signingToken: string;
+      signingUrl: string;
+      qrDataUrl: string;
+      publicConfigured: boolean;
+      localOnly: boolean;
       reason: string;
     };
 
@@ -66,10 +75,15 @@ export async function requestConsentWithTerminalFallback(
       deviceCategory: input.deviceCategory,
       conditionFlags: input.conditionFlags,
     });
+    const link = await buildConsentSigningLink(created.signingToken);
     return {
       mode: "qr_fallback",
       consentId: created.consent.id,
       signingToken: created.signingToken,
+      signingUrl: link.signingUrl,
+      qrDataUrl: link.qrDataUrl,
+      publicConfigured: link.publicConfigured,
+      localOnly: link.localOnly,
       reason: !creds.accessToken
         ? "Square is not connected. Use the QR signing link."
         : "No paired Square Terminal available. Use the QR signing link.",
@@ -105,10 +119,15 @@ export async function requestConsentWithTerminalFallback(
       httpStatus: status,
       error: json,
     });
+    const link = await buildConsentSigningLink(created.signingToken);
     return {
       mode: "qr_fallback",
       consentId: created.consent.id,
       signingToken: created.signingToken,
+      signingUrl: link.signingUrl,
+      qrDataUrl: link.qrDataUrl,
+      publicConfigured: link.publicConfigured,
+      localOnly: link.localOnly,
       reason:
         "Terminal signing is unavailable. Ask the customer to scan this QR code to review and sign their repair consent.",
     };
@@ -117,10 +136,15 @@ export async function requestConsentWithTerminalFallback(
   const action = (json.action ?? json) as { id?: string; status?: string };
   const actionId = str(action.id);
   if (!actionId) {
+    const link = await buildConsentSigningLink(created.signingToken);
     return {
       mode: "qr_fallback",
       consentId: created.consent.id,
       signingToken: created.signingToken,
+      signingUrl: link.signingUrl,
+      qrDataUrl: link.qrDataUrl,
+      publicConfigured: link.publicConfigured,
+      localOnly: link.localOnly,
       reason: "Terminal did not return an action id. Use the QR signing link.",
     };
   }
@@ -167,21 +191,19 @@ export async function syncTerminalConsentAction(db: Db, actor: Actor, consentId:
   if (!data) {
     throw new HttpError(409, "Terminal completed without a signature image.");
   }
-  const image = data.startsWith("data:")
-    ? data
-    : `data:${str(sig?.image_type || "image/png;base64")},${data}`;
-  const now = nowIso();
-  await db.query(
-    `UPDATE consent_requests SET
-      status = 'signed',
-      signature_image = $2,
-      signer_name = COALESCE(signer_name, 'Terminal customer'),
-      completed_at = $3,
-      updated_at = $3,
-      token_hash = NULL
-     WHERE id = $1 AND status = 'pending'`,
-    [consentId, image, now],
-  );
-  await audit(db, actor.id, "consent.terminal_signed", "consent_request", consentId, { actionId });
+  const mime = str(sig?.image_type || "image/png").includes("jpeg") ? "image/jpeg" : "image/png";
+  const image = data.startsWith("data:") ? data : `data:${mime};base64,${data}`;
+  const finalized = await finalizeConsentSignature(db, consentId, {
+    signerName: str(row.signer_name || "Terminal customer"),
+    signatureImage: image,
+    method: "square_terminal",
+    actorId: actor.id,
+    // Terminal shows a short body only — acknowledgements are captured on QR when required.
+    requireAcknowledgements: false,
+  });
+  await audit(db, actor.id, "consent.terminal_signed", "consent_request", consentId, {
+    actionId,
+    integrityHash: finalized.integrityHash,
+  });
   return { consentId, status: "signed" };
 }

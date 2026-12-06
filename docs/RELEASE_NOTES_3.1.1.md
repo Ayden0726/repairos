@@ -9,7 +9,7 @@ Release focused on making existing 3.1 functionality reliable for TechBench NQ e
 - **Version coherence** — `VERSION.json` is authoritative **3.1.1**; server, client, installer scripts, and `/health` / `/api/version` aligned.
 - **Install verification** — `get-workshopos.sh` and `workshopos` CLI require health `ok`, `service`, matching `version`, and `databaseOk`.
 - **Security** — inventory wholesale/cost fields redacted without `inventory.costs` (or equivalent); Postgres training mode requires `TRAINING_DATABASE_URL` (no shared in-memory sandbox).
-- **Consent** — Windows Job Consent tab can send to Square Terminal with QR/web fallback and automatic sync polling.
+- **Consent** — Windows Job Consent tab can send to Square Terminal with QR/web fallback, on-screen QR image, pricing snapshot on the signing page, unified QR/Terminal finalisation, and signature image validation. Set `CUSTOMER_PUBLIC_URL` for phone signing off the workshop LAN (`docs/PUBLIC_QR_SIGNING.md`).
 
 ## Management
 

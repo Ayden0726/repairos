@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import QRCode from "qrcode";
 import { createApp } from "../src/create-app.js";
 import { openMemory } from "../src/db.js";
 import { createEmployee, resetEmployeePassword } from "../src/employees-v3.js";
@@ -14,6 +15,8 @@ let app: FastifyInstance;
 let db: Db;
 let ownerToken: string;
 let ownerActor: { id: string; name: string; email: string; role: "owner"; permissions?: string[] };
+/** Non-blank PNG with realistic pad dimensions (rejects 1×1 fixtures). */
+let SIGNATURE_PNG = "";
 
 async function api(method: string, url: string, token: string | null, body?: unknown) {
   const response = await app.inject({
@@ -35,6 +38,10 @@ async function api(method: string, url: string, token: string | null, body?: unk
 }
 
 beforeAll(async () => {
+  SIGNATURE_PNG = await QRCode.toDataURL("workshop-os-consent-signature-fixture", {
+    width: 240,
+    margin: 1,
+  });
   db = await openMemory();
   app = await createApp(db, { dataDir: path.join(os.tmpdir(), `wos-consent-${Date.now()}`) });
   await app.ready();
@@ -136,11 +143,13 @@ describe("3.1 consent QR flow", () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Repair consent");
 
+    expect(created.json.signingUrl).toContain("/consent/");
+    expect(created.json.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+
     const warningIds = (created.json.document.warnings ?? []).map((w: { id: string }) => w.id);
     const sign = await api("POST", `/api/public/consent/${created.json.signingToken}/sign`, null, {
       signerName: "Sam Customer",
-      signatureImage:
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      signatureImage: SIGNATURE_PNG,
       acknowledgements: warningIds,
     });
     expect(sign.status).toBe(200);
@@ -158,8 +167,7 @@ describe("3.1 consent QR flow", () => {
 
     const reuse = await api("POST", `/api/public/consent/${created.json.signingToken}/sign`, null, {
       signerName: "Sam Customer",
-      signatureImage:
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      signatureImage: SIGNATURE_PNG,
       acknowledgements: warningIds,
     });
     expect([404, 409, 410]).toContain(reuse.status);
@@ -252,9 +260,6 @@ describe("3.1.1 terminal consent fallback", () => {
     expect(sync.status).toBe(400);
   });
 });
-
-const SIGNATURE_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 async function createJobForGate(label: string) {
   const job = await api("POST", "/api/jobs", ownerToken, {
@@ -390,15 +395,23 @@ describe("3.1.1 consent repair gates", () => {
     const { assertConsentAllowsRepairProgress } = await import("../src/consent.js");
     const jobId = await createJobForGate("Quote Bind Customer");
 
+    // Authorise before any issued quote exists → consent stays unbound.
+    await signConsent(jobId, "repair_authorisation");
+
     const quoteId = `quote-${Date.now()}`;
     const otherQuoteId = `quote-other-${Date.now()}`;
+    const now = new Date().toISOString();
     await db.query(
       `INSERT INTO quotes(id, job_id, version, status, total_cents, gst_cents, created_at)
        VALUES ($1,$2,1,'issued',15000,1364,$3)`,
-      [quoteId, jobId, new Date().toISOString()],
+      [quoteId, jobId, now],
+    );
+    await db.query(
+      `INSERT INTO quotes(id, job_id, version, status, total_cents, gst_cents, created_at)
+       VALUES ($1,$2,2,'issued',9900,900,$3)`,
+      [otherQuoteId, jobId, now],
     );
 
-    await signConsent(jobId, "repair_authorisation");
     await expect(
       assertConsentAllowsRepairProgress(db, jobId, null, {
         operation: "approve_quote",
@@ -416,7 +429,8 @@ describe("3.1.1 consent repair gates", () => {
       }),
     ).rejects.toMatchObject({ status: 409 });
 
-    await signConsent(jobId, "repair_authorisation", quoteId);
+    const bound = await signConsent(jobId, "repair_authorisation", quoteId);
+    expect(bound.created.json.consent.quoteId).toBe(quoteId);
     await expect(
       assertConsentAllowsRepairProgress(db, jobId, null, {
         operation: "approve_quote",
