@@ -9,20 +9,14 @@ public partial class App : Application
 {
     public static IServiceProvider Services { get; private set; } = null!;
     private Window? _window;
+    private bool _fatalUiFailure;
 
     public App()
     {
-        // Catch WinUI / WinRT cast crashes (e.g. ListView + string) so the process
-        // does not flash a black window and exit with no message.
-        UnhandledException += (_, e) =>
-        {
-            CrashLog.Write(e.Exception, "Application.UnhandledException");
-            e.Handled = true;
-            CrashLog.ShowFatal(
-                "Workshop OS stopped",
-                $"Workshop OS hit an error and recovered the process.\n\n{e.Exception.Message}\n\nDetails: {CrashLog.LogPath}",
-                e.Exception);
-        };
+        AppStartup.ConfigureFromArgs(Environment.GetCommandLineArgs());
+        AppStartup.SetStage(StartupStage.RuntimeInit);
+
+        UnhandledException += OnUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             CrashLog.Write(e.ExceptionObject as Exception, "AppDomain.UnhandledException");
@@ -35,21 +29,24 @@ public partial class App : Application
 
         try
         {
+            AppStartup.SetStage(StartupStage.Resources);
             InitializeComponent();
             WindowsNotify.EnsureIdentity();
         }
         catch (Exception ex)
         {
             CrashLog.Write(ex, "App.InitializeComponent");
-            CrashLog.ShowFatal("Workshop OS failed to start", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}");
+            CrashLog.ShowFatal("Workshop OS failed to start", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}", ex);
             throw;
         }
 
+        AppStartup.SetStage(StartupStage.DependencyInjection);
         var sc = new ServiceCollection();
         sc.AddSingleton<IAppSettingsStore, AppSettingsStore>();
         sc.AddSingleton<IThemeService, ThemeService>();
         sc.AddSingleton<IUiPreferencesService, UiPreferencesService>();
         sc.AddSingleton<IKeyboardShortcutsService, KeyboardShortcutsService>();
+        sc.AddSingleton<INavigationService, NavigationService>();
         sc.AddSingleton<OfflineQueueStore>();
         sc.AddSingleton<AuthSession>();
         sc.AddSingleton<NotificationCenter>();
@@ -120,17 +117,116 @@ public partial class App : Application
         Services = sc.BuildServiceProvider();
     }
 
+    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        CrashLog.Write(e.Exception, "Application.UnhandledException");
+        var ex = e.Exception;
+        var recoverable = ex is HttpRequestException
+            or TaskCanceledException
+            or OperationCanceledException
+            or InvalidOperationException;
+
+        // WinUI binding cast failures: mark handled so the process can stay on the current page,
+        // but force a safe connect screen if we are still in early startup.
+        if (ex is InvalidCastException || IsWinUiBindingFailure(ex))
+        {
+            e.Handled = true;
+            if (AppStartup.Stage < StartupStage.Ready)
+            {
+                TryRecoverToConnect("A display error interrupted startup. You can reconnect or use Safe Mode.");
+            }
+            return;
+        }
+
+        if (recoverable && AppStartup.Stage >= StartupStage.ShowConnect && !_fatalUiFailure)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        // Fatal: keep process alive only long enough to show diagnostics; do not pretend we recovered.
+        e.Handled = true;
+        _fatalUiFailure = true;
+        AppStartup.Fail(ex.Message);
+        CrashLog.ShowFatal(
+            "Workshop OS stopped",
+            $"Workshop OS hit a serious error.\n\n{ex.Message}\n\nStage: {AppStartup.Stage}\nDetails: {CrashLog.LogPath}",
+            ex);
+    }
+
+    private static bool IsWinUiBindingFailure(Exception ex)
+    {
+        var msg = ex.Message ?? "";
+        return msg.Contains("IInspectable", StringComparison.OrdinalIgnoreCase)
+               || msg.Contains("TextBlock", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void TryRecoverToConnect(string status)
+    {
+        try
+        {
+            if (Services.GetService<INavigationService>() is { } nav)
+            {
+                nav.NavigateRoot(typeof(ServerConnectPage));
+                if (Services.GetService<ServerConnectViewModel>() is { } vm)
+                {
+                    vm.StatusText = status;
+                    vm.Error = null;
+                    vm.Busy = false;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "TryRecoverToConnect");
+        }
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         try
         {
-            _window = new MainWindow();
-            _window.Activate();
+            AppStartup.SetStage(StartupStage.LoadSettings);
+            _ = Services.GetRequiredService<IAppSettingsStore>();
+
+            AppStartup.SetStage(StartupStage.CreateMainWindow);
+            var window = new MainWindow();
+            _window = window;
+            AppStartup.SetStage(StartupStage.RegisterMainWindow);
+
+            window.Closed += (_, _) =>
+            {
+                try
+                {
+                    Services.GetService<TrayIconService>()?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    CrashLog.Write(ex, "MainWindow.Closed");
+                }
+            };
+
+            AppStartup.SetStage(StartupStage.RootFrame);
+            window.PrepareRootFrame();
+
+            AppStartup.SetStage(StartupStage.ApplyAppearance);
+            if (!AppStartup.SafeMode)
+            {
+                Services.GetRequiredService<IThemeService>().ApplySaved();
+                Services.GetRequiredService<IUiPreferencesService>().ApplySaved();
+            }
+
+            AppStartup.SetStage(StartupStage.ShowConnect);
+            window.ShowConnectScreen();
+
+            window.Activate();
+            AppStartup.SetStage(StartupStage.Ready);
         }
         catch (Exception ex)
         {
+            AppStartup.Fail(ex.Message);
             CrashLog.Write(ex, "App.OnLaunched");
-            CrashLog.ShowFatal("Workshop OS failed to open", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}");
+            CrashLog.ShowFatal("Workshop OS failed to open", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}", ex);
         }
     }
 

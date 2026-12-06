@@ -120,6 +120,25 @@
               <TextBlock Text="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}" />
             </Button>
           </StackPanel>
+
+          <TextBlock Text="Recovery" FontWeight="SemiBold" Margin="0,8,0,0"
+                     Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="Safe Mode"
+                    Command="{x:Bind ViewModel.StartSafeModeCommand}"
+                    HorizontalAlignment="Stretch"
+                    ToolTipService.ToolTip="Disable automatic reconnect, Wi-Fi scan, and optional background work" />
+            <Button Grid.Column="1" Content="Copy diagnostics"
+                    Command="{x:Bind ViewModel.CopyDiagnosticsCommand}"
+                    HorizontalAlignment="Stretch" />
+          </Grid>
+          <HyperlinkButton Content="Open log folder"
+                           Command="{x:Bind ViewModel.OpenLogFolderCommand}"
+                           HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
     </ScrollViewer>

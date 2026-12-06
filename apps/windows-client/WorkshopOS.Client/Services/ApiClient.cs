@@ -47,7 +47,21 @@ public sealed class ApiClient
         try
         {
             using var response = await _http.GetAsync($"{BaseUrl}/health");
-            IsOnline = response.IsSuccessStatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                IsOnline = false;
+            }
+            else
+            {
+                var json = await response.Content.ReadAsStringAsync();
+                using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+                var root = doc.RootElement;
+                var ok = !root.TryGetProperty("ok", out var okEl) || okEl.ValueKind != System.Text.Json.JsonValueKind.False;
+                var service = root.TryGetProperty("service", out var svcEl) ? svcEl.GetString() : null;
+                IsOnline = ok && (string.IsNullOrWhiteSpace(service)
+                    || string.Equals(service, "workshop-os", StringComparison.OrdinalIgnoreCase));
+                if (!IsOnline) LastError = "Server health check failed (not a healthy Workshop OS API).";
+            }
         }
         catch
         {

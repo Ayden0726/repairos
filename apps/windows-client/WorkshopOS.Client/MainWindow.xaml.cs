@@ -14,33 +14,55 @@ public sealed partial class MainWindow : Window
         try
         {
             InitializeComponent();
-            Title = ClientBrand.AppName;
+            Title = ClientBrand.AppName + (AppStartup.SafeMode ? " (Safe Mode)" : "");
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
-            AppTitleText.Text = ClientBrand.AppName;
-            App.Services.GetRequiredService<IThemeService>().ApplySaved();
-            App.Services.GetRequiredService<IUiPreferencesService>().ApplySaved();
-            if (!RootFrame.Navigate(typeof(ServerConnectPage)))
-                throw new InvalidOperationException("Could not open the connect screen.");
+            AppTitleText.Text = AppStartup.SafeMode
+                ? $"{ClientBrand.AppName} · Safe Mode"
+                : ClientBrand.AppName;
         }
         catch (Exception ex)
         {
             CrashLog.Write(ex, "MainWindow.ctor");
             try
             {
-                // Last-resort visible UI if ServerConnectPage XAML fails to load.
-                var fallback = new TextBlock
+                Content = new TextBlock
                 {
                     Text = $"Workshop OS could not open.\n\n{ex.Message}\n\nSee {CrashLog.LogPath}",
                     Margin = new Thickness(24),
                     TextWrapping = TextWrapping.Wrap,
                 };
-                Content = fallback;
             }
             catch
             {
-                CrashLog.ShowFatal("Workshop OS failed to open", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}");
+                CrashLog.ShowFatal("Workshop OS failed to open", $"{ex.Message}\n\nDetails: {CrashLog.LogPath}", ex);
             }
+        }
+    }
+
+    /// <summary>Called after App assigns MainWindowInstance so theme/nav can resolve the window.</summary>
+    public void PrepareRootFrame()
+    {
+        // Frame already exists from XAML; nothing else required yet.
+    }
+
+    public void ShowConnectScreen()
+    {
+        try
+        {
+            if (!RootFrame.Navigate(typeof(ServerConnectPage)))
+                throw new InvalidOperationException("Could not open the connect screen.");
+            AppStartup.CurrentPage = nameof(ServerConnectPage);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "MainWindow.ShowConnectScreen");
+            Content = new TextBlock
+            {
+                Text = $"Workshop OS could not open the connect screen.\n\n{ex.Message}\n\nSee {CrashLog.LogPath}\n\nTry launching with --safe-mode",
+                Margin = new Thickness(24),
+                TextWrapping = TextWrapping.Wrap,
+            };
         }
     }
 }

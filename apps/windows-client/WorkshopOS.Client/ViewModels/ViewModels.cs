@@ -69,14 +69,23 @@ public partial class ServerConnectViewModel : ObservableObject
 
     public async Task BootstrapAsync()
     {
-        StatusText = "Checking for your workshop...";
+        StatusText = AppStartup.SafeMode
+            ? "Safe Mode — automatic reconnect and Wi‑Fi scan are off."
+            : "Checking for your workshop...";
         Error = null;
+
+        if (AppStartup.SafeMode)
+        {
+            StatusText = "Safe Mode. Pick a saved server or enter an address — nothing connects automatically.";
+            return;
+        }
 
         if (_settings.HasServerUrl)
         {
             Busy = true;
             try
             {
+                AppStartup.SetStage(StartupStage.ServerConnect);
                 var saved = ServerDiscovery.NormalizeUrl(_settings.ServerUrl);
                 var probe = await ServerDiscovery.ProbeAsync(saved, TimeSpan.FromSeconds(1.5));
                 if (probe is not null)
@@ -111,32 +120,31 @@ public partial class ServerConnectViewModel : ObservableObject
     {
         try
         {
-            StatusText = "Looking for Workshop OS on this Wi‑Fi…";
+            if (AppStartup.SafeMode)
+            {
+                StatusText = "Safe Mode — Wi‑Fi search skipped.";
+                return;
+            }
+            StatusText = "Listening for Workshop OS on this network (UDP)…";
             FoundServers.Clear();
-            var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(4));
+            var found = await ServerDiscovery.ScanLanAsync(TimeSpan.FromSeconds(5));
             foreach (var server in found)
             {
+                var ver = string.IsNullOrWhiteSpace(server.Version) ? "" : $" · v{server.Version}";
                 FoundServers.Add(new ServerEntry
                 {
-                    Label = $"{NeutralShopName(server.ShopName)} · {server.Url}",
+                    Label = $"{NeutralShopName(server.ShopName)} · {server.Url}{ver}",
                     Url = server.Url,
                 });
             }
             HasFoundServers = FoundServers.Count > 0;
 
-            if (found.Count == 1 && !_settings.HasServerUrl)
-            {
-                ServerUrl = found[0].Url;
-                StatusText = $"Found {found[0].ShopName}. Connecting…";
-                await ConnectToUrlAsync(found[0].Url, quiet: true);
-                return;
-            }
-
+            // Never auto-connect to an unexpected server identity — only reconnect to a saved URL.
             if (found.Count == 1)
             {
                 ServerUrl = found[0].Url;
-                StatusText = $"Found {found[0].ShopName} on this network.";
-                PrimaryActionLabel = $"Connect to {found[0].ShopName}";
+                StatusText = $"Found {NeutralShopName(found[0].ShopName)} on this network. Tap Connect when ready.";
+                PrimaryActionLabel = $"Connect to {NeutralShopName(found[0].ShopName)}";
             }
             else if (found.Count > 1)
             {
@@ -404,6 +412,16 @@ public partial class ServerConnectViewModel : ObservableObject
                     $"No Workshop OS API answered at {url}. On the server PC run scripts\\start-server-windows.ps1, allow port 4781 through the firewall, and confirm both PCs are on the same network.");
 
             shopName = NeutralShopName(probe.ShopName);
+            AppStartup.SetStage(StartupStage.VerifyServer);
+            if (!string.IsNullOrWhiteSpace(probe.ApiCompatibility)
+                && !string.Equals(probe.ApiCompatibility, ClientBrand.ApiCompatibility, StringComparison.OrdinalIgnoreCase)
+                && !probe.ApiCompatibility.StartsWith(ClientBrand.ApiCompatibility, StringComparison.OrdinalIgnoreCase)
+                && !ClientBrand.ApiCompatibility.StartsWith(probe.ApiCompatibility, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"This client ({ClientBrand.Version}, API {ClientBrand.ApiCompatibility}) is not compatible with server API {probe.ApiCompatibility}. Update client or server to the same 3.1 line.");
+            }
+            // Only persist after identity + health verification succeeded.
             _settings.RememberServer(probe.Url, shopName);
             HasSavedServer = true;
             SavedServerLabel = FormatServerLabel(shopName, probe.Url);
@@ -411,8 +429,10 @@ public partial class ServerConnectViewModel : ObservableObject
             // can throw WinUI InvalidCastException (IInspectable) and abort navigation even though
             // the server was saved. Recent list is reloaded from settings next time this page opens.
 
-            await _api.PingAsync();
+            if (!await _api.PingAsync())
+                throw new InvalidOperationException("Server health check failed after probe.");
 
+            AppStartup.SetStage(StartupStage.RestoreAuth);
             var setup = await _api.GetSetupAsync();
             if (setup.Needed || probe.SetupNeeded)
             {
@@ -480,6 +500,8 @@ public partial class ServerConnectViewModel : ObservableObject
     {
         try
         {
+            if (App.Services.GetService<INavigationService>() is { } nav)
+                return nav.NavigateRoot(pageType);
             if (App.MainWindowInstance is not MainWindow w) return false;
             return w.AppRootFrame.Navigate(pageType);
         }
@@ -487,6 +509,40 @@ public partial class ServerConnectViewModel : ObservableObject
         {
             CrashLog.Write(ex, $"TryNavigateRoot({pageType.Name})");
             return false;
+        }
+    }
+
+    [RelayCommand]
+    private void StartSafeMode()
+    {
+        AppStartup.EnterSafeMode();
+        Error = null;
+        StatusText = "Safe Mode on. Automatic reconnect and background scan are disabled.";
+        Busy = false;
+    }
+
+    [RelayCommand]
+    private async Task CopyDiagnosticsAsync()
+    {
+        var report = CrashLog.BuildDiagnosticReport($"ConnectStatus={StatusText}; Error={Error}; ServerUrl={ServerUrl}");
+        var data = new DataPackage();
+        data.SetText(report);
+        Clipboard.SetContent(data);
+        StatusText = "Diagnostic report copied to the clipboard.";
+        await Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task OpenLogFolderAsync()
+    {
+        try
+        {
+            Directory.CreateDirectory(CrashLog.LogDirectory);
+            await Launcher.LaunchFolderPathAsync(CrashLog.LogDirectory);
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
         }
     }
 
