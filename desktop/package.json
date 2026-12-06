@@ -1,6 +1,6 @@
 {
   "name": "@workshop/desktop",
-  "version": "1.0.0",
+  "version": "3.1.1",
   "private": true,
   "description": "Workshop OS counter, bench, inventory, and point of sale.",
   "author": "Workshop OS",
@@ -43,7 +43,7 @@
     "appId": "com.workshopos.app",
     "productName": "Workshop OS",
     "executableName": "WorkshopOS",
-    "copyright": "Copyright © Workshop OS",
+    "copyright": "Copyright \u00a9 Workshop OS",
     "directories": {
       "output": "release",
       "buildResources": "build"

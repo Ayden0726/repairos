@@ -14,17 +14,27 @@ services:
       timeout: 5s
       retries: 12
 
+  # LAN UDP discovery (WOS-DISCOVER on DISCOVERY_PORT) needs the UDP port published.
+  # Bridge mode works for unicast replies to the published port; for reliable LAN
+  # broadcast/multicast discovery on the host network, prefer:
+  #   network_mode: host
+  # (then drop the ports: mappings and set HOST/PORT/DISCOVERY_PORT on the host).
   api:
     build: .
     restart: unless-stopped
     ports:
       - "${PORT:-4781}:4781"
+      - "${DISCOVERY_PORT:-4782}:4782/udp"
     env_file: .env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-workshop}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-workshop}
       DATA_DIR: /data
       HOST: 0.0.0.0
       PORT: 4781
+      DISCOVERY_PORT: 4782
+      # Optional comma-separated LAN IPs/hostnames advertised in UDP offers
+      # (defaults to non-docker host interfaces when unset):
+      # ADVERTISE_HOSTS: 192.168.1.10
     volumes:
       - workshop-data:/data
     depends_on:

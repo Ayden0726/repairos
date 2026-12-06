@@ -1,8 +1,9 @@
 {
   "product": "Workshop OS",
   "majorLine": "v3",
-  "version": "3.1.0",
-  "codename": "Consent & Polish",
-  "released": "2026-12-06",
-  "notes": "Workshop OS 3.1: effective permission enforcement, temporary password expiration hardening, customer consent module (terms, warnings, QR signing website), Square Terminal consent path scaffolding, visual and workflow polish continuing from 3.0 Foundation."
+  "version": "3.1.1",
+  "codename": "Stability & Completion",
+  "released": "2026-12-07",
+  "apiCompatibility": "3.1",
+  "notes": "Workshop OS 3.1.1: startup reliability, LAN discovery, version coherence, install verification, connection state machine, security hardening (cost filtering, training isolation), consent Terminal wiring, and professional polish over 3.1.0 Consent & Polish."
 }
