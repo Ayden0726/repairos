@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $size = (Get-Item $bundlePath).Length
 if ($size -lt 100000) {
-    throw "Download too small ($size bytes) — likely incomplete or an HTML error page. Retry."
+    throw "Download too small ($size bytes) - likely incomplete or an HTML error page. Retry."
 }
 Write-Host ("Downloaded {0:N0} bytes" -f $size) -ForegroundColor DarkGray
 

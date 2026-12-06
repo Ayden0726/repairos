@@ -17,7 +17,7 @@ Set-Location $repoRoot
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Workshop OS — import Floor Flow (2.0.11)" -ForegroundColor Cyan
+Write-Host "  Workshop OS - import Floor Flow (2.0.11)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
 if (-not $BundlePath) {
@@ -46,7 +46,7 @@ if ($LASTEXITCODE -ne 0) { throw "Not a valid git bundle: $BundlePath" }
 Write-Host "==> Fetch into local branch floor-flow"
 git fetch $BundlePath main:floor-flow
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "    Branch may already exist — updating..." -ForegroundColor DarkYellow
+  Write-Host "    Branch may already exist - updating..." -ForegroundColor DarkYellow
   git fetch $BundlePath +main:floor-flow
 }
 
@@ -61,7 +61,7 @@ if ($ver.version -ne "2.0.11") {
 }
 
 if (-not (Test-Path .\scripts\rebuild-client-2.0.11.ps1)) {
-  throw "rebuild-client-2.0.11.ps1 missing after import — wrong tree."
+  throw "rebuild-client-2.0.11.ps1 missing after import - wrong tree."
 }
 
 if (-not $SkipPush) {
