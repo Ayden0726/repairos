@@ -30,8 +30,8 @@
     <!-- Two-column body -->
     <Grid Grid.Row="1" ColumnSpacing="14">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="1.6*" />
-        <ColumnDefinition Width="0.9*" />
+        <ColumnDefinition Width="2*" />
+        <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
       <!-- LEFT: scrollable builder cards -->

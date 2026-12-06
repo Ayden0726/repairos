@@ -39,7 +39,8 @@ public interface IKeyboardShortcutsService
 
 public sealed class ShortcutGuideRow
 {
-    public string Binding { get; set; } = "";
+    // Named Keys (not Binding) — {x:Bind Binding} confuses the WinUI XamlCompiler.
+    public string Keys { get; set; } = "";
     public string Label { get; set; } = "";
     public string Detail { get; set; } = "";
     public bool Locked { get; set; }
@@ -131,7 +132,7 @@ public sealed class KeyboardShortcutsService : IKeyboardShortcutsService
             }
             rows.Add(new ShortcutGuideRow
             {
-                Binding = binding,
+                Keys = binding,
                 Label = def.Label,
                 Detail = detail,
                 Locked = !def.Rebindable,

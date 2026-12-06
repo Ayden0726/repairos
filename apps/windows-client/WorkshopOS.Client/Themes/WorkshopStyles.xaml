@@ -2,27 +2,27 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!-- Typography -->
+  <!-- Typography (literal sizes — DynamicResource in setters can break XamlCompiler on some SDK builds) -->
   <Style x:Key="WorkshopPageTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="{DynamicResource WorkshopFontPageTitle}" />
+    <Setter Property="FontSize" Value="26" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{ThemeResource WorkshopTextPrimaryBrush}" />
   </Style>
 
   <Style x:Key="WorkshopSectionTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="{DynamicResource WorkshopFontSectionTitle}" />
+    <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{ThemeResource WorkshopTextPrimaryBrush}" />
   </Style>
 
   <Style x:Key="WorkshopBody" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="{DynamicResource WorkshopFontBody}" />
+    <Setter Property="FontSize" Value="14" />
     <Setter Property="Foreground" Value="{ThemeResource WorkshopTextPrimaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
 
   <Style x:Key="WorkshopCaption" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="{DynamicResource WorkshopFontCaption}" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{ThemeResource WorkshopTextSecondaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
@@ -33,27 +33,27 @@
     <Setter Property="BorderBrush" Value="{ThemeResource WorkshopBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="{DynamicResource WorkshopCardPaddingThickness}" />
+    <Setter Property="Padding" Value="16,18" />
   </Style>
 
   <!-- Buttons -->
   <Style x:Key="WorkshopPrimaryButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-    <Setter Property="MinHeight" Value="{DynamicResource WorkshopControlMinHeight}" />
+    <Setter Property="MinHeight" Value="40" />
     <Setter Property="Padding" Value="16,8" />
   </Style>
 
   <Style x:Key="WorkshopSecondaryButton" TargetType="Button">
-    <Setter Property="MinHeight" Value="{DynamicResource WorkshopControlMinHeight}" />
+    <Setter Property="MinHeight" Value="40" />
     <Setter Property="Padding" Value="16,8" />
   </Style>
 
   <!-- Inputs -->
   <Style x:Key="WorkshopTextBox" TargetType="TextBox">
-    <Setter Property="MinHeight" Value="{DynamicResource WorkshopControlMinHeight}" />
+    <Setter Property="MinHeight" Value="40" />
   </Style>
 
   <Style x:Key="WorkshopComboBox" TargetType="ComboBox">
-    <Setter Property="MinHeight" Value="{DynamicResource WorkshopControlMinHeight}" />
+    <Setter Property="MinHeight" Value="40" />
   </Style>
 
 </ResourceDictionary>

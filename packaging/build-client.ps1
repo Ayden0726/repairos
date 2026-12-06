@@ -74,46 +74,52 @@ $publishArgs = @(
     "-o", $PublishDir
 )
 
+# Clean stale WinAppSDK 1.6 obj artifacts so 1.8 XamlCompiler runs cleanly
+$objDir = Join-Path $Root "apps\windows-client\WorkshopOS.Client\obj"
+if (Test-Path $objDir) {
+    Write-Host "Cleaning previous client obj/ ..." -ForegroundColor DarkGray
+    Remove-Item -Recurse -Force $objDir -ErrorAction SilentlyContinue
+}
+
 & dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""
-    Write-Host "---- XAML / build errors (tail) ----" -ForegroundColor Yellow
+    Write-Host "---- XAML / build errors ----" -ForegroundColor Yellow
     if (Test-Path $PublishLog) {
-        Get-Content $PublishLog | Select-String -Pattern "error |: error|XamlCompiler|error MC" | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }
+        Get-Content $PublishLog | Select-String -Pattern "error |: error|XamlCompiler|error MC|error WMC" | Select-Object -Last 60 | ForEach-Object { Write-Host $_ -ForegroundColor Red }
     }
+    $errLog = Join-Path $LogDir "xaml-errors.json"
     $xamlOut = Get-ChildItem -Path (Join-Path $Root "apps\windows-client") -Recurse -Filter "output.json" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 3
     foreach ($f in $xamlOut) {
         Write-Host "XamlCompiler output: $($f.FullName)" -ForegroundColor Yellow
         try {
             $raw = Get-Content $f.FullName -Raw -ErrorAction Stop
-            if ([string]::IsNullOrWhiteSpace($raw)) {
-                Write-Host "(empty output.json)" -ForegroundColor Yellow
-                continue
+            if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+            $json = $raw | ConvertFrom-Json
+            $payload = [ordered]@{
+                Source = $f.FullName
+                Errors = $json.Errors
+                CodeGenErrors = $json.CodeGenErrors
+                GeneratedCount = @($json.GeneratedXamlFiles).Count
             }
-            # Always dump a readable slice — WinAppSDK 1.6 often hides structured Errors.
-            $slice = if ($raw.Length -gt 6000) { $raw.Substring(0, 6000) + "`n... (truncated)" } else { $raw }
-            Write-Host $slice -ForegroundColor Red
-            try {
-                $json = $raw | ConvertFrom-Json
-                if ($json.PSObject.Properties.Name -contains "Errors" -and $json.Errors) {
-                    $json.Errors | ForEach-Object { Write-Host ("Error: " + ($_ | ConvertTo-Json -Compress -Depth 6)) -ForegroundColor Red }
-                }
-                if ($json.PSObject.Properties.Name -contains "CodeGenErrors" -and $json.CodeGenErrors) {
-                    $json.CodeGenErrors | ForEach-Object { Write-Host ("CodeGen: " + ($_ | ConvertTo-Json -Compress -Depth 6)) -ForegroundColor Red }
-                }
-            } catch { }
+            ($payload | ConvertTo-Json -Depth 12) | Set-Content -Path $errLog -Encoding UTF8
+            if ($json.Errors) {
+                $json.Errors | ForEach-Object { Write-Host ("XAML: " + ($_ | ConvertTo-Json -Compress -Depth 8)) -ForegroundColor Red }
+            }
+            if ($json.CodeGenErrors) {
+                $json.CodeGenErrors | ForEach-Object { Write-Host ("CodeGen: " + ($_ | ConvertTo-Json -Compress -Depth 8)) -ForegroundColor Red }
+            }
+            if (-not $json.Errors -and -not $json.CodeGenErrors) {
+                Write-Host "No Errors/CodeGenErrors in output.json — see $PublishLog for WMC#### lines (WinAppSDK 1.8+)." -ForegroundColor Yellow
+            }
         } catch {
-            Write-Host "Could not read $($f.FullName): $_" -ForegroundColor Yellow
+            Write-Host "Could not parse $($f.FullName): $_" -ForegroundColor Yellow
         }
-    }
-    $xamlIn = Get-ChildItem -Path (Join-Path $Root "apps\windows-client") -Recurse -Filter "input.json" -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($xamlIn) {
-        Write-Host "XamlCompiler input: $($xamlIn.FullName)" -ForegroundColor Yellow
     }
     throw @"
 dotnet publish failed. See $PublishLog
+Structured XAML dump: $errLog
 
 Common fix on a fresh PC:
   winget install --id Microsoft.DotNet.SDK.8 -e
