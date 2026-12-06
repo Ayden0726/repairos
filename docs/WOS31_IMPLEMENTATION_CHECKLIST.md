@@ -45,8 +45,8 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [~] Collapsible categorized sidebar from 3.0
 
 ## 9–10. Quote builder + quick estimate
-- [~] Quote builder exists; still has manual apply/search steps
-- [ ] Auto labour/parts/duration on model+service select
+- [x] Quote builder auto-applies template/labour/quality/parts suggestions on load
+- [x] Manual Apply moved to Advanced overrides; part quality cards
 - [ ] Quick estimate ~15s anonymous flow polish
 
 ## 11. Architecture split

@@ -51,45 +51,62 @@
             </StackPanel>
           </Border>
 
-          <!-- Repair presets & templates -->
+          <!-- Repair service — auto-applies template/labour/parts suggestions -->
           <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                   BorderThickness="1" CornerRadius="10" Padding="12">
             <StackPanel Spacing="8">
-              <TextBlock Text="Repair" FontWeight="SemiBold" />
+              <TextBlock Text="Repair" FontWeight="SemiBold" FontSize="18" />
+              <TextBlock Text="Selecting a service or template applies labour, quality options, and compatible parts automatically. Manual Apply is only needed for overrides."
+                         FontSize="12" TextWrapping="Wrap"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
               <ComboBox Header="Labour / fault preset" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
                         SelectedValuePath="Id" DisplayMemberPath="RepairType"
                         SelectedValue="{x:Bind ViewModel.SelectedPresetId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-              <Button Content="Apply labour preset" Command="{x:Bind ViewModel.ApplyPresetCommand}" HorizontalAlignment="Left" />
-              <ComboBox Header="Quote template (brand/model/fault)" ItemsSource="{x:Bind ViewModel.QuoteTemplates, Mode=OneWay}"
+              <ComboBox Header="Quote template" ItemsSource="{x:Bind ViewModel.QuoteTemplates, Mode=OneWay}"
                         SelectedValuePath="Id" DisplayMemberPath="DisplayLine"
                         SelectedValue="{x:Bind ViewModel.SelectedQuoteTemplateId, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-              <Button Content="Apply quote template" Command="{x:Bind ViewModel.ApplyQuoteTemplateCommand}" HorizontalAlignment="Left" />
+              <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                         Foreground="{ThemeResource WorkshopAccentBrush}" />
+              <Expander Header="Advanced overrides" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="8" Padding="0,8,0,0">
+                  <Button Content="Re-apply labour preset (requires barcode)" Command="{x:Bind ViewModel.ApplyPresetCommand}" HorizontalAlignment="Left" />
+                  <Button Content="Re-apply quote template" Command="{x:Bind ViewModel.ApplyQuoteTemplateCommand}" HorizontalAlignment="Left" />
+                  <Button Content="Re-seed quality options" Command="{x:Bind ViewModel.SeedQuoteOptionsCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Expander>
             </StackPanel>
           </Border>
 
-          <!-- Find part -->
+          <!-- Compatible parts (auto-suggested) -->
           <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                   BorderThickness="1" CornerRadius="10" Padding="12">
             <StackPanel Spacing="8">
-              <TextBlock Text="Find part" FontWeight="SemiBold" />
-              <TextBox Header="Find part (name / SKU / model)" Text="{x:Bind ViewModel.PartSearchQuery, Mode=TwoWay}"
-                       PlaceholderText="Type to find prices" />
-              <Button Content="Search prices" Command="{x:Bind ViewModel.SearchPartsCommand}"
-                      Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
-              <ListView ItemsSource="{x:Bind ViewModel.PartSearchResults, Mode=OneWay}" MaxHeight="140" SelectionMode="None">
-                <ListView.ItemTemplate>
+              <TextBlock Text="Compatible parts" FontWeight="SemiBold" FontSize="18" />
+              <TextBlock Text="Suggested from the device model. Tap a card to add. Stock and bin show when available."
+                         FontSize="12" TextWrapping="Wrap"
+                         Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
+              <TextBox Header="Refine search" Text="{x:Bind ViewModel.PartSearchQuery, Mode=TwoWay}"
+                       PlaceholderText="Name / SKU / model" />
+              <Button Content="Refresh suggestions" Command="{x:Bind ViewModel.SearchPartsCommand}" HorizontalAlignment="Left" />
+              <ItemsControl ItemsSource="{x:Bind ViewModel.PartSearchResults, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="models:InventoryPartDto">
-                    <Grid ColumnSpacing="8" Padding="0,4">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Text="{x:Bind PriceSearchLine}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
-                      <Button Grid.Column="1" Content="Add" Tag="{x:Bind}" Click="PartSearchAdd_Click" Padding="8,2" />
-                    </Grid>
+                    <Border Background="{ThemeResource WorkshopChromeBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="10" Margin="0,0,8,8" MinWidth="160" MaxWidth="220">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="{x:Bind PriceSearchLine}" TextWrapping="Wrap" FontSize="12" />
+                        <Button Content="Add to quote" Tag="{x:Bind}" Click="PartSearchAdd_Click"
+                                Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Padding="8,4" />
+                      </StackPanel>
+                    </Border>
                   </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
 
@@ -132,33 +149,32 @@
             </StackPanel>
           </Border>
 
-          <!-- Quality options -->
+          <!-- Quality options (auto-seeded) -->
           <Border Background="{ThemeResource WorkshopSurfaceBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
                   BorderThickness="1" CornerRadius="10" Padding="12">
             <StackPanel Spacing="8">
-              <TextBlock Text="Quality options" FontWeight="SemiBold" />
-              <TextBlock Text="Seed Soft/Hard OLED style alternatives from the catalogue, then select one before Issue / Approve."
+              <TextBlock Text="Part quality" FontWeight="SemiBold" FontSize="18" />
+              <TextBlock Text="Options are seeded automatically from the repair catalogue. Select one before Issue / Approve."
                          FontSize="12" TextWrapping="Wrap"
                          Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="Seed quality options" Command="{x:Bind ViewModel.SeedQuoteOptionsCommand}" />
-                <Button Content="Refresh options" Command="{x:Bind ViewModel.LoadQuoteOptionsCommand}" />
-              </StackPanel>
-              <ListView ItemsSource="{x:Bind ViewModel.QuoteOptions, Mode=OneWay}" MaxHeight="140" SelectionMode="None">
-                <ListView.ItemTemplate>
+              <ItemsControl ItemsSource="{x:Bind ViewModel.QuoteOptions, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="models:QuoteOptionDto">
-                    <Grid ColumnSpacing="8" Padding="0,4">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
-                      <Button Grid.Column="1" Content="Select" Tag="{x:Bind}" Click="QuoteOptionSelect_Click" Padding="8,2"
-                              Style="{StaticResource AccentButtonStyle}" />
-                    </Grid>
+                    <Border Background="{ThemeResource WorkshopChromeBrush}" BorderBrush="{ThemeResource WorkshopBorderBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="10" Margin="0,0,0,8">
+                      <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind DisplayLine}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Select" Tag="{x:Bind}" Click="QuoteOptionSelect_Click" Padding="8,4"
+                                Style="{StaticResource AccentButtonStyle}" />
+                      </Grid>
+                    </Border>
                   </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
 

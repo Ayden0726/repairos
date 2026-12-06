@@ -2950,9 +2950,134 @@ public partial class JobDetailViewModel : ObservableObject
             HandoverSteps.Clear();
             foreach (var step in script.Steps) HandoverSteps.Add(step);
             await RefreshConsentsCoreAsync();
+            if (!_suppressQuoteAutoCompose)
+                await AutoComposeQuoteSuggestionsAsync(forceSeed: false);
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
+    }
+
+    private bool _suppressQuoteAutoCompose;
+    private bool _autoApplyingTemplate;
+
+    /// <summary>
+    /// Automatically seed quality options, suggest compatible parts, and pick the
+    /// best labour/template match so a standard quote needs no manual Apply clicks.
+    /// </summary>
+    private async Task AutoComposeQuoteSuggestionsAsync(bool forceSeed)
+    {
+        if (Bundle?.Job is null || _suppressQuoteAutoCompose) return;
+        _suppressQuoteAutoCompose = true;
+        try
+        {
+            // Prefer matching quote template for brand/model/fault when none applied yet.
+            if (string.IsNullOrWhiteSpace(SelectedQuoteTemplateId) && QuoteTemplates.Count > 0 && QuoteLines.Count == 0)
+            {
+                var fault = (Bundle.Job.Fault ?? "").Trim();
+                var model = (Bundle.Job.Model ?? "").Trim();
+                var brand = (Bundle.Job.Brand ?? Bundle.Job.Make ?? "").Trim();
+                var match = QuoteTemplates.FirstOrDefault(t =>
+                    (!string.IsNullOrWhiteSpace(model) && (t.DisplayLine?.Contains(model, StringComparison.OrdinalIgnoreCase) ?? false))
+                    || (!string.IsNullOrWhiteSpace(fault) && (t.DisplayLine?.Contains(fault, StringComparison.OrdinalIgnoreCase) ?? false))
+                    || (!string.IsNullOrWhiteSpace(brand) && (t.DisplayLine?.Contains(brand, StringComparison.OrdinalIgnoreCase) ?? false)));
+                if (match is not null)
+                {
+                    _autoApplyingTemplate = true;
+                    SelectedQuoteTemplateId = match.Id;
+                    _autoApplyingTemplate = false;
+                    await _api.ApplyQuoteTemplateAsync(JobId, match.Id);
+                    Info = $"Applied template “{match.DisplayLine}” automatically.";
+                    Bundle = await _api.GetJobAsync(JobId);
+                    QuoteLines.Clear();
+                    foreach (var line in Bundle.Quote?.Lines ?? []) QuoteLines.Add(line);
+                }
+            }
+
+            // Auto-select first labour preset matching the fault when none chosen.
+            if (string.IsNullOrWhiteSpace(SelectedPresetId) && Presets.Count > 0)
+            {
+                var fault = (Bundle.Job.Fault ?? "").Trim();
+                var preset = Presets.FirstOrDefault(p =>
+                    !string.IsNullOrWhiteSpace(fault)
+                    && (p.RepairType?.Contains(fault, StringComparison.OrdinalIgnoreCase) == true
+                        || fault.Contains(p.RepairType ?? "", StringComparison.OrdinalIgnoreCase)))
+                    ?? Presets[0];
+                SelectedPresetId = preset.Id;
+            }
+
+            // Seed quality / labour options from catalogue when empty.
+            if (forceSeed || QuoteOptions.Count == 0)
+            {
+                var catalogue = await _api.GetRepairCatalogueAsync();
+                var fault = (Bundle.Job.Fault ?? "").Trim();
+                var token = fault.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+                var service = catalogue.Services.FirstOrDefault(s =>
+                        !string.IsNullOrWhiteSpace(token)
+                        && s.Name.Contains(token, StringComparison.OrdinalIgnoreCase))
+                    ?? catalogue.Services.FirstOrDefault(s => s.Name.Contains("Screen", StringComparison.OrdinalIgnoreCase))
+                    ?? catalogue.Services.FirstOrDefault();
+                if (service is not null)
+                {
+                    var brand = Bundle.Job.Brand ?? Bundle.Job.Make ?? "Apple";
+                    var model = Bundle.Job.Model ?? "";
+                    await _api.SeedQuoteOptionsAsync(JobId, service.Id, brand, model);
+                    await LoadQuoteOptionsAsync();
+                    if (string.IsNullOrWhiteSpace(Info))
+                        Info = $"Suggested “{service.Name}” with quality options and labour from the catalogue.";
+                }
+            }
+
+            // Suggest compatible inventory parts from the device model.
+            var modelQuery = (Bundle.Job.Model ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(modelQuery) && PartSearchResults.Count == 0)
+            {
+                PartSearchQuery = modelQuery;
+                try
+                {
+                    var parts = await _api.BrowseInventoryAsync(modelQuery);
+                    PartSearchResults.Clear();
+                    foreach (var p in parts.Parts.Take(12)) PartSearchResults.Add(p);
+                }
+                catch { /* inventory search optional */ }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Auto-compose must not block ticket load.
+            if (string.IsNullOrWhiteSpace(Error)) Error = $"Quote suggestions: {ex.Message}";
+        }
+        finally
+        {
+            _suppressQuoteAutoCompose = false;
+            _autoApplyingTemplate = false;
+        }
+    }
+
+    partial void OnSelectedQuoteTemplateIdChanged(string? value)
+    {
+        if (_autoApplyingTemplate || _suppressQuoteAutoCompose) return;
+        if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(JobId) || Busy) return;
+        _ = AutoApplySelectedTemplateAsync(value);
+    }
+
+    private async Task AutoApplySelectedTemplateAsync(string templateId)
+    {
+        try
+        {
+            _autoApplyingTemplate = true;
+            await _api.ApplyQuoteTemplateAsync(JobId, templateId);
+            Info = "Quote template applied.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { _autoApplyingTemplate = false; }
+    }
+
+    partial void OnSelectedPresetIdChanged(string? value)
+    {
+        // Selection alone does not consume stock; labour chooser / scan still attach parts.
+        if (!string.IsNullOrWhiteSpace(value) && Presets.FirstOrDefault(p => p.Id == value) is { } preset)
+            Info = $"Labour preset ready: {preset.RepairType}. Compatible parts are listed below — tap Add or scan a barcode.";
     }
 
     private async Task RefreshConsentsCoreAsync()
