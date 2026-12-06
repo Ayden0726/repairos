@@ -30,11 +30,13 @@
           <TextBlock Text="{x:Bind ViewModel.LocalPairingHint, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
 
-          <Button Content="{x:Bind ViewModel.SavedServerLabel, Mode=OneWay}"
-                  Command="{x:Bind ViewModel.UseSavedCommand}"
+          <!-- Nested TextBlock: Button Content="{x:Bind string}" can InvalidCast on WinUI during connect. -->
+          <Button Command="{x:Bind ViewModel.UseSavedCommand}"
                   Style="{StaticResource AccentButtonStyle}"
                   HorizontalAlignment="Stretch"
-                  Visibility="{x:Bind ViewModel.SavedServerVisibility, Mode=OneWay}" />
+                  Visibility="{x:Bind ViewModel.SavedServerVisibility, Mode=OneWay}">
+            <TextBlock Text="{x:Bind ViewModel.SavedServerLabel, Mode=OneWay}" TextWrapping="Wrap" />
+          </Button>
 
           <Button Content="Use this PC"
                   Command="{x:Bind ViewModel.UseThisPcCommand}"
@@ -71,13 +73,15 @@
                         Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="models:ServerEntry">
-                <Button Content="{x:Bind Label}"
-                        Tag="{x:Bind}"
+                <!-- TextBlock child (not Content=string): WinUI can InvalidCast IInspectable when setting Button.Content from x:Bind. -->
+                <Button Tag="{x:Bind}"
                         Click="FoundServerButton_Click"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left"
                         Margin="0,2"
-                        Padding="10,8" />
+                        Padding="10,8">
+                  <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -89,13 +93,14 @@
                         Visibility="{x:Bind ViewModel.RecentServersVisibility, Mode=OneWay}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="models:ServerEntry">
-                <Button Content="{x:Bind Label}"
-                        Tag="{x:Bind}"
+                <Button Tag="{x:Bind}"
                         Click="RecentServerButton_Click"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left"
                         Margin="0,2"
-                        Padding="10,8" />
+                        Padding="10,8">
+                  <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -109,10 +114,11 @@
                      Text="{x:Bind ViewModel.ServerUrl, Mode=TwoWay}"
                      PlaceholderText="192.168.1.10 or http://192.168.1.10:4781"
                      KeyDown="ServerUrl_KeyDown" />
-            <Button Content="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.ConnectCommand}"
+            <Button Command="{x:Bind ViewModel.ConnectCommand}"
                     Style="{StaticResource AccentButtonStyle}"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch">
+              <TextBlock Text="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}" />
+            </Button>
           </StackPanel>
         </StackPanel>
       </Border>

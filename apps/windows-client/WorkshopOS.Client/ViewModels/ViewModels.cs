@@ -391,6 +391,8 @@ public partial class ServerConnectViewModel : ObservableObject
     {
         Busy = true;
         if (!quiet) Error = null;
+        string? shopName = null;
+        Type? pendingPage = null;
         try
         {
             var url = ServerDiscovery.NormalizeUrl(rawUrl);
@@ -401,33 +403,24 @@ public partial class ServerConnectViewModel : ObservableObject
                 throw new InvalidOperationException(
                     $"No Workshop OS API answered at {url}. On the server PC run scripts\\start-server-windows.ps1, allow port 4781 through the firewall, and confirm both PCs are on the same network.");
 
-            var shopName = NeutralShopName(probe.ShopName);
+            shopName = NeutralShopName(probe.ShopName);
             _settings.RememberServer(probe.Url, shopName);
             HasSavedServer = true;
             SavedServerLabel = FormatServerLabel(shopName, probe.Url);
-            // Keep Recent list in sync without using raw strings (WinUI ListView + string = IInspectable cast crash).
-            var existing = RecentServers.FirstOrDefault(r =>
-                string.Equals(r.Url, probe.Url, StringComparison.OrdinalIgnoreCase));
-            if (existing is not null) RecentServers.Remove(existing);
-            RecentServers.Insert(0, new ServerEntry { Label = probe.Url, Url = probe.Url });
-            while (RecentServers.Count > 8) RecentServers.RemoveAt(RecentServers.Count - 1);
-            HasRecentServers = RecentServers.Count > 0;
+            // Do NOT mutate RecentServers/FoundServers here. Updating ItemsControl rows mid-connect
+            // can throw WinUI InvalidCastException (IInspectable) and abort navigation even though
+            // the server was saved. Recent list is reloaded from settings next time this page opens.
 
             await _api.PingAsync();
-
-            var frame = App.MainWindowInstance is MainWindow w ? w.AppRootFrame : null;
-            if (frame is null) return;
 
             var setup = await _api.GetSetupAsync();
             if (setup.Needed || probe.SetupNeeded)
             {
                 _settings.ClearTokens();
                 StatusText = $"{shopName} is ready - create the owner account.";
-                frame.Navigate(typeof(SetupPage));
-                return;
+                pendingPage = typeof(SetupPage);
             }
-
-            if (!string.IsNullOrWhiteSpace(_settings.AccessToken))
+            else if (!string.IsNullOrWhiteSpace(_settings.AccessToken))
             {
                 try
                 {
@@ -435,40 +428,76 @@ public partial class ServerConnectViewModel : ObservableObject
                     if (me is null)
                         throw new InvalidOperationException("Session user missing.");
                     StatusText = $"Signed in to {shopName}.";
-                    frame.Navigate(me.MustChangePassword ? typeof(AccountSetupPage) : typeof(ShellPage));
-                    return;
+                    pendingPage = me.MustChangePassword ? typeof(AccountSetupPage) : typeof(ShellPage);
                 }
                 catch
                 {
                     _settings.ClearTokens();
-                    /* fall through to login */
+                    StatusText = $"Connected to {shopName}. Sign in to continue.";
+                    pendingPage = typeof(LoginPage);
                 }
             }
+            else
+            {
+                StatusText = $"Connected to {shopName}. Sign in to continue.";
+                pendingPage = typeof(LoginPage);
+            }
 
-            StatusText = $"Connected to {shopName}. Sign in to continue.";
-            frame.Navigate(typeof(LoginPage));
+            if (pendingPage is not null && !TryNavigateRoot(pendingPage))
+            {
+                // One deferred retry — WinUI sometimes casts during the same layout pass as connect.
+                await Task.Yield();
+                if (!TryNavigateRoot(pendingPage))
+                    throw new InvalidOperationException("Connected, but the next screen could not open. Tap Continue again.");
+            }
         }
-        catch (InvalidCastException)
+        catch (InvalidCastException ex)
         {
-            // Defensive: older WinUI ListView/string bugs must never block connect.
-            Error = "A display glitch interrupted connect. Tap Continue again — this build uses typed server rows to avoid it.";
+            CrashLog.Write(ex, "ServerConnectViewModel.ConnectToUrlAsync.InvalidCast");
+            // Server is already remembered — still try login/setup so the shop is usable.
+            var fallback = pendingPage ?? typeof(LoginPage);
+            if (TryNavigateRoot(fallback))
+            {
+                Error = null;
+                StatusText = shopName is null
+                    ? "Connected. Sign in to continue."
+                    : $"Connected to {shopName}. Sign in to continue.";
+                return;
+            }
+            Error = "Connected to the server, but the next screen glitched. Tap the saved server button or Continue again.";
             StatusText = null;
         }
         catch (Exception ex)
         {
+            CrashLog.Write(ex, "ServerConnectViewModel.ConnectToUrlAsync");
             Error = FriendlyConnectError(ex);
             StatusText = null;
         }
         finally { Busy = false; }
     }
 
+    private static bool TryNavigateRoot(Type pageType)
+    {
+        try
+        {
+            if (App.MainWindowInstance is not MainWindow w) return false;
+            return w.AppRootFrame.Navigate(pageType);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, $"TryNavigateRoot({pageType.Name})");
+            return false;
+        }
+    }
+
     private static string FriendlyConnectError(Exception ex)
     {
         var message = ex.Message ?? "";
         if (message.Contains("IInspectable", StringComparison.OrdinalIgnoreCase)
-            || message.Contains("TextBlock", StringComparison.OrdinalIgnoreCase))
+            || message.Contains("TextBlock", StringComparison.OrdinalIgnoreCase)
+            || ex is InvalidCastException)
         {
-            return "A display glitch interrupted connect. Update to Workshop OS 3.1.0 and try Continue again.";
+            return "Connected to the server, but the next screen glitched. Tap the saved server button or Continue again.";
         }
         return message;
     }
