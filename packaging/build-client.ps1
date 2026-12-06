@@ -127,23 +127,35 @@ if ($msbuild) {
 }
 
 if (-not $publishOk) {
-    if ($msbuild) {
-        Write-Host "MSBuild publish failed or incomplete; retrying with dotnet publish ..." -ForegroundColor Yellow
+    # Only fall back to dotnet when MSBuild is missing. If MSBuild already reported
+    # real XAML/C# errors, a dotnet retry just masks them behind WMC9999 on en-AU.
+    $msbuildHadRealErrors = $false
+    if ($msbuild -and (Test-Path $PublishLog)) {
+        $msbuildHadRealErrors = $null -ne (Get-Content $PublishLog -ErrorAction SilentlyContinue |
+            Select-String -Pattern "error WMC|error CS|error MC|: error ")
     }
-    $publishArgs = @(
-        "publish", $Proj,
-        "-c", $Configuration,
-        "-r", "win-x64",
-        "--self-contained", "true",
-        "-p:Platform=x64",
-        "-p:WindowsPackageType=None",
-        "-p:PublishReadyToRun=true",
-        "-p:Version=$Version",
-        "-p:InformationalVersion=$Label",
-        "-o", $PublishDir
-    )
-    & dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
-    if ($LASTEXITCODE -eq 0) { $publishOk = $true }
+    if ($msbuild -and $msbuildHadRealErrors) {
+        Write-Host "MSBuild reported compile errors; skipping dotnet fallback." -ForegroundColor Yellow
+    }
+    else {
+        if ($msbuild) {
+            Write-Host "MSBuild publish failed or incomplete; retrying with dotnet publish ..." -ForegroundColor Yellow
+        }
+        $publishArgs = @(
+            "publish", $Proj,
+            "-c", $Configuration,
+            "-r", "win-x64",
+            "--self-contained", "true",
+            "-p:Platform=x64",
+            "-p:WindowsPackageType=None",
+            "-p:PublishReadyToRun=true",
+            "-p:Version=$Version",
+            "-p:InformationalVersion=$Label",
+            "-o", $PublishDir
+        )
+        & dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
+        if ($LASTEXITCODE -eq 0) { $publishOk = $true }
+    }
 }
 
 if (-not $publishOk) {

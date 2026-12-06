@@ -1071,6 +1071,9 @@ public sealed class ApiClient
     public Task<BusinessModeDto> SaveBusinessModeAsync(string operatingMode) =>
         PutAsync<BusinessModeDto>("/api/business-mode", new { operatingMode });
 
+    public Task<BusinessModeDto> SaveBusinessModeWithModulesAsync(string operatingMode, object modules) =>
+        PutAsync<BusinessModeDto>("/api/business-mode", new { operatingMode, modules });
+
     public Task ConfirmPendingDepositAsync(string paymentId) =>
         PostAsync($"/api/payments/{Uri.EscapeDataString(paymentId)}/confirm-deposit", new { });
 

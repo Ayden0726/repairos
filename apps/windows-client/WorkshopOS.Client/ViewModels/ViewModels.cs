@@ -6179,6 +6179,17 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string updateSigningNote = "";
     [ObservableProperty] private string updateNotes = "";
     [ObservableProperty] private int operatingModeIndex = 1;
+    [ObservableProperty] private bool modMobileRepairs = true;
+    [ObservableProperty] private bool modTabletRepairs = true;
+    [ObservableProperty] private bool modLaptopRepairs = true;
+    [ObservableProperty] private bool modDesktopRepairs = true;
+    [ObservableProperty] private bool modConsoleRepairs = true;
+    [ObservableProperty] private bool modRetailAccessories = true;
+    [ObservableProperty] private bool modRefurbishedDevices = true;
+    [ObservableProperty] private bool modBuybackTradeIns = true;
+    [ObservableProperty] private bool modStaffing = true;
+    [ObservableProperty] private bool modRepairBays = true;
+    [ObservableProperty] private bool modComplexScheduling = true;
     [ObservableProperty] private string pinStatus = "Loading PIN status…";
     [ObservableProperty] private string pin = "";
     [ObservableProperty] private string pinConfirm = "";
@@ -6518,9 +6529,41 @@ public partial class SettingsViewModel : ObservableObject
         {
             var mode = await _api.GetBusinessModeAsync();
             OperatingModeIndex = IndexFromOperatingMode(mode.OperatingMode);
+            ApplyModulesToUi(mode.Modules);
         }
         catch { /* optional */ }
     }
+
+    private void ApplyModulesToUi(BusinessModulesDto? modules)
+    {
+        var m = modules ?? new BusinessModulesDto();
+        ModMobileRepairs = m.MobileRepairs;
+        ModTabletRepairs = m.TabletRepairs;
+        ModLaptopRepairs = m.LaptopRepairs;
+        ModDesktopRepairs = m.DesktopRepairs;
+        ModConsoleRepairs = m.ConsoleRepairs;
+        ModRetailAccessories = m.RetailAccessories;
+        ModRefurbishedDevices = m.RefurbishedDevices;
+        ModBuybackTradeIns = m.BuybackTradeIns;
+        ModStaffing = m.Staffing;
+        ModRepairBays = m.RepairBays;
+        ModComplexScheduling = m.ComplexScheduling;
+    }
+
+    private object ModulesPayloadFromUi() => new
+    {
+        mobileRepairs = ModMobileRepairs,
+        tabletRepairs = ModTabletRepairs,
+        laptopRepairs = ModLaptopRepairs,
+        desktopRepairs = ModDesktopRepairs,
+        consoleRepairs = ModConsoleRepairs,
+        retailAccessories = ModRetailAccessories,
+        refurbishedDevices = ModRefurbishedDevices,
+        buybackTradeIns = ModBuybackTradeIns,
+        staffing = ModStaffing,
+        repairBays = ModRepairBays,
+        complexScheduling = ModComplexScheduling,
+    };
 
     [RelayCommand]
     private async Task SaveBusinessModeAsync()
@@ -6529,7 +6572,23 @@ public partial class SettingsViewModel : ObservableObject
         {
             var mode = await _api.SaveBusinessModeAsync(OperatingModeFromIndex(OperatingModeIndex));
             OperatingModeIndex = IndexFromOperatingMode(mode.OperatingMode);
+            ApplyModulesToUi(mode.Modules);
             Info = $"Operating mode set to {mode.OperatingMode.Replace('_', ' ')}.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SaveBusinessModulesAsync()
+    {
+        try
+        {
+            var mode = await _api.SaveBusinessModeWithModulesAsync(
+                OperatingModeFromIndex(OperatingModeIndex),
+                ModulesPayloadFromUi());
+            OperatingModeIndex = IndexFromOperatingMode(mode.OperatingMode);
+            ApplyModulesToUi(mode.Modules);
+            Info = "Module toggles saved. Navigation updates after the next shell refresh.";
         }
         catch (Exception ex) { Error = ex.Message; }
     }
