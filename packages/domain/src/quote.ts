@@ -217,3 +217,12 @@ export function computeJobMoney(input: {
 export function lineExtension(line: QuoteLine): number {
   return line.unitCents * line.qty;
 }
+
+/**
+ * Issued and approved quotes lock sell/labour lines. Auto-compose, template apply,
+ * and option seed must not rewrite them — only draft (or not-yet-created) quotes may mutate.
+ */
+export function canMutateQuotePricing(status: string | null | undefined): boolean {
+  const s = (status ?? "").trim().toLowerCase();
+  return s === "" || s === "none" || s === "draft";
+}

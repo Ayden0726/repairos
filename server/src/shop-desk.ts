@@ -2,7 +2,7 @@
  * Floor Ops — check-in pack, quote templates, pickup queue, warranty window,
  * cash-up count, lost & found, bench sticky, customer history, promise nudges.
  */
-import { can, formatAud } from "@workshop/domain";
+import { can, canMutateQuotePricing, formatAud } from "@workshop/domain";
 import type { Db } from "./db.js";
 import { deliverTerms, sendJobSms } from "./commands.js";
 import { cashUp } from "./shop-features.js";
@@ -136,6 +136,22 @@ export async function applyQuoteTemplate(db: Db, actor: Actor, jobId: string, te
   const { templates } = await listQuoteTemplates(db);
   const tpl = templates.find((t) => t.id === templateId);
   if (!tpl) throw new HttpError(404, "Template not found.");
+
+  // Opening / re-applying must never rewrite issued or approved pricing via a side draft.
+  const locked = await one(
+    db,
+    `SELECT id, status, version FROM quotes
+     WHERE job_id = $1 AND status IN ('issued', 'approved')
+     ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'issued' THEN 1 ELSE 2 END, version DESC
+     LIMIT 1`,
+    [str(job.id)],
+  );
+  if (locked && !canMutateQuotePricing(str(locked.status))) {
+    throw new HttpError(
+      409,
+      `Cannot apply a template while quote v${num(locked.version)} is ${str(locked.status)}. Create a revised draft first.`,
+    );
+  }
 
   const { scanQuotePart } = await import("./commands.js");
   let appliedPart = false;

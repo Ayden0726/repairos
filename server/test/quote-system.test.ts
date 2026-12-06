@@ -159,4 +159,41 @@ describe("repair catalogue APIs", () => {
     expect(dup.json.id).not.toBe(created.json.id);
     expect(dup.json.quoteId).toBeTruthy();
   });
+
+  it("refuses template apply once a quote is issued (pricing locked)", async () => {
+    const soft = await api("POST", "/api/quotes/soft", {
+      customer: { name: "Locked Pricing", phone: "0400999888" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "iPhone 13",
+      fault: "Screen cracked",
+    });
+    expect(soft.status).toBe(200);
+    const jobId = soft.json.id as string;
+
+    const catalogue = await api("GET", "/api/repair-catalogue");
+    const screen = catalogue.json.services.find((s: { name: string }) => s.name === "Screen replacement");
+    const seeded = await api("POST", `/api/jobs/${jobId}/quote/options/seed`, {
+      serviceId: screen.id,
+      brand: "Apple",
+      model: "iPhone 13",
+    });
+    expect(seeded.status).toBe(200);
+    const pick = seeded.json.options[0];
+    const selected = await api("POST", `/api/quote-options/${pick.id}/select`, {});
+    expect(selected.status).toBe(200);
+
+    const issued = await api("POST", `/api/jobs/${jobId}/quote/issue`, {});
+    expect(issued.status).toBe(200);
+
+    const templates = await api("GET", "/api/quote-templates");
+    expect(templates.status).toBe(200);
+    const tpl = templates.json.templates[0];
+    expect(tpl?.id).toBeTruthy();
+
+    const blocked = await api("POST", `/api/jobs/${jobId}/quote-template`, { templateId: tpl.id });
+    expect(blocked.status).toBe(409);
+    const detail = JSON.stringify(blocked.json ?? {});
+    expect(detail).toMatch(/revised draft|approved|issued/i);
+  });
 });

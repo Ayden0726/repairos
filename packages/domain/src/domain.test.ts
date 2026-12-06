@@ -36,6 +36,7 @@ import {
   TimerOverlapError,
   voluntarySurrenderAllowed,
   allocateReceipt,
+  canMutateQuotePricing,
   type QuoteLine,
 } from "./index.js";
 
@@ -87,6 +88,16 @@ describe("pricing and the iPhone 13 example", () => {
     expect(resolveSellPrice({ costCents: 8000, manualSellCents: null, partMarkupBps: 2000, categoryMarkupBps: 3000, shopMarkupBps: 1000 }).sellCents).toBe(9600);
     expect(resolveSellPrice({ costCents: 8000, manualSellCents: null, partMarkupBps: null, categoryMarkupBps: 5000, shopMarkupBps: 1000 }).sellCents).toBe(12000);
     expect(resolveSellPrice({ costCents: 8000, manualSellCents: null, partMarkupBps: null, categoryMarkupBps: null, shopMarkupBps: 1000 }).sellCents).toBe(8800);
+  });
+
+  it("locks quote pricing once issued or approved", () => {
+    expect(canMutateQuotePricing(null)).toBe(true);
+    expect(canMutateQuotePricing("none")).toBe(true);
+    expect(canMutateQuotePricing("draft")).toBe(true);
+    expect(canMutateQuotePricing("issued")).toBe(false);
+    expect(canMutateQuotePricing("approved")).toBe(false);
+    expect(canMutateQuotePricing("declined")).toBe(false);
+    expect(canMutateQuotePricing("superseded")).toBe(false);
   });
 
   it("adds no labour on a standalone sale unless a service is chosen", () => {

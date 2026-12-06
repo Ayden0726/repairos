@@ -3147,8 +3147,9 @@ public partial class JobDetailViewModel : ObservableObject
     private bool _autoApplyingTemplate;
 
     /// <summary>
-    /// Automatically seed quality options, suggest compatible parts, and pick the
-    /// best labour/template match so a standard quote needs no manual Apply clicks.
+    /// Suggest labour/template/parts for a draft quote. Never rewrites issued/approved
+    /// pricing, never falls back to “first Screen service”, and never applies a template
+    /// when more than one candidate matches — staff must pick explicitly.
     /// </summary>
     private async Task AutoComposeQuoteSuggestionsAsync(bool forceSeed)
     {
@@ -3156,64 +3157,82 @@ public partial class JobDetailViewModel : ObservableObject
         _suppressQuoteAutoCompose = true;
         try
         {
-            // Prefer matching quote template for brand/model/fault when none applied yet.
-            if (string.IsNullOrWhiteSpace(SelectedQuoteTemplateId) && QuoteTemplates.Count > 0 && QuoteLines.Count == 0)
+            var quoteStatus = Bundle.Quote?.Status ?? "none";
+            var canMutate = QuotePricingService.CanMutateQuotePricing(quoteStatus);
+
+            // Prefer an unambiguous quote template when the draft is still empty.
+            if (canMutate
+                && string.IsNullOrWhiteSpace(SelectedQuoteTemplateId)
+                && QuoteTemplates.Count > 0
+                && QuoteLines.Count == 0)
             {
                 var fault = (Bundle.Job.Fault ?? "").Trim();
                 var model = (Bundle.Job.Model ?? "").Trim();
                 var brand = (Bundle.Job.Brand ?? Bundle.Job.Make ?? "").Trim();
-                var match = QuoteTemplates.FirstOrDefault(t =>
-                    (!string.IsNullOrWhiteSpace(model) && (t.DisplayLine?.Contains(model, StringComparison.OrdinalIgnoreCase) ?? false))
-                    || (!string.IsNullOrWhiteSpace(fault) && (t.DisplayLine?.Contains(fault, StringComparison.OrdinalIgnoreCase) ?? false))
-                    || (!string.IsNullOrWhiteSpace(brand) && (t.DisplayLine?.Contains(brand, StringComparison.OrdinalIgnoreCase) ?? false)));
-                if (match is not null)
+                var templateMatch = QuotePricingService.MatchQuoteTemplate(QuoteTemplates.ToList(), brand, model, fault);
+                if (templateMatch.IsUnambiguous && templateMatch.Item is { } match)
                 {
                     _autoApplyingTemplate = true;
                     SelectedQuoteTemplateId = match.Id;
                     _autoApplyingTemplate = false;
                     await _api.ApplyQuoteTemplateAsync(JobId, match.Id);
-                    Info = $"Applied template “{match.DisplayLine}” automatically.";
+                    Info = $"Applied template “{match.DisplayLine}” (unambiguous match).";
                     Bundle = await _api.GetJobAsync(JobId);
                     QuoteLines.Clear();
                     foreach (var line in Bundle.Quote?.Lines ?? []) QuoteLines.Add(line);
                 }
-            }
-
-            // Auto-select first labour preset matching the fault when none chosen.
-            if (string.IsNullOrWhiteSpace(SelectedPresetId) && Presets.Count > 0)
-            {
-                var fault = (Bundle.Job.Fault ?? "").Trim();
-                var preset = Presets.FirstOrDefault(p =>
-                    !string.IsNullOrWhiteSpace(fault)
-                    && (p.RepairType?.Contains(fault, StringComparison.OrdinalIgnoreCase) == true
-                        || fault.Contains(p.RepairType ?? "", StringComparison.OrdinalIgnoreCase)))
-                    ?? Presets[0];
-                SelectedPresetId = preset.Id;
-            }
-
-            // Seed quality / labour options from catalogue when empty.
-            if (forceSeed || QuoteOptions.Count == 0)
-            {
-                var catalogue = await _api.GetRepairCatalogueAsync();
-                var fault = (Bundle.Job.Fault ?? "").Trim();
-                var token = fault.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
-                var service = catalogue.Services.FirstOrDefault(s =>
-                        !string.IsNullOrWhiteSpace(token)
-                        && s.Name.Contains(token, StringComparison.OrdinalIgnoreCase))
-                    ?? catalogue.Services.FirstOrDefault(s => s.Name.Contains("Screen", StringComparison.OrdinalIgnoreCase))
-                    ?? catalogue.Services.FirstOrDefault();
-                if (service is not null)
+                else if (templateMatch.NeedsExplicitSelection && !string.IsNullOrWhiteSpace(templateMatch.Hint))
                 {
-                    var brand = Bundle.Job.Brand ?? Bundle.Job.Make ?? "Apple";
-                    var model = Bundle.Job.Model ?? "";
-                    await _api.SeedQuoteOptionsAsync(JobId, service.Id, brand, model);
-                    await LoadQuoteOptionsAsync();
-                    if (string.IsNullOrWhiteSpace(Info))
-                        Info = $"Suggested “{service.Name}” with quality options and labour from the catalogue.";
+                    Info = templateMatch.Hint;
                 }
             }
 
-            // Suggest compatible inventory parts from the device model.
+            // Auto-select labour preset only when exactly one fault match — never Presets[0].
+            if (string.IsNullOrWhiteSpace(SelectedPresetId) && Presets.Count > 0)
+            {
+                var presetMatch = QuotePricingService.MatchLabourPreset(Presets.ToList(), Bundle.Job.Fault);
+                if (presetMatch.IsUnambiguous && presetMatch.Item is { } preset)
+                    SelectedPresetId = preset.Id;
+                else if (presetMatch.NeedsExplicitSelection && string.IsNullOrWhiteSpace(Info) && !string.IsNullOrWhiteSpace(presetMatch.Hint))
+                    Info = presetMatch.Hint;
+            }
+
+            // Seed quality / labour options only for mutable drafts with an unambiguous catalogue match.
+            if (canMutate && (forceSeed || QuoteOptions.Count == 0))
+            {
+                var catalogue = await _api.GetRepairCatalogueAsync();
+                var serviceMatch = QuotePricingService.MatchRepairService(catalogue.Services, Bundle.Job.Fault);
+                if (serviceMatch.IsUnambiguous && serviceMatch.Item is { } service)
+                {
+                    var brand = Bundle.Job.Brand ?? Bundle.Job.Make ?? "";
+                    var model = Bundle.Job.Model ?? "";
+                    if (string.IsNullOrWhiteSpace(brand) || string.IsNullOrWhiteSpace(model))
+                    {
+                        if (string.IsNullOrWhiteSpace(Info))
+                            Info = "Set brand and model before seeding quality options.";
+                    }
+                    else
+                    {
+                        await _api.SeedQuoteOptionsAsync(JobId, service.Id, brand, model);
+                        await LoadQuoteOptionsAsync();
+                        if (string.IsNullOrWhiteSpace(Info))
+                            Info = $"Suggested “{service.Name}” with quality options and labour from the catalogue.";
+                    }
+                }
+                else if (serviceMatch.NeedsExplicitSelection && string.IsNullOrWhiteSpace(Info) && !string.IsNullOrWhiteSpace(serviceMatch.Hint))
+                {
+                    Info = serviceMatch.Hint;
+                }
+            }
+            else if (!canMutate
+                && string.IsNullOrWhiteSpace(Info)
+                && (string.Equals(quoteStatus, "issued", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(quoteStatus, "approved", StringComparison.OrdinalIgnoreCase)))
+            {
+                Info = $"Quote is {quoteStatus} — pricing is locked. Use a revised draft to change scope.";
+            }
+
+            // Suggest compatible inventory parts from the device model (read-only browse).
             var modelQuery = (Bundle.Job.Model ?? "").Trim();
             if (!string.IsNullOrWhiteSpace(modelQuery) && PartSearchResults.Count == 0)
             {
@@ -3250,6 +3269,11 @@ public partial class JobDetailViewModel : ObservableObject
     {
         try
         {
+            if (!QuotePricingService.CanMutateQuotePricing(Bundle?.Quote?.Status))
+            {
+                Error = "This quote’s pricing is locked. Create a revised draft before applying a template.";
+                return;
+            }
             _autoApplyingTemplate = true;
             await _api.ApplyQuoteTemplateAsync(JobId, templateId);
             Info = "Quote template applied.";
@@ -3808,14 +3832,19 @@ public partial class JobDetailViewModel : ObservableObject
         Error = null;
         try
         {
+            if (!QuotePricingService.CanMutateQuotePricing(Bundle?.Quote?.Status))
+                throw new InvalidOperationException("This quote’s pricing is locked. Create a revised draft to re-seed options.");
             var catalogue = await _api.GetRepairCatalogueAsync();
-            var service = catalogue.Services.FirstOrDefault(s => s.Name.Contains("Screen", StringComparison.OrdinalIgnoreCase))
-                ?? catalogue.Services.FirstOrDefault();
-            if (service is null) throw new InvalidOperationException("No repair services in the catalogue.");
-            var brand = Bundle?.Job.Brand ?? "Apple";
+            var serviceMatch = QuotePricingService.MatchRepairService(catalogue.Services, Bundle?.Job.Fault);
+            if (!serviceMatch.IsUnambiguous || serviceMatch.Item is null)
+                throw new InvalidOperationException(serviceMatch.Hint
+                    ?? "Choose a repair service that matches this fault before seeding quality options.");
+            var brand = Bundle?.Job.Brand ?? Bundle?.Job.Make ?? "";
             var model = Bundle?.Job.Model ?? "";
-            await _api.SeedQuoteOptionsAsync(JobId, service.Id, brand, model);
-            Info = "Quality options seeded from the repair catalogue.";
+            if (string.IsNullOrWhiteSpace(brand) || string.IsNullOrWhiteSpace(model))
+                throw new InvalidOperationException("Brand and model are required to seed quality options.");
+            await _api.SeedQuoteOptionsAsync(JobId, serviceMatch.Item.Id, brand, model);
+            Info = $"Quality options seeded for “{serviceMatch.Item.Name}”.";
             await LoadAsync();
         }
         catch (Exception ex) { Error = ex.Message; }
@@ -4378,6 +4407,8 @@ public partial class JobDetailViewModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(SelectedQuoteTemplateId))
                 throw new InvalidOperationException("Pick a quote template.");
+            if (!QuotePricingService.CanMutateQuotePricing(Bundle?.Quote?.Status))
+                throw new InvalidOperationException("This quote’s pricing is locked. Create a revised draft before applying a template.");
             await _api.ApplyQuoteTemplateAsync(JobId, SelectedQuoteTemplateId!);
             Info = "Template applied — review lines, then Issue and Print.";
             await LoadAsync();

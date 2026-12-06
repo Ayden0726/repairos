@@ -56,7 +56,7 @@
                   BorderThickness="1" CornerRadius="10" Padding="12">
             <StackPanel Spacing="8">
               <TextBlock Text="Repair" FontWeight="SemiBold" FontSize="18" />
-              <TextBlock Text="Selecting a service or template applies labour, quality options, and compatible parts automatically. Manual Apply is only needed for overrides."
+              <TextBlock Text="An unambiguous template or catalogue match can apply labour and quality options automatically. When several match, choose one explicitly — approved pricing is never rewritten on open."
                          FontSize="12" TextWrapping="Wrap"
                          Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
               <ComboBox Header="Labour / fault preset" ItemsSource="{x:Bind ViewModel.Presets, Mode=OneWay}"
