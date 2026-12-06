@@ -24,14 +24,26 @@
           </StackPanel>
           <TextBlock Text="{x:Bind ViewModel.CashResult, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
-          <ListView ItemsSource="{x:Bind ViewModel.Lines, Mode=OneWay}" SelectionMode="None" MaxHeight="280" />
+          <ItemsControl ItemsSource="{x:Bind ViewModel.Lines, Mode=OneWay}" MaxHeight="280">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
 
       <TextBlock Text="SMS health" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.SmsHeader, Mode=OneWay}" TextWrapping="Wrap"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-      <ListView ItemsSource="{x:Bind ViewModel.SmsLines, Mode=OneWay}" SelectionMode="None" MaxHeight="140" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.SmsLines, Mode=OneWay}" MaxHeight="140">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Uncollected ladder auto" FontWeight="SemiBold" FontSize="18" />
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -43,17 +55,35 @@
       <TextBlock Text="Weekly revenue (brand / fault)" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.WeeklyHeader, Mode=OneWay}" TextWrapping="Wrap"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-      <ListView ItemsSource="{x:Bind ViewModel.WeeklyLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.WeeklyLines, Mode=OneWay}" MaxHeight="160">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Quote analytics" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.QuoteAnalyticsHeader, Mode=OneWay}" TextWrapping="Wrap"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-      <ListView ItemsSource="{x:Bind ViewModel.QuoteAnalyticsLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.QuoteAnalyticsLines, Mode=OneWay}" MaxHeight="160">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Staff commission (7 days)" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.CommissionHeader, Mode=OneWay}" FontSize="12"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-      <ListView ItemsSource="{x:Bind ViewModel.CommissionLines, Mode=OneWay}" SelectionMode="None" MaxHeight="140" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.CommissionLines, Mode=OneWay}" MaxHeight="140">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Backups" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.BackupHeader, Mode=OneWay}" TextWrapping="Wrap"
@@ -67,7 +97,13 @@
         <Button Content="Run collection nudges" Command="{x:Bind ViewModel.RunCollectionNudgesCommand}" />
         <Button Content="Chase expired quotes" Command="{x:Bind ViewModel.RunQuoteChaseCommand}" />
       </StackPanel>
-      <ListView ItemsSource="{x:Bind ViewModel.BackupLines, Mode=OneWay}" SelectionMode="None" MaxHeight="120" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.BackupLines, Mode=OneWay}" MaxHeight="120">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Part RMA (DOA)" FontWeight="SemiBold" FontSize="18" />
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -75,10 +111,22 @@
         <TextBox Header="Reason" Width="280" Text="{x:Bind ViewModel.RmaReason, Mode=TwoWay}" />
         <Button Content="Open RMA" Command="{x:Bind ViewModel.CreateRmaCommand}" VerticalAlignment="Bottom" />
       </StackPanel>
-      <ListView ItemsSource="{x:Bind ViewModel.RmaLines, Mode=OneWay}" SelectionMode="None" MaxHeight="120" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.RmaLines, Mode=OneWay}" MaxHeight="120">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Shops · stock &amp; staff" FontWeight="SemiBold" FontSize="18" />
-      <ListView ItemsSource="{x:Bind ViewModel.ShopStockLines, Mode=OneWay}" SelectionMode="None" MaxHeight="100" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.ShopStockLines, Mode=OneWay}" MaxHeight="100">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Training" FontWeight="SemiBold" FontSize="18" />
       <Button Content="Seed demo shop (sample tickets)" Command="{x:Bind ViewModel.SeedDemoCommand}"
@@ -87,7 +135,13 @@
       <TextBlock Text="Referral / walk-in sources (7 days)" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="{x:Bind ViewModel.ReferralHeader, Mode=OneWay}" FontSize="12"
                  Foreground="{ThemeResource WorkshopTextSecondaryBrush}" />
-      <ListView ItemsSource="{x:Bind ViewModel.ReferralLines, Mode=OneWay}" SelectionMode="None" MaxHeight="160" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.ReferralLines, Mode=OneWay}" MaxHeight="160">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Trade-ins → inventory" FontWeight="SemiBold" FontSize="18" />
       <TextBlock Text="Convert an open trade-in into a stocked SKU for the shelf."
@@ -112,7 +166,13 @@
         <TextBox Width="360" PlaceholderText="Found case / SIM / orphan note" Text="{x:Bind ViewModel.LostFoundNote, Mode=TwoWay}" />
         <Button Content="Add note" Command="{x:Bind ViewModel.AddLostFoundNoteCommand}" />
       </StackPanel>
-      <ListView ItemsSource="{x:Bind ViewModel.LostFoundLines, Mode=OneWay}" SelectionMode="None" MaxHeight="180" />
+      <ItemsControl ItemsSource="{x:Bind ViewModel.LostFoundLines, Mode=OneWay}" MaxHeight="180">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
       <TextBlock Text="Uncollected goods calendar" FontWeight="SemiBold" FontSize="18" />
       <ListView ItemsSource="{x:Bind ViewModel.Reviews, Mode=OneWay}" SelectionMode="None">

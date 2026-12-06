@@ -25,7 +25,13 @@
             <TextBlock Text="Buy-back grading wizard" FontWeight="SemiBold" FontSize="16" />
             <TextBlock Text="{x:Bind ViewModel.BuybackHint, Mode=OneWay}" FontSize="12"
                        Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
-            <ListView ItemsSource="{x:Bind ViewModel.GradeLines, Mode=OneWay}" MaxHeight="100" SelectionMode="None" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.GradeLines, Mode=OneWay}" MaxHeight="100">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <Grid ColumnSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -55,7 +61,13 @@
             </StackPanel>
             <TextBox Header="Manual model (trade-in)" Text="{x:Bind ViewModel.TradeModel, Mode=TwoWay}" />
             <TextBox Header="Manual grade" Text="{x:Bind ViewModel.TradeGrade, Mode=TwoWay}" />
-            <ListView ItemsSource="{x:Bind ViewModel.TradeIns, Mode=OneWay}" MaxHeight="160" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.TradeIns, Mode=OneWay}" MaxHeight="160">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </Border>
       </StackPanel>
@@ -63,7 +75,13 @@
               VerticalAlignment="Top">
         <StackPanel Spacing="8">
           <TextBlock Text="Cart" FontWeight="SemiBold" />
-          <ListView ItemsSource="{x:Bind ViewModel.Lines, Mode=OneWay}" Height="280" />
+          <ItemsControl ItemsSource="{x:Bind ViewModel.Lines, Mode=OneWay}" Height="280">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <TextBlock Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" FontWeight="SemiBold" />
           <Button Content="Pay cash" Command="{x:Bind ViewModel.PayCashCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" />
         </StackPanel>

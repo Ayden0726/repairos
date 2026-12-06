@@ -966,6 +966,8 @@ public partial class LoginViewModel : ObservableObject
     }
 
     public event Action? MfaCodeFocusRequested;
+    /// <summary>Raised when the PIN box should clear and take focus (staff pick or failed PIN login).</summary>
+    public event Action? PinFocusRequested;
 
     private void BeginMfaChallenge(LoginResponseDto pending)
     {
@@ -1032,7 +1034,14 @@ public partial class LoginViewModel : ObservableObject
         SelectedUserId = item.Id;
         SelectedStaffLabel = item.HasPin ? $"{item.Name} — enter PIN" : $"{item.Name} has no PIN. Switch to Email.";
         Error = item.HasPin ? null : "That person has not set a PIN. Use email sign-in, then set a PIN in Settings.";
-        if (!item.HasPin) UsePinMode = false;
+        if (!item.HasPin)
+        {
+            UsePinMode = false;
+            return;
+        }
+        UsePinMode = true;
+        Pin = "";
+        PinFocusRequested?.Invoke();
     }
 
     [RelayCommand]
@@ -1119,6 +1128,7 @@ public partial class LoginViewModel : ObservableObject
         {
             Error = ex.Message;
             Pin = "";
+            PinFocusRequested?.Invoke();
         }
         finally
         {

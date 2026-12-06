@@ -28,7 +28,14 @@
             <Button Content="Scan" Command="{x:Bind ViewModel.ScanAuditCommand}" VerticalAlignment="Bottom" />
           </StackPanel>
           <TextBlock Text="Missing after finish" FontWeight="SemiBold" Margin="0,8,0,0" />
-          <ListView ItemsSource="{x:Bind ViewModel.MissingLines, Mode=OneWay}" MaxHeight="140" SelectionMode="None" />
+          <!-- ItemsControl + TextBlock: WinUI ListView without ItemTemplate crashes on string/IInspectable. -->
+          <ItemsControl ItemsSource="{x:Bind ViewModel.MissingLines, Mode=OneWay}" MaxHeight="140">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
 

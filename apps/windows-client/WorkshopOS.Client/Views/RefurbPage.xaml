@@ -20,7 +20,14 @@
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
           <TextBlock Text="{x:Bind ViewModel.OwnerSetupNotes, Mode=OneWay}" TextWrapping="Wrap" FontSize="11"
                      Foreground="{ThemeResource WorkshopDangerBrush}" />
-          <ListView ItemsSource="{x:Bind ViewModel.FloorReadyLines, Mode=OneWay}" MaxHeight="100" SelectionMode="None" />
+          <!-- ItemsControl + TextBlock: WinUI ListView without ItemTemplate crashes on string/IInspectable. -->
+          <ItemsControl ItemsSource="{x:Bind ViewModel.FloorReadyLines, Mode=OneWay}" MaxHeight="100">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
         <Button Grid.Column="1" Content="Refresh" Command="{x:Bind ViewModel.LoadCommand}" Style="{StaticResource AccentButtonStyle}" />
       </Grid>

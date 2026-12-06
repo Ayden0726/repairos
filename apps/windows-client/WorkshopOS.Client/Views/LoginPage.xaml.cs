@@ -17,6 +17,21 @@ public sealed partial class LoginPage : Page
         InitializeComponent();
         Loaded += OnLoaded;
         ViewModel.MfaCodeFocusRequested += () => MfaCodeBox?.Focus(FocusState.Programmatic);
+        ViewModel.PinFocusRequested += OnPinFocusRequested;
+    }
+
+    private void OnPinFocusRequested()
+    {
+        try
+        {
+            if (PinBox is null) return;
+            PinBox.Password = "";
+            PinBox.Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "LoginPage.OnPinFocusRequested");
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -47,6 +62,7 @@ public sealed partial class LoginPage : Page
     {
         ViewModel.Pin = PinBox.Password;
         // Auto-submit after 6 digits is optional and off by default (Settings / client preference).
+        // Busy + CanExecute prevent duplicate login requests while a PIN attempt is in flight.
         if (ViewModel.AutoSubmitPinAfterSix
             && !ViewModel.Busy
             && PinBox.Password.Length >= 6
@@ -62,12 +78,7 @@ public sealed partial class LoginPage : Page
         {
             if (sender is not Button { Tag: StaffPickItem item }) return;
             ViewModel.SelectStaff(item);
-            if (item.HasPin)
-            {
-                PinBox.Password = "";
-                ViewModel.Pin = "";
-                PinBox.Focus(FocusState.Programmatic);
-            }
+            // SelectStaff raises PinFocusRequested when HasPin (clears + focuses PinBox).
         }
         catch (Exception ex)
         {

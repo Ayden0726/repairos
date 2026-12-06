@@ -31,7 +31,23 @@ public interface IAppSettingsStore
     bool HasServerUrl { get; }
     void RememberServer(string url, string? shopName = null);
     void ClearTokens();
+    /// <summary>
+    /// Drops the active server connection and tokens while keeping UI prefs, recent servers, and printers.
+    /// Client-only — does not call the workshop server.
+    /// </summary>
     void ClearConnection();
+    /// <summary>
+    /// Clears local UI prefs and session tokens. Client-only — does not call the workshop server.
+    /// Also clears RecentServers / ServerUrl. Prefer
+    /// <see cref="ResetAppearanceAndSessionKeepingServers"/> for Safe Mode recovery that keeps shop URLs.
+    /// </summary>
+    void ResetLocalClientSettings();
+    /// <summary>
+    /// Safe Mode recovery: clear session tokens and local appearance/UI prefs, but keep
+    /// <c>ServerUrl</c> / <c>RecentServers</c> / shop name so connect still knows the shop.
+    /// Client-only — does not call the workshop server.
+    /// </summary>
+    void ResetAppearanceAndSessionKeepingServers();
     string? PrinterForKind(string kind);
     IReadOnlyList<ShellPinnedNavItem> PinnedNav { get; }
     bool IsNavPinned(string tag);
@@ -57,6 +73,9 @@ public sealed class DailyHomeDashboardLayout
 
 public sealed class AppSettingsStore : IAppSettingsStore
 {
+    /// <summary>Bump when client-settings.json shape needs a one-time migration on Load.</summary>
+    public const int CurrentSettingsSchemaVersion = 1;
+
     private static readonly object Gate = new();
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -66,6 +85,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
 
     private sealed class SettingsDto
     {
+        public int SettingsSchemaVersion { get; set; }
         public string? ServerUrl { get; set; }
         public string? AccessToken { get; set; }
         public string? RememberedEmail { get; set; }
@@ -93,6 +113,18 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public Dictionary<string, HomeDashboardLayoutDto> HomeDashboardByEmployee { get; set; } = new();
         public Dictionary<string, string> ShortcutOverrides { get; set; } = new();
         public List<string> MutedNotificationKinds { get; set; } = new();
+
+        // Obsolete pre-3.1 fields — kept so Load can migrate then drop them on Save.
+        [JsonPropertyName("Theme")]
+        public string? ObsoleteTheme { get; set; }
+        [JsonPropertyName("DarkMode")]
+        public bool? ObsoleteDarkMode { get; set; }
+        [JsonPropertyName("AuthToken")]
+        public string? ObsoleteAuthToken { get; set; }
+        [JsonPropertyName("Token")]
+        public string? ObsoleteToken { get; set; }
+        [JsonPropertyName("RecentServerUrls")]
+        public List<string>? ObsoleteRecentServerUrls { get; set; }
     }
 
     private sealed class HomeDashboardLayoutDto
@@ -608,6 +640,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var preferDialog = _data.PreferPrintDialog;
             _data = new SettingsDto
             {
+                SettingsSchemaVersion = CurrentSettingsSchemaVersion,
                 RememberedEmail = email,
                 RememberEmail = remember,
                 RecentServers = recent,
@@ -637,6 +670,74 @@ public sealed class AppSettingsStore : IAppSettingsStore
         }
     }
 
+    public void ResetLocalClientSettings()
+    {
+        lock (Gate)
+        {
+            // Full local wipe of prefs/tokens/servers. Client-only — no server API calls.
+            _data = new SettingsDto
+            {
+                SettingsSchemaVersion = CurrentSettingsSchemaVersion,
+            };
+            EnsureCollections(_data);
+            Save();
+        }
+    }
+
+    public void ResetAppearanceAndSessionKeepingServers()
+    {
+        lock (Gate)
+        {
+            EnsureCollections(_data);
+            var serverUrl = _data.ServerUrl;
+            var lastShop = _data.LastShopName;
+            var recent = _data.RecentServers.ToList();
+            var firstRun = _data.FirstRunComplete;
+            var email = _data.RememberEmail ? _data.RememberedEmail : null;
+            var remember = _data.RememberEmail;
+            var quotePrinter = _data.QuotePrinter;
+            var invoicePrinter = _data.InvoicePrinter;
+            var labelPrinter = _data.LabelPrinter;
+            var receiptPrinter = _data.ReceiptPrinter;
+            var defaultPrinter = _data.DefaultPrinter;
+            var preferDialog = _data.PreferPrintDialog;
+            _data = new SettingsDto
+            {
+                SettingsSchemaVersion = CurrentSettingsSchemaVersion,
+                ServerUrl = serverUrl,
+                LastShopName = lastShop,
+                RecentServers = recent,
+                FirstRunComplete = firstRun,
+                RememberedEmail = email,
+                RememberEmail = remember,
+                QuotePrinter = quotePrinter,
+                InvoicePrinter = invoicePrinter,
+                LabelPrinter = labelPrinter,
+                ReceiptPrinter = receiptPrinter,
+                DefaultPrinter = defaultPrinter,
+                PreferPrintDialog = preferDialog,
+                // Appearance + session cleared (defaults apply):
+                ThemeMode = "System",
+                AccentColor = "#F08460",
+                InterfaceDensity = "Comfortable",
+                PreferHighContrast = false,
+                PreferReducedMotion = false,
+                AccessToken = null,
+                LastPinUserId = null,
+                PreferPinLogin = false,
+                AutoSubmitPinAfterSix = false,
+                SetupWizardDraftJson = null,
+                PinnedNav = new List<PinnedNavDto>(),
+                OpenRecords = new List<OpenRecordDto>(),
+                HomeDashboardByEmployee = new Dictionary<string, HomeDashboardLayoutDto>(),
+                ShortcutOverrides = new Dictionary<string, string>(),
+                MutedNotificationKinds = new List<string>(),
+            };
+            EnsureCollections(_data);
+            Save();
+        }
+    }
+
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -654,26 +755,161 @@ public sealed class AppSettingsStore : IAppSettingsStore
         data.MutedNotificationKinds ??= new List<string>();
     }
 
+    /// <summary>
+    /// Migrate obsolete field names / missing defaults into the current schema.
+    /// Returns true when the on-disk file should be rewritten.
+    /// </summary>
+    private static bool MigrateObsoleteFields(SettingsDto data)
+    {
+        var dirty = false;
+
+        if (string.IsNullOrWhiteSpace(data.AccessToken))
+        {
+            var legacy = data.ObsoleteAuthToken ?? data.ObsoleteToken;
+            if (!string.IsNullOrWhiteSpace(legacy))
+            {
+                data.AccessToken = legacy;
+                dirty = true;
+            }
+        }
+        data.ObsoleteAuthToken = null;
+        data.ObsoleteToken = null;
+
+        if (string.IsNullOrWhiteSpace(data.ThemeMode))
+        {
+            if (!string.IsNullOrWhiteSpace(data.ObsoleteTheme))
+            {
+                data.ThemeMode = data.ObsoleteTheme.Trim();
+                dirty = true;
+            }
+            else if (data.ObsoleteDarkMode == true)
+            {
+                data.ThemeMode = "Dark";
+                dirty = true;
+            }
+            else
+            {
+                data.ThemeMode = "System";
+                dirty = true;
+            }
+        }
+        data.ObsoleteTheme = null;
+        data.ObsoleteDarkMode = null;
+
+        if (data.ObsoleteRecentServerUrls is { Count: > 0 })
+        {
+            EnsureCollections(data);
+            foreach (var url in data.ObsoleteRecentServerUrls)
+            {
+                if (string.IsNullOrWhiteSpace(url)) continue;
+                var normalized = url.Trim().TrimEnd('/');
+                if (data.RecentServers.Any(s => string.Equals(s, normalized, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                data.RecentServers.Add(normalized);
+                dirty = true;
+            }
+        }
+        data.ObsoleteRecentServerUrls = null;
+
+        if (string.IsNullOrWhiteSpace(data.AccentColor))
+        {
+            data.AccentColor = "#F08460";
+            dirty = true;
+        }
+        if (string.IsNullOrWhiteSpace(data.InterfaceDensity))
+        {
+            data.InterfaceDensity = "Comfortable";
+            dirty = true;
+        }
+
+        // Drop blank recent entries that would break typed UI lists later.
+        EnsureCollections(data);
+        var cleaned = data.RecentServers
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim().TrimEnd('/'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .ToList();
+        if (cleaned.Count != data.RecentServers.Count
+            || !cleaned.SequenceEqual(data.RecentServers, StringComparer.OrdinalIgnoreCase))
+        {
+            data.RecentServers = cleaned;
+            dirty = true;
+        }
+
+        if (data.SettingsSchemaVersion < CurrentSettingsSchemaVersion)
+        {
+            data.SettingsSchemaVersion = CurrentSettingsSchemaVersion;
+            dirty = true;
+        }
+
+        return dirty;
+    }
+
     private SettingsDto Load()
     {
         try
         {
-            if (!File.Exists(SettingsFilePath)) return new SettingsDto();
+            if (!File.Exists(SettingsFilePath))
+            {
+                var fresh = new SettingsDto { SettingsSchemaVersion = CurrentSettingsSchemaVersion };
+                EnsureCollections(fresh);
+                return fresh;
+            }
             var loaded = JsonSerializer.Deserialize<SettingsDto>(File.ReadAllText(SettingsFilePath), JsonOptions)
                          ?? new SettingsDto();
             EnsureCollections(loaded);
+            var dirty = MigrateObsoleteFields(loaded);
+            if (dirty)
+            {
+                // Persist migration atomically before the store is used.
+                WriteAtomic(loaded);
+            }
             return loaded;
         }
         catch
         {
-            return new SettingsDto();
+            var fallback = new SettingsDto { SettingsSchemaVersion = CurrentSettingsSchemaVersion };
+            EnsureCollections(fallback);
+            return fallback;
         }
     }
 
     private void Save()
     {
         EnsureCollections(_data);
+        if (_data.SettingsSchemaVersion < CurrentSettingsSchemaVersion)
+            _data.SettingsSchemaVersion = CurrentSettingsSchemaVersion;
+        // Drop obsolete bags so they are not rewritten.
+        _data.ObsoleteTheme = null;
+        _data.ObsoleteDarkMode = null;
+        _data.ObsoleteAuthToken = null;
+        _data.ObsoleteToken = null;
+        _data.ObsoleteRecentServerUrls = null;
+        WriteAtomic(_data);
+    }
+
+    /// <summary>Write settings via temp file + replace to avoid truncated JSON on crash/power loss.</summary>
+    private static void WriteAtomic(SettingsDto data)
+    {
         Directory.CreateDirectory(SettingsDirectory);
-        File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(_data, JsonOptions));
+        var json = JsonSerializer.Serialize(data, JsonOptions);
+        var tempPath = SettingsFilePath + ".tmp";
+        var backupPath = SettingsFilePath + ".bak";
+        File.WriteAllText(tempPath, json);
+        if (File.Exists(SettingsFilePath))
+        {
+            try
+            {
+                File.Replace(tempPath, SettingsFilePath, backupPath, ignoreMetadataErrors: true);
+                try { File.Delete(backupPath); } catch { /* best-effort */ }
+                return;
+            }
+            catch
+            {
+                // Fall through to Move on platforms / locks where Replace fails.
+            }
+        }
+        File.Move(tempPath, SettingsFilePath, overwrite: true);
     }
 }
