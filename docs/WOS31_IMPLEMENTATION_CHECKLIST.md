@@ -30,11 +30,14 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 
 ## 5. Login / switching polish
 - [~] Enter-to-submit / staff cards exist from 3.0
-- [ ] Auto-focus PIN, optional 6-digit auto-submit (off by default), clearer loading
+- [x] Optional 6-digit PIN auto-submit (off by default) + Settings preference
+- [x] Forced-setup API allowlist (must_change_password blocks ordinary routes)
+- [x] PIN login requires pin_enabled; setOwnPin blocked during forced setup
 
 ## 6. Training isolation
-- [~] Training mode flag disables live payments/SMS/email
-- [ ] Isolated training database / resettable demo data (not sharing mutable production rows)
+- [x] Training mode disables live payments/SMS/email (manual + Terminal + SMS provider)
+- [x] Isolated training database proxy + demo seed + reset endpoint
+- [~] Postgres multi-DB via TRAINING_DATABASE_URL (falls back to memory sandbox)
 
 ## 7–8. Visual redesign + navigation
 - [~] Dark tokens partially applied
@@ -58,32 +61,32 @@ Legend: `[ ]` pending · `[~]` partial · `[x]` done · `[!]` blocked on hardwar
 - [x] Create/list/cancel consent APIs
 - [x] QR public signing page `/consent/:token` + JSON APIs
 - [ ] Owner Settings UI for terms/warnings CRUD
-- [ ] Repair ticket Consent tab in WinUI
+- [x] Repair ticket Consent tab in WinUI
 - [ ] Mandatory consent gates on status transitions
-- [ ] Signed consent PDF generation
-- [ ] Integrity hash retained on signed snapshots (hash at request time; re-hash on sign)
+- [x] Signed consent PDF generation (`GET /api/consents/:id/pdf`)
+- [x] Integrity hash retained on signed snapshots (re-hash on sign)
 
 ## 16–22. Square account / Terminal / consent actions
 - [~] Existing Square payment + device pairing retained
 - [ ] Guided OAuth / location wizard polish
 - [ ] Devices API pairing wizard UX
 - [ ] Workstation Terminal assignment polish
-- [ ] Terminal CONFIRMATION + SIGNATURE consent actions (capability-detected)
-- [ ] Live Terminal consent status panel
+- [x] Terminal SIGNATURE consent with QR fallback (capability-detected)
+- [~] Live Terminal consent status (API sync; WinUI panel polish pending)
 - [!] Physical Terminal acceptance tests
 
 ## 23–28. QR / fallback / local pad / realtime
 - [x] Secure random token (hashed), expiry, one-time use
-- [~] Automatic fallback messaging (API ready; WinUI wiring pending)
+- [x] Automatic fallback messaging when Terminal custom workflows unavailable
 - [x] Mobile-friendly signing website (basic TechBench-styled page)
 - [ ] Public tunnel / reverse-proxy deployment guide
-- [ ] Realtime WinUI consent status (poll/events)
+- [~] Realtime WinUI consent status (poll via ticket Consent tab)
 - [~] Local pad exists on pickup/ticket; wire to consent_requests
 
 ## 29–32. Storage, PDF, ticket tab, requirements
-- [~] Immutable document_json + document_hash on request
-- [ ] PDF attach/email/print
-- [ ] Consent & Documents tab
+- [x] Immutable document_json + document_hash on request + integrity_hash on sign
+- [x] PDF generate/download
+- [x] Consent & Documents tab
 - [ ] Server-enforced consent prerequisites by service
 
 ## 33–40. Payments, POS, inventory, refurb, remaining 3.0, print, comms, backup

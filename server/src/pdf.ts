@@ -152,3 +152,104 @@ export async function labelPdf(input: { widthMm: number; heightMm: number; title
 export const LABEL_JOB = { widthMm: 62, heightMm: 29 };
 export const LABEL_REFURB = { widthMm: 90, heightMm: 29 };
 export const LABEL_TEST = { widthMm: 62, heightMm: 30 };
+
+/** Signed customer consent / repair authorisation PDF. */
+export async function consentPdf(input: {
+  shopName: string;
+  shop?: { phone?: string; email?: string; address?: string; abn?: string };
+  documentReference: string;
+  consentType: string;
+  jobNumber: string;
+  customerName: string;
+  device: string;
+  fault: string;
+  repairScope?: string;
+  pricingLabel?: string;
+  pricingCents?: number;
+  termsTitle: string;
+  termsBody: string;
+  termsVersion: number;
+  warnings: { title: string; description: string }[];
+  acknowledgements?: string[];
+  signerName: string;
+  signedAt: string;
+  signingMethod: string;
+  documentHash: string;
+  signaturePngBase64?: string | null;
+}) {
+  const doc = new PDFDocument({ size: "A4", margin: 48 });
+  const accent = "#F08460";
+
+  doc.fillColor("#111").fontSize(18).text(input.shopName || "TechBench NQ");
+  if (input.shop) {
+    doc.fontSize(9).fillColor("#444");
+    const bits = [input.shop.address, input.shop.phone, input.shop.email, input.shop.abn ? `ABN ${input.shop.abn}` : ""]
+      .filter(Boolean)
+      .join(" · ");
+    if (bits) doc.text(bits);
+  }
+  doc.moveDown(0.4);
+  doc.fillColor(accent).fontSize(14).text("Signed repair consent");
+  doc.fillColor("#111").fontSize(10).text(`Document ${input.documentReference}`);
+  doc.fontSize(9).fillColor("#444");
+  doc.text(`Consent type: ${input.consentType}`);
+  doc.text(`Repair ticket: ${input.jobNumber}`);
+  doc.text(`Customer: ${input.customerName}`);
+  doc.text(`Device: ${input.device}`);
+  if (input.fault) doc.text(`Reported fault: ${input.fault}`);
+  if (input.repairScope) doc.text(`Repair scope: ${input.repairScope}`);
+  if (input.pricingLabel) {
+    doc.text(
+      input.pricingCents != null
+        ? `${input.pricingLabel}: ${formatAud(input.pricingCents)}`
+        : input.pricingLabel,
+    );
+  }
+  doc.moveDown(0.5);
+
+  if (input.warnings.length > 0) {
+    doc.fillColor("#111").fontSize(11).text("Acknowledged warnings", { underline: true });
+    doc.moveDown(0.2);
+    for (const warning of input.warnings) {
+      doc.fontSize(10).fillColor("#111").text(`• ${warning.title}`);
+      if (warning.description) doc.fontSize(8).fillColor("#444").text(warning.description);
+    }
+    doc.moveDown(0.4);
+  }
+
+  doc.fillColor("#111").fontSize(11).text(input.termsTitle || "Repair terms", { underline: true });
+  doc.fontSize(8).fillColor("#333").text(input.termsBody || "", { align: "left" });
+  doc.moveDown(0.3).fontSize(8).fillColor("#666").text(`Terms version ${input.termsVersion}`);
+
+  doc.moveDown(0.6);
+  doc.fillColor("#111").fontSize(11).text("Customer acknowledgement", { underline: true });
+  doc.fontSize(9).fillColor("#333");
+  doc.text(`Signed by: ${input.signerName}`);
+  doc.text(`Date/time (Australia/Brisbane record): ${input.signedAt}`);
+  doc.text(`Signing method: ${input.signingMethod}`);
+  doc.text(`Integrity hash (SHA-256): ${input.documentHash}`);
+  if (input.acknowledgements && input.acknowledgements.length > 0) {
+    doc.text(`Acknowledgements: ${input.acknowledgements.join(", ")}`);
+  }
+
+  if (input.signaturePngBase64) {
+    try {
+      const raw = input.signaturePngBase64.includes(",")
+        ? input.signaturePngBase64.split(",")[1]
+        : input.signaturePngBase64;
+      const buf = Buffer.from(raw || "", "base64");
+      if (buf.length > 32 && buf.length < 2_500_000) {
+        doc.moveDown(0.5).fontSize(10).fillColor("#111").text("Signature");
+        doc.image(buf, { fit: [280, 100] });
+      }
+    } catch {
+      doc.moveDown(0.3).fontSize(9).fillColor("#666").text("(Signature image could not be embedded.)");
+    }
+  }
+
+  doc.moveDown(1).fontSize(8).fillColor("#666").text(
+    "This document is a record of the customer’s consent for the stated repair scope. It does not waive Australian Consumer Law rights.",
+  );
+
+  return bufferOf(doc);
+}

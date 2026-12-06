@@ -152,6 +152,8 @@ export async function sendSmsViaProvider(
   body: string,
   fromFallback: string,
 ): Promise<{ status: "submitted" | "failed" | "simulated"; providerId: string | null }> {
+  const { assertNotTrainingBlocked } = await import("./training-mode.js");
+  await assertNotTrainingBlocked(db, "sms");
   const sms = await getSmsIntegration(db);
   if (!sms.apiKey) {
     return { status: "simulated", providerId: null };

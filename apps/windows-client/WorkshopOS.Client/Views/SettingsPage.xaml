@@ -34,7 +34,7 @@
             <ComboBoxItem Content="Compact" />
           </ComboBox>
           <TextBox Header="Accent colour (hex)" Text="{x:Bind ViewModel.AccentColorHex, Mode=TwoWay}"
-                   PlaceholderText="#C45C26" Width="160" Style="{StaticResource WorkshopTextBox}" />
+                   PlaceholderText="#F08460" Width="160" Style="{StaticResource WorkshopTextBox}" />
           <TextBlock Text="Theme, density, and accent use Workshop OS design tokens on this PC. Accent also drives quote PDFs when you save document settings."
                      FontSize="12" Foreground="{ThemeResource WorkshopTextSecondaryBrush}" TextWrapping="Wrap" />
           <Button Content="Apply accent" Command="{x:Bind ViewModel.ApplyAccentCommand}"

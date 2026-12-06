@@ -145,6 +145,16 @@ describe("3.1 consent QR flow", () => {
     });
     expect(sign.status).toBe(200);
     expect(sign.json.consent.status).toBe("signed");
+    expect(sign.json.consent.integrityHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const pdf = await app.inject({
+      method: "GET",
+      url: `/api/consents/${sign.json.consent.id}/pdf`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(pdf.statusCode).toBe(200);
+    expect(String(pdf.headers["content-type"] || "")).toContain("application/pdf");
+    expect(pdf.rawPayload.length).toBeGreaterThan(100);
 
     const reuse = await api("POST", `/api/public/consent/${created.json.signingToken}/sign`, null, {
       signerName: "Sam Customer",

@@ -272,6 +272,9 @@ export async function loginWithPin(db: Db, userId: string, pin: string) {
   const status = str(user.account_status || "active");
   if (status === "disabled" || status === "locked") throw new HttpError(401, "That PIN does not match.");
   assertNotMustChangePassword(user);
+  if (num(user.pin_enabled ?? 1) !== 1) {
+    throw new HttpError(403, "PIN login is disabled for this account. Sign in with username and password.");
+  }
   if (!user.pin_hash) throw new HttpError(400, "That person has not set a PIN yet. Sign in with email instead.");
   const ok = await verifyPin(pin, str(user.pin_hash));
   if (!ok) throw new HttpError(401, "That PIN does not match.");
@@ -281,13 +284,12 @@ export async function loginWithPin(db: Db, userId: string, pin: string) {
 }
 
 export async function setOwnPin(db: Db, actor: Actor, pin: string | null, currentPassword?: string) {
+  const { assertNotMustChangePassword } = await import("./employees-v3.js");
+  const gated = await one(db, `SELECT must_change_password, password_hash FROM users WHERE id = $1`, [actor.id]);
+  if (!gated) throw new HttpError(401, "Sign in again.");
+  assertNotMustChangePassword(gated);
   if (currentPassword != null && str(currentPassword).trim() !== "") {
-    const user = await one(db, `SELECT password_hash, must_change_password FROM users WHERE id = $1`, [actor.id]);
-    if (!user) throw new HttpError(401, "Sign in again.");
-    if (num(user.must_change_password) === 1) {
-      throw new HttpError(403, "Complete account setup before changing your PIN from My Profile.");
-    }
-    const ok = await verifyPassword(str(currentPassword), str(user.password_hash));
+    const ok = await verifyPassword(str(currentPassword), str(gated.password_hash));
     if (!ok) throw new HttpError(401, "Current password is incorrect.");
   }
   if (pin === null || pin === "") {
@@ -1210,6 +1212,8 @@ export async function createTerminalCheckout(
   input: { invoiceId?: string; jobId?: string; kind: "repair" | "diagnostic" | "pos"; deviceId?: string },
   key: string | undefined,
 ) {
+  const { assertNotTrainingBlocked } = await import("./training-mode.js");
+  await assertNotTrainingBlocked(db, "payment");
   return withKey(db, key, async (tx) => {
     const live = await liveTerminalEnabled(tx);
     const mode = live ? "live" : "sandbox";
@@ -1427,6 +1431,8 @@ export async function manualPayment(
   key: string | undefined,
 ) {
   assertCan(actor, "payments.take");
+  const { assertNotTrainingBlocked } = await import("./training-mode.js");
+  await assertNotTrainingBlocked(db, "payment");
   return withKey(db, key, async (tx) => {
     const invoice = input.invoiceId ? await one(tx, `SELECT * FROM invoices WHERE id = $1`, [input.invoiceId]) : null;
     const job = await lockJob(tx, str(invoice?.job_id ?? input.jobId));

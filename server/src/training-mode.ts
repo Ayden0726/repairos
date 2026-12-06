@@ -1,24 +1,24 @@
 import type { Db } from "./db.js";
-import { HttpError, audit, can, permits, putSetting, setting, type Actor } from "./util.js";
+import { HttpError, audit, permits, setting, type Actor } from "./util.js";
+import {
+  DEFAULT_TRAINING,
+  applyTrainingModeSwitch,
+  getProductionDb,
+  isTrainingDbActive,
+  type TrainingModeSettings,
+} from "./training-isolation.js";
 
-export type TrainingModeSettings = {
-  enabled: boolean;
-  bannerText: string;
-  allowLivePayments: boolean;
-  allowLiveSms: boolean;
-  allowLiveEmail: boolean;
-};
-
-export const DEFAULT_TRAINING: TrainingModeSettings = {
-  enabled: false,
-  bannerText: "TRAINING MODE — demonstration data only. Live payments and customer messages are disabled.",
-  allowLivePayments: false,
-  allowLiveSms: false,
-  allowLiveEmail: false,
-};
+export { DEFAULT_TRAINING, type TrainingModeSettings };
 
 export async function getTrainingMode(db: Db): Promise<TrainingModeSettings> {
-  return setting(db, "training_mode", DEFAULT_TRAINING);
+  // Prefer production setting so the toggle remains authoritative even while the
+  // active business DB is the isolated training database.
+  try {
+    const production = getProductionDb();
+    return setting(production, "training_mode", DEFAULT_TRAINING);
+  } catch {
+    return setting(db, "training_mode", DEFAULT_TRAINING);
+  }
 }
 
 export async function saveTrainingMode(db: Db, actor: Actor, patch: Partial<TrainingModeSettings>) {
@@ -29,7 +29,7 @@ export async function saveTrainingMode(db: Db, actor: Actor, patch: Partial<Trai
   const next: TrainingModeSettings = {
     ...current,
     ...patch,
-    // Hard safety: never allow live money/comms while training is on unless explicitly forced later.
+    // Hard safety: never allow live money/comms while training is on.
     allowLivePayments: patch.enabled === true ? false : (patch.allowLivePayments ?? current.allowLivePayments),
     allowLiveSms: patch.enabled === true ? false : (patch.allowLiveSms ?? current.allowLiveSms),
     allowLiveEmail: patch.enabled === true ? false : (patch.allowLiveEmail ?? current.allowLiveEmail),
@@ -39,9 +39,18 @@ export async function saveTrainingMode(db: Db, actor: Actor, patch: Partial<Trai
     next.allowLiveSms = false;
     next.allowLiveEmail = false;
   }
-  await putSetting(db, "training_mode", next);
-  await audit(db, actor.id, "settings.training_mode", "settings", "training_mode", { enabled: next.enabled });
-  return next;
+  let production = db;
+  try {
+    production = getProductionDb();
+  } catch {
+    production = db;
+  }
+  await applyTrainingModeSwitch(production, next);
+  await audit(production, actor.id, "settings.training_mode", "settings", "training_mode", {
+    enabled: next.enabled,
+    isolatedDb: isTrainingDbActive(),
+  });
+  return { ...next, isolatedDb: isTrainingDbActive() };
 }
 
 export async function assertNotTrainingBlocked(

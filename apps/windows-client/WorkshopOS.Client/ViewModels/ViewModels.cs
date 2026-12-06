@@ -6167,7 +6167,7 @@ public partial class SettingsViewModel : ObservableObject
             AppThemeMode.Dark => 2,
             _ => 0
         };
-        AccentColorHex = settings.AccentColor ?? "#C45C26";
+        AccentColorHex = settings.AccentColor ?? "#F08460";
         DensityIndex = UiPreferencesService.ParseDensity(settings.InterfaceDensity) == InterfaceDensity.Compact ? 1 : 0;
         PreferHighContrast = settings.PreferHighContrast;
         PreferReducedMotion = settings.PreferReducedMotion;
@@ -6233,7 +6233,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool muteStockNotifications;
     [ObservableProperty] private bool muteWalkInNotifications;
     [ObservableProperty] private bool muteHealthNotifications;
-    [ObservableProperty] private string accentColorHex = "#C45C26";
+    [ObservableProperty] private string accentColorHex = "#F08460";
     [ObservableProperty] private string updateServerVersion = "…";
     [ObservableProperty] private string updateReleaseNotesPath = "";
     [ObservableProperty] private string updateSigningNote = "";

@@ -364,7 +364,9 @@ import { permits, DEFAULT_DIAGNOSTIC,
 
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
-export async function createApp(db: Db, options: { dataDir: string } = { dataDir: "./data" }) {
+export async function createApp(incomingDb: Db, options: { dataDir: string } = { dataDir: "./data" }) {
+  const { installTrainingIsolation } = await import("./training-isolation.js");
+  const db = await installTrainingIsolation(incomingDb, options.dataDir);
   await ensureStandoutDefaults(db);
   await ensureBenchPackDefaults(db);
   await ensureOpsCompleteDefaults(db);
@@ -463,6 +465,23 @@ export async function createApp(db: Db, options: { dataDir: string } = { dataDir
     const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
     const user = await actorFromToken(db, token);
     if (!user) throw new HttpError(401, "Sign in again.");
+    const pathOnly = (request.url || "").split("?")[0] || "";
+    const setupAllowlist = new Set([
+      "/api/auth/me",
+      "/api/auth/complete-setup",
+      "/api/auth/logout",
+      "/api/auth/mfa/verify",
+    ]);
+    if (!setupAllowlist.has(pathOnly)) {
+      const row = await one<{ must_change_password?: unknown }>(
+        db,
+        `SELECT must_change_password FROM users WHERE id = $1`,
+        [user.id],
+      );
+      if (num(row?.must_change_password) === 1) {
+        throw new HttpError(403, "Complete password setup before continuing.", { requiresSetup: true });
+      }
+    }
     return user;
   }
 
@@ -4267,7 +4286,17 @@ main{max-width:28rem;margin:auto}.wait{font-size:2.4rem;font-weight:700;color:#9
       })
       .parse(request.body ?? {});
     const { submitPublicConsentSignature } = await import("./consent.js");
-    return submitPublicConsentSignature(db, params.token, body);
+    return submitPublicConsentSignature(db, params.token, { ...body, dataDir: options.dataDir });
+  });
+
+  app.get("/api/consents/:id/pdf", async (request, reply) => {
+    const user = await actor(request);
+    const params = z.object({ id: z.string().min(1) }).parse(request.params);
+    const { getConsentPdfBuffer } = await import("./consent.js");
+    const pdf = await getConsentPdfBuffer(db, user, params.id, options.dataDir);
+    reply.header("content-type", "application/pdf");
+    reply.header("content-disposition", `inline; filename="consent-${params.id}.pdf"`);
+    return reply.send(pdf);
   });
 
   app.get("/consent/:token", async (request, reply) => {
@@ -4391,6 +4420,12 @@ document.getElementById('f').onsubmit=async(e)=>{
       })
       .parse(request.body ?? {});
     return saveTrainingMode(db, user, body);
+  });
+
+  app.post("/api/training-mode/reset", async (request) => {
+    const user = await actor(request);
+    const { resetTrainingDatabase } = await import("./training-isolation.js");
+    return resetTrainingDatabase(user);
   });
 
   app.get("/api/cash-register/settings", async (request) => {

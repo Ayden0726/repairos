@@ -12,10 +12,12 @@
 - Public HTTPS tunnel or reverse proxy for `/consent/:token` on residential / Starlink CGNAT
 
 ## Partial in-tree
-- Employee effective permissions wired for assertCan/permits; not every `can(role)` call site audited for response filtering
-- Consent QR website shipped; WinUI Consent tab + Terminal action orchestration pending
-- Training mode still shares production DB (flag-only isolation)
-- ViewModels.cs still monolithic
+- Employee effective permissions wired for assertCan/permits; not every list endpoint audited for wholesale/margin filtering
+- Training isolation uses a separate PGlite (or `TRAINING_DATABASE_URL`); Postgres without that URL uses an in-process memory sandbox
+- ViewModels.cs still monolithic; Settings accent defaults aligned to `#F08460`
+- Owner Settings UI for terms/warnings CRUD still pending
+- Quote builder auto-apply + full visual redesign still pending
+- Server-enforced consent prerequisites on status transitions still pending
 
 ## Legal
 - Default consent terms remain labelled for Australian legal review

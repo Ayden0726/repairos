@@ -107,6 +107,7 @@ describe("training mode", () => {
     expect(on.status).toBe(200);
     expect(on.json.enabled).toBe(true);
     expect(on.json.allowLivePayments).toBe(false);
+    expect(on.json.isolatedDb).toBe(true);
 
     const get = await api("GET", "/api/training-mode", ownerToken);
     expect(get.status).toBe(200);
@@ -115,6 +116,47 @@ describe("training mode", () => {
     const off = await api("PUT", "/api/training-mode", ownerToken, { enabled: false });
     expect(off.status).toBe(200);
     expect(off.json.enabled).toBe(false);
+  });
+
+  it("keeps production customer/job counts unchanged after training workflows", async () => {
+    const { getProductionDb, productionCounts } = await import("../src/training-isolation.js");
+    const production = getProductionDb();
+    const before = await productionCounts(production);
+
+    const on = await api("PUT", "/api/training-mode", ownerToken, { enabled: true });
+    expect(on.status).toBe(200);
+
+    const create = await api("POST", "/api/jobs", ownerToken, {
+      customer: { name: "Training Only Customer", phone: "0499999999" },
+      deviceType: "phone",
+      brand: "Apple",
+      model: "Training Phone",
+      fault: "Demo fault",
+      intakeMode: "assessment",
+    });
+    expect(create.status).toBe(200);
+
+    const afterTraining = await productionCounts(production);
+    expect(afterTraining.customers).toBe(before.customers);
+    expect(afterTraining.jobs).toBe(before.jobs);
+
+    const off = await api("PUT", "/api/training-mode", ownerToken, { enabled: false });
+    expect(off.status).toBe(200);
+
+    const afterOff = await productionCounts(production);
+    expect(afterOff.customers).toBe(before.customers);
+    expect(afterOff.jobs).toBe(before.jobs);
+  });
+
+  it("blocks manual payment and SMS while training is on", async () => {
+    const on = await api("PUT", "/api/training-mode", ownerToken, { enabled: true });
+    expect(on.status).toBe(200);
+
+    const { assertNotTrainingBlocked } = await import("../src/training-mode.js");
+    await expect(assertNotTrainingBlocked(db, "payment")).rejects.toMatchObject({ status: 409 });
+    await expect(assertNotTrainingBlocked(db, "sms")).rejects.toMatchObject({ status: 409 });
+
+    await api("PUT", "/api/training-mode", ownerToken, { enabled: false });
   });
 });
 

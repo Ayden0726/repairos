@@ -99,6 +99,9 @@ export async function ensureConsentSchema(db: Db): Promise<void> {
   `);
   await db.exec(`CREATE INDEX IF NOT EXISTS consent_requests_job_idx ON consent_requests(job_id)`);
   await db.exec(`CREATE INDEX IF NOT EXISTS consent_requests_status_idx ON consent_requests(status)`);
+  await db.exec(`ALTER TABLE consent_requests ADD COLUMN IF NOT EXISTS pdf_storage_name TEXT`);
+  await db.exec(`ALTER TABLE consent_requests ADD COLUMN IF NOT EXISTS integrity_hash TEXT`);
+  await db.exec(`ALTER TABLE consent_requests ADD COLUMN IF NOT EXISTS acknowledgements_json TEXT NOT NULL DEFAULT '[]'`);
 
   const existing = await one<{ n: number }>(db, `SELECT COUNT(*)::int AS n FROM consent_warning_templates`);
   if (num(existing?.n) === 0) {
@@ -286,8 +289,10 @@ function publicConsent(row: Row) {
     termsTemplateId: row.terms_template_id == null ? null : str(row.terms_template_id),
     termsVersion: row.terms_version == null ? null : num(row.terms_version),
     documentHash: row.document_hash == null ? null : str(row.document_hash),
+    integrityHash: row.integrity_hash == null ? null : str(row.integrity_hash),
     signerName: row.signer_name == null ? null : str(row.signer_name),
     hasSignature: Boolean(row.signature_image),
+    hasPdf: Boolean(row.pdf_storage_name),
     squareDeviceId: row.square_device_id == null ? null : str(row.square_device_id),
     squareActionId: row.square_action_id == null ? null : str(row.square_action_id),
     expiresAt: row.expires_at == null ? null : str(row.expires_at),
@@ -490,7 +495,7 @@ export async function getPublicConsentByToken(db: Db, token: string) {
 export async function submitPublicConsentSignature(
   db: Db,
   token: string,
-  input: { signerName: string; signatureImage: string; acknowledgements?: string[] },
+  input: { signerName: string; signatureImage: string; acknowledgements?: string[]; dataDir?: string },
 ) {
   const row = await one(db, `SELECT * FROM consent_requests WHERE token_hash = $1`, [sha256(token)]);
   if (!row) throw new HttpError(404, "This signing link is invalid or has expired.");
@@ -524,6 +529,7 @@ export async function submitPublicConsentSignature(
   }
 
   const now = nowIso();
+  const ackJson = JSON.stringify([...acks]);
   const updated = await one(
     db,
     `UPDATE consent_requests SET
@@ -532,10 +538,11 @@ export async function submitPublicConsentSignature(
       signature_image = $3,
       completed_at = $4,
       updated_at = $4,
-      token_hash = NULL
+      token_hash = NULL,
+      acknowledgements_json = $5
      WHERE id = $1 AND status = 'pending'
      RETURNING *`,
-    [str(row.id), signerName, signatureImage, now],
+    [str(row.id), signerName, signatureImage, now, ackJson],
   );
   if (!updated) throw new HttpError(409, "This consent request was already completed.");
 
@@ -565,14 +572,127 @@ export async function submitPublicConsentSignature(
     /* legacy table may differ in some environments */
   }
 
+  const sealed = await sealSignedConsent(db, updated, [...acks], input.dataDir);
+
   await audit(db, null, "consent.signed", "consent_request", str(row.id), {
     jobId: str(row.job_id),
     method: "qr_web",
     acknowledgements: [...acks],
     warningIds: warnings,
+    integrityHash: sealed.integrityHash,
   });
 
-  return { ok: true, consent: publicConsent(updated) };
+  return { ok: true, consent: publicConsent(sealed.row) };
+}
+
+export async function sealSignedConsent(
+  db: Db,
+  row: Row,
+  acknowledgements: string[] = [],
+  dataDir?: string,
+): Promise<{ row: Row; integrityHash: string; pdfStorageName: string | null }> {
+  let document: Record<string, unknown> = {};
+  try {
+    document = JSON.parse(str(row.document_json) || "{}");
+  } catch {
+    document = {};
+  }
+  const warnings = Array.isArray(document.warnings)
+    ? (document.warnings as Array<{ title?: string; description?: string }>)
+    : [];
+  const terms = (document.terms as { title?: string; body?: string; version?: number } | undefined) ?? {};
+  const snapshot = {
+    consentId: str(row.id),
+    consentType: str(row.consent_type),
+    jobId: str(row.job_id),
+    jobNumber: str(document.jobNumber ?? ""),
+    customerId: row.customer_id == null ? null : str(row.customer_id),
+    signerName: str(row.signer_name),
+    completedAt: str(row.completed_at),
+    method: str(row.method || "qr_web"),
+    document,
+    acknowledgements,
+    signaturePresent: Boolean(row.signature_image),
+  };
+  const integrityHash = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+
+  let pdfStorageName: string | null = row.pdf_storage_name == null ? null : str(row.pdf_storage_name);
+  if (dataDir) {
+    try {
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const { consentPdf } = await import("./pdf.js");
+      const { setting, DEFAULT_SHOP } = await import("./util.js");
+      const shop = await setting(db, "shop", DEFAULT_SHOP as Record<string, string>);
+      const pdf = await consentPdf({
+        shopName: str((shop as { name?: string }).name || "TechBench NQ"),
+        shop: {
+          phone: str((shop as { phone?: string }).phone),
+          email: str((shop as { email?: string }).email),
+          address: str((shop as { address?: string }).address),
+          abn: str((shop as { abn?: string }).abn),
+        },
+        documentReference: str(row.id),
+        consentType: str(row.consent_type),
+        jobNumber: str(document.jobNumber ?? ""),
+        customerName: str(row.signer_name),
+        device: str(document.device ?? ""),
+        fault: str(document.fault ?? ""),
+        termsTitle: str(terms.title || "Repair terms"),
+        termsBody: str(terms.body || row.terms_body || ""),
+        termsVersion: num(terms.version ?? row.terms_version),
+        warnings: warnings.map((w) => ({
+          title: str(w.title),
+          description: str(w.description),
+        })),
+        acknowledgements,
+        signerName: str(row.signer_name),
+        signedAt: str(row.completed_at),
+        signingMethod: str(row.method || "qr_web"),
+        documentHash: integrityHash,
+        signaturePngBase64: row.signature_image == null ? null : str(row.signature_image),
+      });
+      const dir = join(dataDir, "consent-pdfs");
+      await mkdir(dir, { recursive: true });
+      pdfStorageName = `${str(row.id)}.pdf`;
+      await writeFile(join(dir, pdfStorageName), pdf);
+    } catch {
+      pdfStorageName = pdfStorageName;
+    }
+  }
+
+  const updated = await one(
+    db,
+    `UPDATE consent_requests SET integrity_hash = $2, pdf_storage_name = $3, updated_at = $4 WHERE id = $1 RETURNING *`,
+    [str(row.id), integrityHash, pdfStorageName, nowIso()],
+  );
+  return { row: updated ?? row, integrityHash, pdfStorageName };
+}
+
+export async function getConsentPdfBuffer(db: Db, actor: Actor, consentId: string, dataDir: string): Promise<Buffer> {
+  assertCan(actor, "jobs.edit");
+  const row = await one(db, `SELECT * FROM consent_requests WHERE id = $1`, [consentId]);
+  if (!row) throw new HttpError(404, "Consent record not found.");
+  if (str(row.status) !== "signed") throw new HttpError(409, "Consent is not signed yet.");
+  const { join } = await import("node:path");
+  const { readFile } = await import("node:fs/promises");
+  const name = row.pdf_storage_name == null ? "" : str(row.pdf_storage_name);
+  if (name) {
+    try {
+      return await readFile(join(dataDir, "consent-pdfs", name));
+    } catch {
+      /* regenerate below */
+    }
+  }
+  let acks: string[] = [];
+  try {
+    acks = JSON.parse(str(row.acknowledgements_json) || "[]");
+  } catch {
+    acks = [];
+  }
+  const sealed = await sealSignedConsent(db, row, acks, dataDir);
+  if (!sealed.pdfStorageName) throw new HttpError(500, "Could not generate consent PDF.");
+  return readFile(join(dataDir, "consent-pdfs", sealed.pdfStorageName));
 }
 
 export async function cancelConsentRequest(db: Db, actor: Actor, consentId: string) {
