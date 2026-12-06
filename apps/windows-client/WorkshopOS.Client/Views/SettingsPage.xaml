@@ -43,6 +43,8 @@
                     IsChecked="{x:Bind ViewModel.PreferHighContrast, Mode=TwoWay}" />
           <CheckBox Content="Reduce motion (shell toasts and transitions)"
                     IsChecked="{x:Bind ViewModel.PreferReducedMotion, Mode=TwoWay}" />
+          <CheckBox Content="Auto-submit PIN after six digits (off by default)"
+                    IsChecked="{x:Bind ViewModel.AutoSubmitPinAfterSix, Mode=TwoWay}" />
         </StackPanel>
       </Border>
 

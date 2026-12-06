@@ -32,8 +32,9 @@ public sealed partial class LoginPage : Page
     private void Pin_PasswordChanged(object sender, RoutedEventArgs e)
     {
         ViewModel.Pin = PinBox.Password;
-        // Optional auto-submit when PIN length reaches 6 (or 4–6 when complete enough)
-        if (!ViewModel.Busy
+        // Auto-submit after 6 digits is optional and off by default (Settings / client preference).
+        if (ViewModel.AutoSubmitPinAfterSix
+            && !ViewModel.Busy
             && PinBox.Password.Length >= 6
             && ViewModel.PinLoginCommand.CanExecute(null))
         {

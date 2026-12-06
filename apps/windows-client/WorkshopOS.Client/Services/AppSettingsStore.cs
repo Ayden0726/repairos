@@ -17,6 +17,8 @@ public interface IAppSettingsStore
     bool PreferReducedMotion { get; set; }
     string? LastPinUserId { get; set; }
     bool PreferPinLogin { get; set; }
+    /// <summary>When true, PIN login submits automatically after six digits. Default off.</summary>
+    bool AutoSubmitPinAfterSix { get; set; }
     bool FirstRunComplete { get; set; }
     string? SetupWizardDraftJson { get; set; }
     string? QuotePrinter { get; set; }
@@ -76,6 +78,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
         public bool PreferReducedMotion { get; set; }
         public string? LastPinUserId { get; set; }
         public bool PreferPinLogin { get; set; }
+        public bool AutoSubmitPinAfterSix { get; set; }
         public bool FirstRunComplete { get; set; }
         public string? SetupWizardDraftJson { get; set; }
         public List<string> RecentServers { get; set; } = new();
@@ -214,6 +217,12 @@ public sealed class AppSettingsStore : IAppSettingsStore
     {
         get { lock (Gate) return _data.PreferPinLogin; }
         set { lock (Gate) { _data.PreferPinLogin = value; Save(); } }
+    }
+
+    public bool AutoSubmitPinAfterSix
+    {
+        get { lock (Gate) return _data.AutoSubmitPinAfterSix; }
+        set { lock (Gate) { _data.AutoSubmitPinAfterSix = value; Save(); } }
     }
 
     public bool FirstRunComplete
@@ -558,6 +567,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
             var highContrast = _data.PreferHighContrast;
             var reducedMotion = _data.PreferReducedMotion;
             var preferPin = _data.PreferPinLogin;
+            var autoSubmitPin = _data.AutoSubmitPinAfterSix;
             var firstRun = _data.FirstRunComplete;
             var wizardDraft = _data.SetupWizardDraftJson;
             var quotePrinter = _data.QuotePrinter;
@@ -577,6 +587,7 @@ public sealed class AppSettingsStore : IAppSettingsStore
                 PreferHighContrast = highContrast,
                 PreferReducedMotion = reducedMotion,
                 PreferPinLogin = preferPin,
+                AutoSubmitPinAfterSix = autoSubmitPin,
                 FirstRunComplete = firstRun,
                 SetupWizardDraftJson = wizardDraft,
                 QuotePrinter = quotePrinter,

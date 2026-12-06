@@ -764,6 +764,7 @@ public partial class LoginViewModel : ObservableObject
         Email = settings.RememberedEmail ?? "";
         RememberEmail = settings.RememberEmail;
         UsePinMode = settings.PreferPinLogin;
+        AutoSubmitPinAfterSix = settings.AutoSubmitPinAfterSix;
         VersionLabel = ClientBrand.VersionLabel;
         ConnectedLabel = string.IsNullOrWhiteSpace(settings.LastShopName)
             ? $"Sign in · {settings.ServerUrl ?? ClientBrand.DefaultServerUrl}"
@@ -781,6 +782,7 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty] private string pin = "";
     [ObservableProperty] private bool rememberEmail = true;
     [ObservableProperty] private bool usePinMode;
+    [ObservableProperty] private bool autoSubmitPinAfterSix;
     [ObservableProperty] private string modeLabel = "Signing in with PIN";
     [ObservableProperty] private string selectedStaffLabel = "Tap your name";
     [ObservableProperty] private string? selectedUserId;
@@ -6169,6 +6171,7 @@ public partial class SettingsViewModel : ObservableObject
         DensityIndex = UiPreferencesService.ParseDensity(settings.InterfaceDensity) == InterfaceDensity.Compact ? 1 : 0;
         PreferHighContrast = settings.PreferHighContrast;
         PreferReducedMotion = settings.PreferReducedMotion;
+        AutoSubmitPinAfterSix = settings.AutoSubmitPinAfterSix;
         MutePrintNotifications = settings.IsNotificationKindMuted("print");
         MuteStockNotifications = settings.IsNotificationKindMuted("stock");
         MuteWalkInNotifications = settings.IsNotificationKindMuted("walk_in");
@@ -6225,6 +6228,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int densityIndex;
     [ObservableProperty] private bool preferHighContrast;
     [ObservableProperty] private bool preferReducedMotion;
+    [ObservableProperty] private bool autoSubmitPinAfterSix;
     [ObservableProperty] private bool mutePrintNotifications;
     [ObservableProperty] private bool muteStockNotifications;
     [ObservableProperty] private bool muteWalkInNotifications;
@@ -6318,6 +6322,14 @@ public partial class SettingsViewModel : ObservableObject
     {
         _ui.ApplyReducedMotion(value);
         Info = value ? "Reduced motion on — shell animations are shortened." : "Animations restored.";
+    }
+
+    partial void OnAutoSubmitPinAfterSixChanged(bool value)
+    {
+        _settings.AutoSubmitPinAfterSix = value;
+        Info = value
+            ? "PIN login will submit automatically after six digits."
+            : "PIN login waits for Enter or Sign in (recommended).";
     }
 
     partial void OnMutePrintNotificationsChanged(bool value)
