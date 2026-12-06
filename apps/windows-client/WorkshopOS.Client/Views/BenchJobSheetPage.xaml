@@ -6,10 +6,11 @@
   <Grid Padding="20" RowSpacing="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-  <Grid ColumnSpacing="12">
+  <Grid Grid.Row="0" ColumnSpacing="12">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" />
       <ColumnDefinition Width="Auto" />
@@ -26,10 +27,12 @@
     </StackPanel>
   </Grid>
 
-  <TextBlock Grid.Row="0" Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
-  <TextBlock Grid.Row="0" Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+  <StackPanel Grid.Row="1" Spacing="4">
+    <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Foreground="{ThemeResource WorkshopDangerBrush}" TextWrapping="Wrap" />
+    <TextBlock Text="{x:Bind ViewModel.Info, Mode=OneWay}" Foreground="{ThemeResource WorkshopAccentBrush}" TextWrapping="Wrap" />
+  </StackPanel>
 
-  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+  <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
     <Grid ColumnSpacing="14" RowSpacing="14">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+using Windows.UI.Core;
 
 namespace WorkshopOS.Client.Controls;
 
@@ -36,10 +37,11 @@ public sealed partial class SignatureCapturePanel : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
+            // WinUI 3 InkPresenter uses Windows.UI.Core.CoreInputDeviceTypes
             Pad.InkPresenter.InputDeviceTypes =
-                Microsoft.UI.Input.Inking.CoreInputDeviceTypes.Pen |
-                Microsoft.UI.Input.Inking.CoreInputDeviceTypes.Touch |
-                Microsoft.UI.Input.Inking.CoreInputDeviceTypes.Mouse;
+                CoreInputDeviceTypes.Pen |
+                CoreInputDeviceTypes.Touch |
+                CoreInputDeviceTypes.Mouse;
         };
     }
 
@@ -51,7 +53,7 @@ public sealed partial class SignatureCapturePanel : UserControl
 
     public void ClearPad()
     {
-        Pad.InkPresenter.Strokes.Clear();
+        Pad.InkPresenter.StrokeContainer.Clear();
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => ClearPad();
@@ -65,7 +67,7 @@ public sealed partial class SignatureCapturePanel : UserControl
             return;
         }
 
-        if (Pad.InkPresenter.Strokes.Count == 0)
+        if (Pad.InkPresenter.StrokeContainer.GetStrokes().Count == 0)
         {
             Saved?.Invoke(this, new SignatureCapturedEventArgs(null, name, "Sign in the box before saving."));
             return;

@@ -76,6 +76,21 @@ $publishArgs = @(
 
 & dotnet @publishArgs 2>&1 | Tee-Object -FilePath $PublishLog
 if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "---- XAML / build errors (tail) ----" -ForegroundColor Yellow
+    if (Test-Path $PublishLog) {
+        Get-Content $PublishLog | Select-String -Pattern "error |: error|XamlCompiler|error MC" | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }
+    }
+    $xamlOut = Get-ChildItem -Path (Join-Path $Root "apps\windows-client") -Recurse -Filter "output.json" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 3
+    foreach ($f in $xamlOut) {
+        Write-Host "XamlCompiler output: $($f.FullName)" -ForegroundColor Yellow
+        try {
+            $json = Get-Content $f.FullName -Raw | ConvertFrom-Json
+            if ($json.Errors) { $json.Errors | ForEach-Object { Write-Host $_ -ForegroundColor Red } }
+            if ($json.CodeGenErrors) { $json.CodeGenErrors | ForEach-Object { Write-Host $_ -ForegroundColor Red } }
+        } catch { }
+    }
     throw @"
 dotnet publish failed. See $PublishLog
 
