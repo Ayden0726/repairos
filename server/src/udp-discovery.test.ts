@@ -49,7 +49,7 @@ describe("udp-discovery", () => {
 
     expect(port).toBeGreaterThan(0);
 
-    const raw = await discoverOnce(port, "WOS-DISCOVER 3.1.1");
+    const raw = await discoverOnce(port, "WOS-DISCOVER 3.1.2");
     const offer = parseDiscoveryOffer(raw);
 
     expect(offer.service).toBe("workshop-os");

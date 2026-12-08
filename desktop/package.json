@@ -1,6 +1,6 @@
 {
   "name": "@workshop/desktop",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "private": true,
   "description": "Workshop OS counter, bench, inventory, and point of sale.",
   "author": "Workshop OS",

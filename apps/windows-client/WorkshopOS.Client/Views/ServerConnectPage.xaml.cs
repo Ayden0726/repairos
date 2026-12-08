@@ -14,7 +14,7 @@ public sealed partial class ServerConnectPage : Page
     public ServerConnectPage()
     {
         ViewModel = App.Services.GetRequiredService<ServerConnectViewModel>();
-        // Required for {Binding} on TextBoxes (avoids x:Bind Connect→TextBox cast crash).
+        // Required for {Binding} on TextBoxes/TextBlocks (avoids x:Bind Connect cast crashes).
         DataContext = ViewModel;
         InitializeComponent();
         // Enter submits even when TextBox marks the key handled.

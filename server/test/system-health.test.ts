@@ -42,7 +42,7 @@ describe("system health API", () => {
     const health = await api("GET", "/health");
     expect(health.status).toBe(200);
     expect(health.json.databaseOk).toBe(true);
-    expect(health.json.version).toBe("3.1.1");
+    expect(health.json.version).toBe("3.1.2");
     expect(health.json.service).toBe("workshop-os");
   });
 
