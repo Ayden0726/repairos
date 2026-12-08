@@ -22,6 +22,19 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 Write-Host "Workshop OS - client rebuild only" -ForegroundColor Cyan
 Write-Host "  Folder: $Root"
+
+# Wipe stale WinUI generated Connect()/x:Bind code that can keep old TextBox casts alive.
+$clientProj = Join-Path $Root "apps\windows-client\WorkshopOS.Client"
+$objDir = Join-Path $clientProj "obj"
+$binDir = Join-Path $clientProj "bin"
+$outClient = Join-Path $Root "packaging\out\client"
+foreach ($path in @($objDir, $binDir, $outClient)) {
+    if (Test-Path $path) {
+        Write-Host "  Cleaning $path" -ForegroundColor DarkGray
+        Remove-Item -Recurse -Force $path -ErrorAction SilentlyContinue
+    }
+}
+
 & (Join-Path $Root "scripts\build-setup.ps1")
 if ($LASTEXITCODE -ne 0) { throw "Client build failed." }
 Write-Host ""

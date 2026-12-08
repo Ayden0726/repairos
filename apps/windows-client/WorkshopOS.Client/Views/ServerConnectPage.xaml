@@ -3,6 +3,11 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:models="using:WorkshopOS.Client.Models"
       Background="{ThemeResource WorkshopPageBackgroundBrush}">
+  <!--
+    WinUI compiled x:Bind to TextBox.Text / KeyDown generates Connect() casts that have
+    repeatedly thrown InvalidCastException (IInspectable → TextBox) on this page.
+    TextBoxes use {Binding} via DataContext instead; Enter is handled in code-behind.
+  -->
   <Grid>
     <Border Width="16" HorizontalAlignment="Left"
             Background="{ThemeResource WorkshopAccentBrush}" />
@@ -30,7 +35,6 @@
           <TextBlock Text="{x:Bind ViewModel.LocalPairingHint, Mode=OneWay}" TextWrapping="Wrap"
                      Foreground="{ThemeResource WorkshopAccentBrush}" />
 
-          <!-- Nested TextBlock: Button Content="{x:Bind string}" can InvalidCast on WinUI during connect. -->
           <Button Command="{x:Bind ViewModel.UseSavedCommand}"
                   Style="{StaticResource AccentButtonStyle}"
                   HorizontalAlignment="Stretch"
@@ -54,9 +58,11 @@
                     HorizontalAlignment="Stretch" />
           </StackPanel>
 
+          <!-- Binding (not x:Bind): avoids IInspectable→TextBox Connect() cast crash. -->
           <TextBox Header="Pairing code"
-                   Text="{x:Bind ViewModel.PairingCode, Mode=TwoWay}"
-                   PlaceholderText="WOS-ABCD" />
+                   Text="{Binding PairingCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   PlaceholderText="WOS-ABCD"
+                   MinHeight="40" />
           <Button Content="Connect with pairing code"
                   Command="{x:Bind ViewModel.PairWithCodeCommand}"
                   HorizontalAlignment="Stretch" />
@@ -67,13 +73,11 @@
 
           <TextBlock Text="Found on this network" FontWeight="SemiBold"
                      Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}" />
-          <!-- ItemsControl (not ListView): WinUI ListView + boxed items can crash as a black screen. -->
           <ItemsControl ItemsSource="{x:Bind ViewModel.FoundServers, Mode=OneWay}"
                         MaxHeight="140"
                         Visibility="{x:Bind ViewModel.FoundServersVisibility, Mode=OneWay}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="models:ServerEntry">
-                <!-- TextBlock child (not Content=string): WinUI can InvalidCast IInspectable when setting Button.Content from x:Bind. -->
                 <Button Tag="{x:Bind}"
                         Click="FoundServerButton_Click"
                         HorizontalAlignment="Stretch"
@@ -111,9 +115,9 @@
 
           <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.AdvancedVisibility, Mode=OneWay}">
             <TextBox Header="Server address"
-                     Text="{x:Bind ViewModel.ServerUrl, Mode=TwoWay}"
+                     Text="{Binding ServerUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      PlaceholderText="192.168.1.10 or http://192.168.1.10:4781"
-                     KeyDown="ServerUrl_KeyDown" />
+                     MinHeight="40" />
             <Button Command="{x:Bind ViewModel.ConnectCommand}"
                     Style="{StaticResource AccentButtonStyle}"
                     HorizontalAlignment="Stretch">
